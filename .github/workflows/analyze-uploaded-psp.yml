@@ -1,0 +1,61 @@
+name: Analyze uploaded PSP executables
+
+on:
+  push:
+    branches:
+      - prototype/native-3ds-test-harness
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out analyzer
+        uses: actions/checkout@v4
+        with:
+          ref: prototype/native-3ds-test-harness
+          path: analyzer
+      - name: Check out user-uploaded PSP files
+        uses: actions/checkout@v4
+        with:
+          ref: rodaich-patch-1
+          path: uploaded-game-files
+          sparse-checkout: |
+            BOOT.BIN
+            EBOOT.BIN
+            UMD_DATA.BIN
+      - name: Inspect BOOT.BIN and compare executable containers
+        run: |
+          python3 analyzer/tools/psp_prx_inspect.py \
+            uploaded-game-files/BOOT.BIN \
+            uploaded-game-files/EBOOT.BIN \
+            --compare uploaded-game-files/BOOT.BIN uploaded-game-files/EBOOT.BIN \
+            --json psp-executable-analysis.json
+      - name: Summarize decoded structures
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("psp-executable-analysis.json").read_text())
+          for item in report["files"]:
+              elf = item.get("elf", {})
+              print(f'FILE={item["file"]} container={item["container"]} size={item["size_bytes"]} sha256={item["sha256"]}')
+              if "elf" in item:
+                  print(f'  machine={elf.get("machine_name")} type={elf.get("type")} entry={elf.get("entry_point")}')
+                  print(f'  imports={elf.get("psp_import_library_count")} exports={elf.get("psp_export_library_count")} relocations={elf.get("relocation_total")}')
+                  for table in elf.get("psp_imports", []):
+                      print("  IMPORT", table.get("library_name"), "functions", table.get("function_count"), "variables", table.get("variable_count"), "resolved", table.get("pointers_resolved"))
+                  for table in elf.get("psp_exports", []):
+                      print("  EXPORT", table.get("library_name"), "functions", table.get("function_count"), "variables", table.get("variable_count"), "resolved", table.get("pointers_resolved"))
+          print("COMPARISON", report.get("comparison"))
+          PY
+      - name: Upload analysis report only
+        uses: actions/upload-artifact@v4
+        with:
+          name: uploaded-psp-executable-analysis
+          path: psp-executable-analysis.json
+          if-no-files-found: error
+          retention-days: 14
