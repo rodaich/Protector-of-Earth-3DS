@@ -19,10 +19,10 @@ Projeto independente de pesquisa e desenvolvimento para estudar a adaptação de
 - [x] Scanner de arquivos, extensões, assinaturas e hashes SHA-256 (`poe3ds_builder.py`).
 - [x] Leitura de ELF32 little-endian e big-endian, segmentos, seções e limites de arquivo (`tools/psp_prx_inspect.py`).
 - [x] Contagem preliminar de tabelas de símbolos e relocations ELF.
-- [x] Reconhecimento da seção PSP `SHT_PSP_REL (0x700000A0)`, reportada com interpretação provisória de entradas `Elf32_Rel`.
+- [x] Reconhecimento de `SHT_PSP_REL (0x700000A0)` com entradas PSP de 8 bytes, separadas da codificação ELF genérica.
 - [x] Identificação de contêiner PSP `~PSP` e comparação byte a byte entre arquivos.
 - [x] Testes unitários host-side e execução na CI.
-- [ ] Decodificar corretamente tabelas de importação/exportação PSP e NIDs.
+- [x] Decodificar registros base .lib.stub e extrair NIDs brutos quando os ponteiros são resolvidos.\n- [ ] Resolver NIDs para nomes e decodificar tabelas de exportação .lib.ent.
 - [ ] Validar semanticamente os tipos de relocation PSP.
 - [ ] Desassemblagem MIPS/Allegrex e mapa de funções.
 - [ ] Especificação dos formatos R4S/R4M.
@@ -47,7 +47,7 @@ Para comparar os dois arquivos byte a byte:
 python3 tools/psp_prx_inspect.py /caminho/BOOT.BIN --compare /caminho/BOOT.BIN /caminho/EBOOT.BIN --json boot-eboot-compare.json
 ```
 
-O relatório inclui SHA-256, cabeçalho ELF, segmentos, seções, contagens de símbolos/relocations, amostras de relocations e bytes de seções candidatas `.lib.stub`/`.lib.ent`. O parser não descriptografa PRX, não resolve NIDs, não aplica relocations e não desassembla código. A interpretação de `SHT_PSP_REL` como registros de 8 bytes é explicitamente provisória e precisa ser validada contra documentação/amostras PSP.
+O relatório inclui SHA-256, cabeçalho ELF, segmentos, seções, contagens de símbolos/relocations, imports .lib.stub e NIDs brutos quando os ponteiros resolvem sem ambiguidade para seções ELF. O parser não descriptografa PRX, não converte NIDs em nomes, não decodifica completamente exports .lib.ent, não aplica relocations e não desassembla código. A leitura dos imports foi testada com fixtures sintéticas; ainda precisa ser validada no BOOT.BIN original.
 
 Execute os testes:
 
@@ -76,7 +76,7 @@ A CI confirmou compilações anteriores do harness. Isso comprova compilação n
 - `BOOT.BIN`: tamanho observado de 1.419.532 bytes. A diferença de 340 bytes ainda não foi explicada.
 - Bibliotecas PSP foram identificadas nominalmente, mas NIDs, stubs e funções ainda não foram mapeados por completo.
 
-Mais detalhes: [notas de pesquisa](docs/research-notes.md).
+Mais detalhes: [notas de pesquisa](docs/research-notes.md), [formato das tabelas de importação PSP](docs/psp-imports.md).
 
 ## Build do homebrew 3DS
 
@@ -141,7 +141,7 @@ Não publique ISO/CSO, dumps de executáveis, vídeos, músicas, texturas, model
 ## Documentação
 
 - [Notas de pesquisa](docs/research-notes.md)
-- [Formatos de arquivo](docs/file-formats.md)
+- [Formatos de arquivo](docs/file-formats.md)\n- [Tabelas de importação PSP e NIDs](docs/psp-imports.md)
 - [Arquitetura](docs/architecture.md)
 - [Roadmap](docs/porting-roadmap.md)
 
