@@ -18,7 +18,7 @@ jobs:
           ref: rodaich-patch-1
           path: uploaded-psp
       - name: Test R4 metadata fallback
-        run: python3 -m unittest discover -s tests -p 'test_r4_asset_fingerprint.py' -v
+        run: python3 -m unittest discover -s tests -p 'test_r4_*.py' -v
       - name: Fingerprint R4S and R4M files
         run: |
           python3 tools/analyze_r4_assets.py uploaded-psp -o r4_asset_report.json
