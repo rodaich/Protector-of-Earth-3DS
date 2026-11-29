@@ -143,6 +143,7 @@ Não publique ISO/CSO, dumps de executáveis, vídeos, músicas, texturas, model
 - [Notas de pesquisa](docs/research-notes.md)
 - [Formatos de arquivo](docs/file-formats.md)
 - [Tabelas PSP: imports, exports e NIDs](docs/psp-imports.md)
+- [Análise real do BOOT.BIN enviado](docs/boot-bin-analysis.md)
 - [Arquitetura](docs/architecture.md)
 - [Roadmap](docs/porting-roadmap.md)
 
