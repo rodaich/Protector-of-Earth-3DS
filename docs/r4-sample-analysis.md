@@ -75,9 +75,11 @@ O novo tools/extract_r4m_vertices.py exporta essas posições em r4m_scene_point
 
 O campo 0x19E aparece repetidamente no cabeçalho de alguns objetos, mas ainda não foi identificado como formato, contagem ou estado de renderização. A reconstrução de triângulos exige localizar a tabela de índices e entender como cada submesh referencia materiais e buffers.
 
+Os primeiros quatro bytes de cada registro também formam dois valores uint16 com distribuição compatível com coordenadas UV. O exportador agora os preserva como candidatos, junto com RGBA8 e XYZ float32. Um exportador separado gera OBJ com faces de **triangle strip como hipótese**, alternando a orientação e removendo triângulos degenerados. Ele associa MTL/PNG a partir do mapa de materiais, mas não deve ser tratado como geometria final até validar o modo primitivo, a escala UV e as transformações.
+
 ### R4M: associação entre objetos, materiais e texturas
 
-O cabeçalho de cada objeto aponta para um registro de material. O primeiro campo desse registro é preservado como referência; o campo em +0x08 coincide com os offsets das texturas identificadas pelos relocations 0x80000001. O cruzamento encontrou **114 das 124 instâncias ligadas a texturas**, com 16 registros de material distintos e 14 texturas únicas associadas. Dez instâncias apontam para um destino que não corresponde a uma das texturas registradas, incluindo o alvo 0x117A0 usado por objetos de céu/sombra.
+O cabeçalho de cada objeto aponta para um registro de material. O primeiro campo desse registro é preservado como referência; o campo em +0x08 coincide com os offsets das texturas identificadas pelos relocations 0x80000001. O cruzamento encontrou **124 das 124 instâncias ligadas a texturas**, com 16 registros de material distintos e 15 texturas únicas associadas. Dez objetos de céu/sombra usam um wrapper com magic 0x0062387C, que aponta para a textura real em +0x30. O wrapper 0x117A0 leva à textura 0x9ED40.
 
 O novo tools/extract_r4m_materials.py publica o mapa por instância e por material. Os outros campos do material permanecem brutos; ainda não atribuímos significado a blend modes, shader, UV transforms ou estados de renderização.
 
@@ -99,7 +101,7 @@ python3 tools/extract_r4s_audio.py 11_01.r4s --out r4s_audio
 
 1. Interpretar os 22 registros AMPC e a relação entre `amc`, `amm` e `ams`.
 2. Identificar o codec real de `0x0600` por evidência do formato/decoder do jogo, depois validar um decodificador independente.
-3. Localizar a tabela de índices e confirmar o formato de vértice de 20 bytes; os buffers de posições já são exportados como nuvem de pontos, ainda sem faces.
+3. Validar se os registros de 20 bytes são UV16 + RGBA8 + XYZ float32 e confirmar o modo de desenho triangle strip contra o loader original/uma captura do PSP.
 4. Decodificar as relocations em uma representação simbólica, sem aplicá-las até que os tipos e bases sejam confirmados.
 5. Decodificar os descritores `PlaneXX` e as cadeias de ponteiros para obter buffers de vértices/índices.\n6. Decodificar o formato de conectividade/índices e os estados de material para reconstruir submeshes texturizados.
 7. Comparar amostras de outras fases para distinguir estruturas globais de estruturas específicas do nível.
