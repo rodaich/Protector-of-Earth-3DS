@@ -34,12 +34,23 @@ jobs:
             uploaded-game-files/EBOOT.BIN \
             --compare uploaded-game-files/BOOT.BIN uploaded-game-files/EBOOT.BIN \
             --json psp-executable-analysis.json
+      - name: Download pinned PSP NID catalog
+        run: |
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/pspdev/psp-ghidra-scripts/f6bf867ae169a4b5f59de3c71a2880e816ef205f/ppsspp_niddb.xml \
+            --output psp-ghidra-niddb.xml
+      - name: Resolve imported NIDs against catalog
+        run: |
+          python3 analyzer/tools/resolve_psp_nids.py psp-executable-analysis.json \
+            --catalog psp-ghidra-niddb.xml \
+            --output psp-executable-analysis-resolved.json \
+            --source https://github.com/pspdev/psp-ghidra-scripts/blob/f6bf867ae169a4b5f59de3c71a2880e816ef205f/ppsspp_niddb.xml
       - name: Summarize decoded structures
         run: |
           python3 - <<'PY'
           import json
           from pathlib import Path
-          report = json.loads(Path("psp-executable-analysis.json").read_text())
+          report = json.loads(Path("psp-executable-analysis-resolved.json").read_text())
           for item in report["files"]:
               elf = item.get("elf", {})
               print(f'FILE={item["file"]} container={item["container"]} size={item["size_bytes"]} sha256={item["sha256"]}')
@@ -47,15 +58,21 @@ jobs:
                   print(f'  machine={elf.get("machine_name")} type={elf.get("type")} entry={elf.get("entry_point")}')
                   print(f'  imports={elf.get("psp_import_library_count")} exports={elf.get("psp_export_library_count")} relocations={elf.get("relocation_total")}')
                   for table in elf.get("psp_imports", []):
-                      print("  IMPORT", table.get("library_name"), "functions", table.get("function_count"), "variables", table.get("variable_count"), "resolved", table.get("pointers_resolved"))
+                      print("  IMPORT", table.get("library_name"), "functions", table.get("function_count"), "variables", table.get("variable_count"))
+                      for nid in table.get("nids", []):
+                          print("    NID", nid.get("nid"), "=>", ", ".join(nid.get("name_candidates", [])) or "UNRESOLVED", nid.get("resolution"))
                   for table in elf.get("psp_exports", []):
-                      print("  EXPORT", table.get("library_name"), "functions", table.get("function_count"), "variables", table.get("variable_count"), "resolved", table.get("pointers_resolved"))
+                      print("  EXPORT", table.get("library_name"), "functions", table.get("function_count"), "variables", table.get("variable_count"))
+          print("NID CATALOG", report.get("nid_catalog"))
+          print("NID SUMMARY", report.get("nid_resolution_summary"))
           print("COMPARISON", report.get("comparison"))
           PY
-      - name: Upload analysis report only
+      - name: Upload analysis reports only
         uses: actions/upload-artifact@v4
         with:
           name: uploaded-psp-executable-analysis
-          path: psp-executable-analysis.json
+          path: |
+            psp-executable-analysis.json
+            psp-executable-analysis-resolved.json
           if-no-files-found: error
           retention-days: 14
