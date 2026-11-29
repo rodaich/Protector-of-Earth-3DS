@@ -67,6 +67,24 @@ Foi identificado um registro exportado sem nome de biblioteca (ponteiro de nome 
 
 A tabela de entradas foi resolvida. O nome permanece ausente porque o campo de ponteiro é zero, não por falha de leitura.
 
+## Resolução de NIDs
+
+Foi executada uma segunda passagem usando o catálogo XML `ppsspp_niddb.xml` do projeto `pspdev/psp-ghidra-scripts`, fixado no commit `f6bf867ae169a4b5f59de3c71a2880e816ef205f`.
+
+- Catálogo consultado: 2.183 entradas e 2.181 NIDs únicos.
+- Imports: **194 de 195 NIDs** receberam um nome candidato único.
+- Import não resolvido: biblioteca `scePower`, NID `0xEBD177D6`.
+- Exports: os seis NIDs da tabela exportada encontraram candidatos no catálogo.
+
+O NID `0xEBD177D6` aparece como desconhecido na documentação de status do PSP para `scePower`. Há referências comunitárias que o associam a rotinas de clock, mas não há confirmação suficiente para atribuir um nome definitivo no contexto desta importação. Ele permanece explicitamente sem resolução, sem inventar binding.
+
+A resolução é por NID global, não por biblioteca e firmware exatos. O banco contém duas colisões de NID, que são preservadas como ambíguas. Por isso, os nomes recuperados são candidatos de alta confiança, mas precisam ser validados por biblioteca, versão de firmware e assinatura antes de gerar stubs ou bindings.
+
+Referências adicionais:
+- [PSP Ghidra Scripts: catálogo NID](https://github.com/pspdev/psp-ghidra-scripts/blob/f6bf867ae169a4b5f59de3c71a2880e816ef205f/ppsspp_niddb.xml)
+- [Status NID de scePower](https://pspdev.github.io/psplibdoc/modules/power.prx_scePower.html)
+- [Status NID de scePower em power_04g](https://pspdev.github.io/psplibdoc/modules/power_04g.prx_scePower.html)
+
 ## Relocations
 
 Foram contabilizadas 38.312 entradas de relocation no ELF. Esse total ainda não equivale a relocations aplicadas: o analisador apenas registra seções, contagens, tipos e amostras. A interpretação semântica e a aplicação correta das relocations PSP ainda precisam ser implementadas antes de reconstruir endereços e fluxo de execução.
@@ -85,7 +103,7 @@ Os arquivos são diferentes desde o primeiro byte e diferem em 340 bytes de tama
 
 1. Corrigir e validar o filtro de seções para que apenas `.lib.stub` e `.lib.ent` sejam interpretadas como tabelas, nunca `.rel.lib.stub` ou `.rel.lib.ent`.
 2. Implementar interpretação das relocations PSP usando `sh_info` e o layout específico das entradas.
-3. Construir um catálogo de NIDs com fonte e versão rastreáveis.
+3. Validar os 194 nomes candidatos por biblioteca/firmware e investigar o NID scePower ainda desconhecido.
 4. Desassemblar o código MIPS/Allegrex, começando pelo entry point e pelas rotinas chamadas no boot.
 5. Repetir o pipeline nos módulos PRX do jogo depois de identificar quais estão descriptografados e em formato ELF analisável.
 
