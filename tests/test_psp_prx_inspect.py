@@ -10,9 +10,10 @@ def make_minimal_elf32(machine=8):
     names = b"\0.shstrtab\0.text\0"
     phoff, phentsize, phnum = 52, 32, 1
     text_off = 0x100
-    names_off = text_off + 4
+    rel_off = text_off + 4
+    names_off = rel_off + (8 if with_psp_rel else 0)
     shoff = (names_off + len(names) + 3) & ~3
-    shentsize, shnum, shstrndx = 40, 3, 1
+    shentsize, shnum, shstrndx = 40, (4 if with_psp_rel else 3), 1
     header = struct.pack("<16sHHIIIIIHHHHHH",
         b"\x7fELF" + bytes([1, 1, 1]) + bytes(9),
         0xFFA0, machine, 1, 0x1000, phoff, shoff, 0x10A23001,
@@ -22,9 +23,13 @@ def make_minimal_elf32(machine=8):
     body[:len(header)] = header
     body[phoff:phoff + len(ph)] = ph
     body[text_off:text_off + 4] = b"TEST"
+    if with_psp_rel:
+        struct.pack_into("<II", body, rel_off, 0x1000, 0x00000102)
     body[names_off:names_off + len(names)] = names
     struct.pack_into("<IIIIIIIIII", body, shoff + shentsize, 1, 3, 0, 0, names_off, len(names), 0, 0, 1, 0)
     struct.pack_into("<IIIIIIIIII", body, shoff + shentsize * 2, 11, 1, 6, 0x1000, text_off, 4, 0, 0, 4, 0)
+    if with_psp_rel:
+        struct.pack_into("<IIIIIIIIII", body, shoff + shentsize * 3, 17, 0x700000A0, 0, 0, rel_off, 8, 0, 2, 4, 8)
     return bytes(body)
 
 
@@ -35,6 +40,12 @@ class InspectorTests(unittest.TestCase):
         self.assertEqual(result["type"], "0xffa0")
         self.assertEqual(result["section_header_count"], 3)
         self.assertEqual(result["sections"][2]["name"], ".text")
+
+    def test_counts_psp_specific_relocation_entries(self):
+        result = inspect_elf(make_minimal_elf32(with_psp_rel=True))
+        self.assertEqual(result["relocation_total"], 1)
+        self.assertEqual(result["relocation_tables"][0]["kind"], "PSP_REL")
+        self.assertEqual(result["relocation_tables"][0]["samples"][0]["type"], 2)
 
     def test_reads_other_machine(self):
         result = inspect_elf(make_minimal_elf32(machine=40))
