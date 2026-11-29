@@ -32,9 +32,9 @@ jobs:
       - name: Upload test executables
         uses: actions/upload-artifact@v4
         with:
-          name: ben10-3ds-native-test
+          name: ben10-3ds-gameplay-prototype
           path: |
-            3ds-test/ben10_3ds_test.3dsx
-            3ds-test/ben10_3ds_test.elf
+            3ds-test/ben10_3ds_game.3dsx
+            3ds-test/ben10_3ds_game.elf
           if-no-files-found: error
           retention-days: 14
