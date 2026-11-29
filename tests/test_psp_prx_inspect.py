@@ -24,7 +24,7 @@ def make_minimal_elf32(machine=8, with_psp_rel=False):
     body[phoff:phoff + len(ph)] = ph
     body[text_off:text_off + 4] = b"TEST"
     if with_psp_rel:
-        struct.pack_into("<II", body, rel_off, 0x1000, 0x00000102)
+        struct.pack_into("<II", body, rel_off, 0x1000, 0x00000002)
     body[names_off:names_off + len(names)] = names
     struct.pack_into("<IIIIIIIIII", body, shoff + shentsize, 1, 3, 0, 0, names_off, len(names), 0, 0, 1, 0)
     struct.pack_into("<IIIIIIIIII", body, shoff + shentsize * 2, 11, 1, 6, 0x1000, text_off, 4, 0, 0, 4, 0)
@@ -45,7 +45,7 @@ class InspectorTests(unittest.TestCase):
         result = inspect_elf(make_minimal_elf32(with_psp_rel=True))
         self.assertEqual(result["relocation_total"], 1)
         self.assertEqual(result["relocation_tables"][0]["kind"], "PSP_REL")
-        self.assertEqual(result["relocation_tables"][0]["samples"][0]["type"], 2)
+        sample = result["relocation_tables"][0]["samples"][0]\n        self.assertEqual(sample["type"], 2)\n        self.assertEqual(sample["raw_info"], "0x2")\n        self.assertNotIn("symbol_index", sample)
 
     def test_reads_other_machine(self):
         result = inspect_elf(make_minimal_elf32(machine=40))
