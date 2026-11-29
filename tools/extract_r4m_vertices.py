@@ -31,11 +31,12 @@ def extract(fi_path: pathlib.Path, rel_path: pathlib.Path, out_dir: pathlib.Path
         valid=True
         for n in range(vertex_count):
             off=vertex_ptr+n*20
+            uv=struct.unpack_from("<2H",fi,off)
             rgba=tuple(fi[off+4:off+8])
             xyz=struct.unpack_from("<3f",fi,off+8)
             if not all(math.isfinite(c) and abs(c)<100000 for c in xyz):
                 valid=False; break
-            verts.append({"position":xyz,"rgba":rgba,"opaque_word":f"0x{struct.unpack_from('<I',fi,off)[0]:08X}"})
+            verts.append({"position":xyz,"rgba":rgba,"uv_u16":uv[0],"uv_v16":uv[1]})
         if not valid:
             skipped.append({"relocation":i,"name":name,"reason":"non-finite or out-of-range position"}); continue
         streams.append({"relocation_index":i,"instance_offset":node,"object_offset":obj,"name":name,
@@ -48,18 +49,18 @@ def extract(fi_path: pathlib.Path, rel_path: pathlib.Path, out_dir: pathlib.Path
         f.write(f"element vertex {total}\n")
         f.write("property float x\nproperty float y\nproperty float z\n")
         f.write("property uchar red\nproperty uchar green\nproperty uchar blue\nproperty uchar alpha\n")
-        f.write("property uint object_id\nend_header\n")
+        f.write("property ushort u_raw\nproperty ushort v_raw\nproperty uint object_id\nend_header\n")
         for object_id,stream in enumerate(streams):
             for v in stream["vertices"]:
                 x,y,z=v["position"]; r,g,b,a=v["rgba"]
-                f.write(f"{x:.7g} {y:.7g} {z:.7g} {r} {g} {b} {a} {object_id}\n")
+                f.write(f"{x:.7g} {y:.7g} {z:.7g} {r} {g} {b} {a} {v['uv_u16']} {v['uv_v16']} {object_id}\n")
     report={"format":"ben10-r4m-vertex-point-cloud-v1","file_info_sha256":hashlib.sha256(fi).hexdigest(),
       "relocations_sha256":hashlib.sha256(rb).hexdigest(),"instance_streams_exported":len(streams),
-      "total_candidate_vertices":total,"vertex_stride_bytes":20,"position_offset":8,"color_offset":4,
+      "total_candidate_vertices":total,"vertex_stride_bytes":20,"uv_offset":0,"uv_format":"two uint16 values; scale/signedness unknown","position_offset":8,"color_offset":4,
       "streams":[{k:v for k,v in x.items() if k!="vertices"} for x in streams],"skipped":skipped,
       "limitations":["Only point positions and RGBA-like bytes are exported; no faces/indices are reconstructed.",
        "The 20-byte stride and color/position offsets are sample-derived structural candidates.",
-       "The first four bytes per record remain opaque and are preserved in the report only.",
+       "The first four bytes are exported as two uint16 UV candidates; scale and signedness remain unconfirmed.",
        "This point cloud is for format investigation, not yet a game-ready mesh."]}
     (out_dir/"vertex_stream_manifest.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
     return report
