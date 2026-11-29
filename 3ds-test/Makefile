@@ -41,6 +41,8 @@ $(BUILD):
 clean:
 	rm -rf $(BUILD) $(TARGET).elf $(TARGET).3dsx
 else
+.PHONY: all
+all: $(OUTPUT).3dsx
 $(OUTPUT).3dsx: $(OUTPUT).elf
 $(OFILES_SOURCES): $(HFILES)
 $(OUTPUT).elf: $(OFILES)
