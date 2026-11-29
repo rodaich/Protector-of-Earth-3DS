@@ -23,6 +23,7 @@ Projeto independente de pesquisa e desenvolvimento para estudar a adaptação de
 - [x] Identificação de contêiner PSP `~PSP` e comparação byte a byte entre arquivos.
 - [x] Testes unitários host-side e execução na CI.
 - [x] Decodificar registros .lib.stub e .lib.ent, extraindo NIDs e endereços quando os ponteiros são resolvidos.
+- [x] Resolver 194 dos 195 NIDs importados no BOOT.BIN com catálogo PSP versionado; um NID permanece sem identificação.
 - [ ] Validar semanticamente os tipos de relocation PSP.
 - [ ] Desassemblagem MIPS/Allegrex e mapa de funções.
 - [ ] Especificação dos formatos R4S/R4M.
@@ -144,6 +145,7 @@ Não publique ISO/CSO, dumps de executáveis, vídeos, músicas, texturas, model
 - [Formatos de arquivo](docs/file-formats.md)
 - [Tabelas PSP: imports, exports e NIDs](docs/psp-imports.md)
 - [Análise real do BOOT.BIN enviado](docs/boot-bin-analysis.md)
+- Resolvedor de NIDs: `tools/resolve_psp_nids.py`
 - [Arquitetura](docs/architecture.md)
 - [Roadmap](docs/porting-roadmap.md)
 
