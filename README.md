@@ -69,7 +69,7 @@ python3 -m unittest discover -s tests -v
 - [ ] Validar os números em hardware New 3DS físico e Azahar.
 - [ ] Adicionar benchmark de draw calls e fill-rate real com Citro3D.
 
-O benchmark mede CPU, cópia de RAM, preenchimento de framebuffer por CPU e sincronização de tela. Ele **não** executa código PSP, não mede a GPU 3D por Citro3D e não representa ainda o desempenho do jogo final. O boost é solicitado pela API do sistema; para interpretar os ticks como 804 MHz, execute em New 3DS com boost habilitado. No modo base, a conversão usa o clock ARM11 padrão.
+O benchmark mede CPU, cópia de RAM, preenchimento de framebuffer por CPU e sincronização de tela. Ele **não** executa código PSP, não mede a GPU 3D por Citro3D e não representa ainda o desempenho do jogo final. O boost é solicitado pela API do sistema. A conversão dos ticks permanece em `SYSCLOCK_ARM11`, pois essa é a frequência documentada de `svcGetSystemTick()`; não se deve converter os ticks usando o clock de CPU acelerado.
 
 ### Como testar no console
 
