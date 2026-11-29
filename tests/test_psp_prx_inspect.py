@@ -34,19 +34,19 @@ def make_minimal_elf32(machine=8, with_psp_rel=False):
 
 
 def make_elf_with_psp_import():
-    names = b"\\0.shstrtab\\0.lib.stub\\0.rodata\\0.sceStub.text\\0"
+    names = b"\0.shstrtab\0.lib.stub\0.rodata\0.sceStub.text\0"
     offsets = {key: names.index(key.encode()) for key in
                (".shstrtab", ".lib.stub", ".rodata", ".sceStub.text")}
     stub_off, ro_off, code_off, names_off, shoff = 0x100, 0x120, 0x140, 0x150, 0x180
     shentsize, shnum = 40, 5
     header = struct.pack("<16sHHIIIIIHHHHHH",
-        b"\\x7fELF" + bytes([1, 1, 1]) + bytes(9),
+        b"\x7fELF" + bytes([1, 1, 1]) + bytes(9),
         0xFFA0, 8, 1, 0, 0, shoff, 0, 52, 0, 0, shentsize, shnum, 1)
     body = bytearray(shoff + shentsize * shnum)
     body[:len(header)] = header
     body[stub_off:stub_off + 20] = struct.pack("<I2BHBBHII",
         0x3000, 1, 2, 0x0001, 5, 1, 2, 0x3008, 0x4000)
-    body[ro_off:ro_off + 8] = b"sceTest\\0"
+    body[ro_off:ro_off + 8] = b"sceTest\0"
     struct.pack_into("<III", body, ro_off + 8, 0x11111111, 0x22222222, 0x33333333)
     body[code_off:code_off + 16] = bytes(16)
     body[names_off:names_off + len(names)] = names
