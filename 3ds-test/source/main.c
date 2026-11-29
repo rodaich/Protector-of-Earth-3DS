@@ -66,6 +66,9 @@ static void init_scene(void) {
     C3D_BufInfo *buf = C3D_GetBufInfo();
     BufInfo_Init(buf);
     BufInfo_Add(buf, vbo, sizeof(Vertex), 1, 0);
+    C3D_DepthMap(true, -1.0f, 0.0f);
+    C3D_DepthTest(true, GPU_GEQUAL, GPU_WRITE_ALL);
+    C3D_CullFace(GPU_CULL_NONE);
     C3D_TexEnv *env = C3D_GetTexEnv(0);
     C3D_TexEnvInit(env);
     C3D_TexEnvSrc(env, C3D_Both, GPU_PRIMARY_COLOR, 0, 0);
@@ -101,6 +104,10 @@ static void update_game(float dt, u32 held, u32 down) {
     if (held & KEY_RIGHT) player_x += speed;
     if (held & KEY_UP) player_z -= speed;
     if (held & KEY_DOWN) player_z += speed;
+    circlePosition circle;
+    hidCircleRead(&circle);
+    player_x += ((float)circle.dx / 156.0f) * speed;
+    player_z -= ((float)circle.dy / 156.0f) * speed;
     player_x = fmaxf(-3.5f, fminf(3.5f, player_x));
     player_z = fmaxf(-4.0f, fminf(2.5f, player_z));
 
