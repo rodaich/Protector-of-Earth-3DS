@@ -1,0 +1,29 @@
+name: Fingerprint PSP R4 assets
+
+on:
+  push:
+    branches:
+      - prototype/native-3ds-test-harness
+  workflow_dispatch:
+
+jobs:
+  scan-r4-assets:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+      - name: Check out uploaded PSP asset branch
+        uses: actions/checkout@v4
+        with:
+          ref: rodaich-patch-1
+          path: uploaded-psp
+      - name: Fingerprint R4S and R4M files
+        run: |
+          python3 tools/analyze_r4_assets.py uploaded-psp -o r4_asset_report.json
+      - name: Upload fingerprint report
+        uses: actions/upload-artifact@v4
+        with:
+          name: psp-r4-asset-fingerprint
+          path: r4_asset_report.json
+          if-no-files-found: error
+          retention-days: 30
