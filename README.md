@@ -137,7 +137,7 @@ Saídas esperadas:
 - [citro3d](https://github.com/devkitPro/citro3d)
 - [citro2d](https://github.com/devkitPro/citro2d)
 
-Veja o [plano da primeira fatia 3D jogável](docs/vertical-slice-plan.md), [arquitetura](docs/architecture.md), [formatos](docs/file-formats.md) e [roadmap](docs/porting-roadmap.md).
+Veja o [formato intermediário PPMG v1](docs/ppmg-format.md), o [plano da primeira fatia 3D jogável](docs/vertical-slice-plan.md), [arquitetura](docs/architecture.md), [formatos](docs/file-formats.md) e [roadmap](docs/porting-roadmap.md).
 
 ## Inventário histórico de referência
 
