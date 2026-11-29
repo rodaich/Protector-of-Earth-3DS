@@ -1,0 +1,98 @@
+# Análise do BOOT.BIN enviado
+
+**Origem:** branch `rodaich-patch-1`, arquivo `BOOT.BIN`  
+**Tamanho:** 1.419.532 bytes  
+**SHA-256:** `054be091039b35e2418dcbf767aab1a5b4ed755d286b2184c7c7d016f0398cee`  
+**Validação:** executado em GitHub Actions com `tools/psp_prx_inspect.py` em 29/11/2026.
+
+## Cabeçalho ELF
+
+| Campo | Valor |
+|---|---|
+| Formato | ELF32 little-endian |
+| Tipo | `0xFFA0` (PRX PSP) |
+| Máquina | MIPS (EM_MIPS = 8) |
+| Entry point | `0x000954D4` |
+| Flags | `0x10A23001` |
+| Program headers | 2 |
+| Section headers | 53 |
+
+Segmentos carregáveis identificados:
+
+- RX: arquivo `0x74`, endereço virtual `0x0`, 1.101.544 bytes.
+- RW: arquivo `0x10CF60`, endereço virtual `0x10CEE8`, 8.276 bytes em arquivo e 664.928 bytes em memória.
+
+## Imports identificados em .lib.stub
+
+O analisador encontrou 23 bibliotecas importadas, totalizando 195 imports de função e nenhum import de variável. Os ponteiros para nomes, tabelas NID e stubs de função foram resolvidos para as 23 bibliotecas após excluir as seções de relocation `.rel.lib.stub` da busca de registros.
+
+| Biblioteca | Funções |
+|---|---:|
+| `sceSasCore` | 25 |
+| `sceAudio` | 9 |
+| `sceAtrac3plus` | 11 |
+| `sceRtc` | 2 |
+| `scePower` | 3 |
+| `sceUtility` | 8 |
+| `sceMpeg` | 25 |
+| `sceGe_user` | 10 |
+| `sceDmac` | 1 |
+| `sceCtrl` | 5 |
+| `sceDisplay` | 5 |
+| `sceUmdUser` | 6 |
+| `sceImpose` | 1 |
+| `InterruptManager` | 3 |
+| `IoFileMgrForUser` | 15 |
+| `Kernel_Library` | 2 |
+| `LoadExecForUser` | 2 |
+| `ModuleMgrForUser` | 7 |
+| `StdioForUser` | 3 |
+| `SysMemUserForUser` | 8 |
+| `ThreadManForUser` | 34 |
+| `UtilsForUser` | 7 |
+| `sceSuspendForUser` | 3 |
+| **Total** | **195** |
+
+Essa lista fornece um primeiro mapa real das dependências do executável: áudio/SAS/ATRAC, vídeo MPEG, GPU/GE, controle, display, UMD, relógio, energia, utilitários, memória, threads, arquivos e carregamento de módulos.
+
+## Exportação .lib.ent
+
+Foi identificado um registro exportado sem nome de biblioteca (ponteiro de nome zero), com:
+
+- 2 funções e 4 variáveis exportadas.
+- NIDs das funções: `0xD632ACDB`, `0xCEE8593C`.
+- Endereços das funções: `0x000954D4`, `0x0009586C`.
+- NIDs das variáveis: `0xF01D73A7`, `0x11B97506`, `0x0F7C276C`, `0xCF0CC697`.
+- Endereços das variáveis: `0x000E6D60`, `0x00103998`, `0x000F76C0`, `0x000F76D0`.
+
+A tabela de entradas foi resolvida. O nome permanece ausente porque o campo de ponteiro é zero, não por falha de leitura.
+
+## Relocations
+
+Foram contabilizadas 38.312 entradas de relocation no ELF. Esse total ainda não equivale a relocations aplicadas: o analisador apenas registra seções, contagens, tipos e amostras. A interpretação semântica e a aplicação correta das relocations PSP ainda precisam ser implementadas antes de reconstruir endereços e fluxo de execução.
+
+## Comparação BOOT.BIN / EBOOT.BIN
+
+| Campo | BOOT.BIN | EBOOT.BIN |
+|---|---:|---:|
+| Tamanho | 1.419.532 bytes | 1.419.872 bytes |
+| SHA-256 | `054be091039b35e2418dcbf767aab1a5b4ed755d286b2184c7c7d016f0398cee` | `0bf66b5aee4c74f03e31739a5520b65f11ae79c7ba083ac358d8702f50bcadec` |
+| Assinatura | ELF | `~PSP` |
+
+Os arquivos são diferentes desde o primeiro byte e diferem em 340 bytes de tamanho. `EBOOT.BIN` continua sendo tratado como contêiner PRX PSP: o analisador atual não descriptografa seu payload. Portanto, não se deve interpretar `BOOT.BIN` e `EBOOT.BIN` como cópias diretamente comparáveis.
+
+## Próximos passos
+
+1. Corrigir e validar o filtro de seções para que apenas `.lib.stub` e `.lib.ent` sejam interpretadas como tabelas, nunca `.rel.lib.stub` ou `.rel.lib.ent`.
+2. Implementar interpretação das relocations PSP usando `sh_info` e o layout específico das entradas.
+3. Construir um catálogo de NIDs com fonte e versão rastreáveis.
+4. Desassemblar o código MIPS/Allegrex, começando pelo entry point e pelas rotinas chamadas no boot.
+5. Repetir o pipeline nos módulos PRX do jogo depois de identificar quais estão descriptografados e em formato ELF analisável.
+
+## Limitações
+
+- A arquitetura MIPS está confirmada pelo cabeçalho ELF; isso, isoladamente, não identifica todas as extensões de instrução Allegrex usadas.
+- NIDs ainda não foram convertidos em nomes de funções.
+- Não houve descriptografia de `EBOOT.BIN`.
+- Não houve execução do jogo em PSP, emulador ou 3DS.
+- Os dados desta análise são metadados estruturais e não constituem um port jogável.
