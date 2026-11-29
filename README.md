@@ -141,7 +141,8 @@ Não publique ISO/CSO, dumps de executáveis, vídeos, músicas, texturas, model
 ## Documentação
 
 - [Notas de pesquisa](docs/research-notes.md)
-- [Formatos de arquivo](docs/file-formats.md)\n- [Tabelas PSP: imports, exports e NIDs](docs/psp-imports.md)
+- [Formatos de arquivo](docs/file-formats.md)
+- [Tabelas PSP: imports, exports e NIDs](docs/psp-imports.md)
 - [Arquitetura](docs/architecture.md)
 - [Roadmap](docs/porting-roadmap.md)
 
