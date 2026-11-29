@@ -35,7 +35,7 @@ class BigbHeaderTests(unittest.TestCase):
             root = pathlib.Path(tmp)
             archive = root / "sample.r4s"
             data_offset = 0x198
-            header = bytearray(data_offset)
+            header = bytearray(data_offset + 16)
             header[0:4] = b"BIGB"
             struct.pack_into("<I", header, 4, data_offset)
             struct.pack_into("<I", header, 8, 0xA3)
