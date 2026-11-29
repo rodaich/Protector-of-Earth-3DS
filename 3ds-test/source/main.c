@@ -3,7 +3,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
-#include "ben10_vshader_shbin.h"
+#include "ben10_shbin.h"
 
 #define CLEAR_COLOR 0x182638FF
 #define DISPLAY_TRANSFER_FLAGS (GX_TRANSFER_FLIP_VERT(0) | GX_TRANSFER_OUT_TILED(0) | GX_TRANSFER_RAW_COPY(0) | GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) | GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGB8) | GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO))
@@ -41,6 +41,7 @@ static void draw_box(float x, float y, float z, float sx, float sy, float sz,
                      float r, float g, float b) {
     C3D_Mtx model;
     Mtx_Identity(&model);
+    Mtx_Translate(&model, -player_x, -2.1f, -7.5f + player_z * 0.35f, true);
     Mtx_Translate(&model, x, y, z, true);
     Mtx_Scale(&model, sx, sy, sz);
     C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, u_model_view, &model);
@@ -74,11 +75,6 @@ static void init_scene(void) {
 
 static void draw_scene(void) {
     C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, u_projection, &projection);
-    C3D_Mtx camera;
-    Mtx_Identity(&camera);
-    Mtx_Translate(&camera, -player_x, -2.1f, -7.5f + player_z * 0.35f, true);
-    C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, u_model_view, &camera);
-
     // A simple arena floor and boundary markers.
     draw_box(0.0f, -0.65f, -1.0f, 9.0f, 0.25f, 9.0f, 0.20f, 0.25f, 0.29f);
     draw_box(-4.25f, -0.1f, -1.0f, 0.18f, 1.0f, 9.0f, 0.12f, 0.35f, 0.42f);
