@@ -22,7 +22,7 @@ Projeto independente de pesquisa e desenvolvimento para estudar a adaptação de
 - [x] Reconhecimento de `SHT_PSP_REL (0x700000A0)` com entradas PSP de 8 bytes, separadas da codificação ELF genérica.
 - [x] Identificação de contêiner PSP `~PSP` e comparação byte a byte entre arquivos.
 - [x] Testes unitários host-side e execução na CI.
-- [x] Decodificar registros base .lib.stub e extrair NIDs brutos quando os ponteiros são resolvidos.\n- [ ] Resolver NIDs para nomes e decodificar tabelas de exportação .lib.ent.
+- [x] Decodificar registros .lib.stub e .lib.ent, extraindo NIDs e endereços quando os ponteiros são resolvidos.
 - [ ] Validar semanticamente os tipos de relocation PSP.
 - [ ] Desassemblagem MIPS/Allegrex e mapa de funções.
 - [ ] Especificação dos formatos R4S/R4M.
