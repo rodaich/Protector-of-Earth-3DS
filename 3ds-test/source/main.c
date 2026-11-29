@@ -3,6 +3,8 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
+#include "poe_mesh.h"
 #include "ben10_shbin.h"
 
 #define CLEAR_COLOR 0x182638FF
@@ -29,7 +31,7 @@ static DVLB_s *shader_dvlb;
 static shaderProgram_s shader_program;
 static int u_projection, u_model_view;
 static C3D_Mtx projection;
-static void *vbo;
+static void *vbo;\nstatic void *mesh_vbo;\nstatic PoeMesh player_mesh;\nstatic int player_mesh_loaded = 0;
 static PrintConsole bottom_console;
 static float player_x = 0.0f, player_z = 0.0f;
 static float enemy_x = 2.2f, enemy_z = -1.5f;
@@ -75,21 +77,66 @@ static void init_scene(void) {
     Mtx_PerspTilt(&projection, C3D_AngleFromDegrees(55.0f), C3D_AspectRatioTop, 0.1f, 80.0f, false);
 }
 
-static void draw_scene(void) {
+
+static void draw_imported_player(void) {
+    if (!player_mesh_loaded || !mesh_vbo) return;
+    C3D_Mtx model;
+    Mtx_Identity(&model);
+    Mtx_Translate(&model, -player_x, -2.1f, -7.5f + player_z * 0.35f, true);
+    Mtx_Translate(&model, player_x, 0.0f, player_z, true);
+    Mtx_Scale(&model, 0.65f, 0.65f, 0.65f);
+    C3D_BufInfo *buf = C3D_GetBufInfo();
+    BufInfo_Init(buf);
+    BufInfo_Add(buf, mesh_vbo, sizeof(Vertex), 1, 0);
+    C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, u_model_view, &model);
+    C3D_FixedAttribSet(1, 0.16f, 0.72f, 0.28f, 1.0f);
+    C3D_DrawArrays(GPU_TRIANGLES, 0, player_mesh.triangle_count * 3);
+}
+
+static int load_external_player_mesh(void) {
+    FILE *f = fopen("sdmc:/3ds/ben10/player.ppmg", "rb");
+    if (!f) return 0;
+    int valid = poe_mesh_read(f, &player_mesh);
+    fclose(f);
+    if (!valid) {
+        poe_mesh_free(&player_mesh);
+        return 0;
+    }
+    mesh_vbo = linearAlloc(player_mesh.triangle_count * 3 * sizeof(Vertex));
+    if (!mesh_vbo) {
+        poe_mesh_free(&player_mesh);
+        return 0;
+    }
+    Vertex *dst = (Vertex*)mesh_vbo;
+    for (u32 i = 0; i < player_mesh.triangle_count; ++i) {
+        for (u32 j = 0; j < 3; ++j) {
+            const PoeMeshVertex *src = &player_mesh.vertices[player_mesh.triangles[i].index[j]];
+            dst[i*3+j] = (Vertex){src->position[0], src->position[1], src->position[2]};
+        }
+    }
+    GSPGPU_FlushDataCache(mesh_vbo, player_mesh.triangle_count * 3 * sizeof(Vertex));
+    player_mesh_loaded = 1;
+    return 1;
+}
+\nstatic void draw_scene(void) {
     C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, u_projection, &projection);
     // A simple arena floor and boundary markers.
     draw_box(0.0f, -0.65f, -1.0f, 9.0f, 0.25f, 9.0f, 0.20f, 0.25f, 0.29f);
     draw_box(-4.25f, -0.1f, -1.0f, 0.18f, 1.0f, 9.0f, 0.12f, 0.35f, 0.42f);
     draw_box( 4.25f, -0.1f, -1.0f, 0.18f, 1.0f, 9.0f, 0.12f, 0.35f, 0.42f);
 
-    // Ben 10-inspired placeholder silhouette, built from GPU-rendered boxes.
-    draw_box(player_x, 0.05f, player_z, 0.78f, 1.05f, 0.42f, 0.12f, 0.62f, 0.25f);
-    draw_box(player_x, 0.78f, player_z, 0.48f, 0.48f, 0.42f, 0.86f, 0.72f, 0.53f);
-    draw_box(player_x - 0.48f, 0.05f, player_z, 0.24f, 0.9f, 0.28f, 0.10f, 0.12f, 0.16f);
-    draw_box(player_x + 0.48f, 0.05f, player_z, 0.24f, 0.9f, 0.28f, 0.10f, 0.12f, 0.16f);
-    draw_box(player_x - 0.22f, -0.72f, player_z, 0.28f, 0.55f, 0.32f, 0.08f, 0.10f, 0.14f);
-    draw_box(player_x + 0.22f, -0.72f, player_z, 0.28f, 0.55f, 0.32f, 0.08f, 0.10f, 0.14f);
-    draw_box(player_x, 0.1f, player_z - 0.23f, 0.22f, 0.22f, 0.08f, 0.18f, 0.95f, 0.24f);
+    // Prefer a converted static mesh from SD; keep procedural geometry as fallback.
+    if (player_mesh_loaded) {
+        draw_imported_player();
+    } else {
+        draw_box(player_x, 0.05f, player_z, 0.78f, 1.05f, 0.42f, 0.12f, 0.62f, 0.25f);
+        draw_box(player_x, 0.78f, player_z, 0.48f, 0.48f, 0.42f, 0.86f, 0.72f, 0.53f);
+        draw_box(player_x - 0.48f, 0.05f, player_z, 0.24f, 0.9f, 0.28f, 0.10f, 0.12f, 0.16f);
+        draw_box(player_x + 0.48f, 0.05f, player_z, 0.24f, 0.9f, 0.28f, 0.10f, 0.12f, 0.16f);
+        draw_box(player_x - 0.22f, -0.72f, player_z, 0.28f, 0.55f, 0.32f, 0.08f, 0.10f, 0.14f);
+        draw_box(player_x + 0.22f, -0.72f, player_z, 0.28f, 0.55f, 0.32f, 0.08f, 0.10f, 0.14f);
+        draw_box(player_x, 0.1f, player_z - 0.23f, 0.22f, 0.22f, 0.08f, 0.18f, 0.95f, 0.24f);
+    }
 
     if (enemy_hp > 0) {
         draw_box(enemy_x, 0.0f, enemy_z, 0.9f, 1.25f, 0.65f, 0.65f, 0.16f, 0.12f);
