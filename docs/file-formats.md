@@ -27,7 +27,7 @@ A seção `.rel.text` foi observada com `sh_type=0x700000A0`, tipo específico d
 
 ## Imports e exports
 
-O analisador decodifica registros base de `SceLibraryStubTable` em `.lib.stub`: nome da biblioteca, versão, atributos, contagens de funções/variáveis, ponteiros e NIDs brutos. Os ponteiros são resolvidos apenas quando correspondem sem ambiguidade a uma seção ELF com endereço virtual não nulo. Se não resolverem, os valores brutos são preservados e a lista de NIDs fica vazia. Nomes de funções não são inferidos: exigem catálogo de NIDs. `.lib.ent` ainda recebe apenas preview hexadecimal.
+O analisador decodifica registros base de SceLibraryStubTable em .lib.stub: nome da biblioteca, versão, atributos, contagens de funções/variáveis, ponteiros e NIDs brutos. Os ponteiros são resolvidos apenas quando correspondem sem ambiguidade a uma seção ELF com endereço virtual não nulo. Se não resolverem, os valores brutos são preservados e a lista de NIDs fica vazia. Nomes de funções não são inferidos: exigem catálogo de NIDs. .lib.ent ainda recebe apenas preview hexadecimal. A leitura foi coberta por fixture sintética, mas aguarda validação com o BOOT.BIN original. Veja [PSP imports](psp-imports.md).
 
 ## Política para novos formatos
 
