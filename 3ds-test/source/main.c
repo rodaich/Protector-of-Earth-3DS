@@ -33,9 +33,11 @@ typedef struct {
     bool csv_saved;
 } BenchmarkResults;
 
-static double ticks_to_ms(u64 ticks, bool boost_enabled) {
-    const double clock_hz = boost_enabled ? (double)SYSCLOCK_ARM11_NEW : (double)SYSCLOCK_ARM11;
-    return ((double)ticks * 1000.0) / clock_hz;
+static double ticks_to_ms(u64 ticks) {
+    // svcGetSystemTick always runs at SYSCLOCK_ARM11, even when New 3DS
+    // application CPU boost is enabled. The CPU execution clock and tick
+    // counter frequency are not interchangeable.
+    return ((double)ticks * 1000.0) / (double)SYSCLOCK_ARM11;
 }
 
 static void run_cpu_test(BenchmarkResults *result) {
@@ -51,7 +53,7 @@ static void run_cpu_test(BenchmarkResults *result) {
     u64 elapsed = svcGetSystemTick() - start;
     benchmark_sink = value;
     result->cpu_checksum = value;
-    result->cpu_ms = ticks_to_ms(elapsed, result->boost_enabled);
+    result->cpu_ms = ticks_to_ms(elapsed);
 }
 
 static void run_memory_test(BenchmarkResults *result) {
@@ -68,7 +70,7 @@ static void run_memory_test(BenchmarkResults *result) {
     }
 
     u64 elapsed = svcGetSystemTick() - start;
-    result->memory_ms = ticks_to_ms(elapsed, result->boost_enabled);
+    result->memory_ms = ticks_to_ms(elapsed);
     result->memory_checksum = checksum;
     result->memory_mib_s = result->memory_ms > 0.0
         ? ((double)MEMORY_BLOCK_SIZE * (double)MEMORY_COPIES / (1024.0 * 1024.0)) /
@@ -100,7 +102,7 @@ static void run_framebuffer_test(BenchmarkResults *result) {
     }
 
     u64 elapsed = svcGetSystemTick() - start;
-    result->framebuffer_ms = ticks_to_ms(elapsed, result->boost_enabled);
+    result->framebuffer_ms = ticks_to_ms(elapsed);
     result->framebuffer_mib_s = result->framebuffer_ms > 0.0
         ? ((double)total_bytes / (1024.0 * 1024.0)) /
           (result->framebuffer_ms / 1000.0)
@@ -114,7 +116,7 @@ static void run_frame_pacing_test(BenchmarkResults *result) {
         gspWaitForVBlank();
     u64 elapsed = svcGetSystemTick() - start;
 
-    result->pacing_ms = ticks_to_ms(elapsed, result->boost_enabled);
+    result->pacing_ms = ticks_to_ms(elapsed);
     result->average_frame_ms = result->pacing_ms / (double)PACING_FRAME_COUNT;
     result->measured_fps = result->pacing_ms > 0.0
         ? ((double)PACING_FRAME_COUNT * 1000.0) / result->pacing_ms
