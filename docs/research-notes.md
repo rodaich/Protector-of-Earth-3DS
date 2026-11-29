@@ -1,62 +1,82 @@
 # Notas de pesquisa e engenharia reversa
 
-Atualizado em: 2026-11-29  
-Escopo: evidências fornecidas/inspecionadas nas conversas de desenvolvimento. Este documento separa fatos observados, inferências e tarefas ainda abertas.
+Atualizado em: 2026-11-29. Este documento separa observações anteriores dos resultados que o novo analisador pode produzir. Nenhuma nova análise dos binários comerciais foi executada neste commit, pois os dumps permanecem fora do repositório.
 
-## 1. Executáveis PSP recebidos
+## 1. Executáveis PSP observados
 
 ### BOOT.BIN
 
 - Tamanho observado: 1.419.532 bytes.
-- Formato: ELF32 little-endian.
-- `e_type`: `0xFFA0` (valor usado por PRX PSP).
-- `e_machine`: `8` (EM_MIPS).
+- ELF32 little-endian, `e_type=0xFFA0`, `e_machine=8 (EM_MIPS)`.
 - Entry point: `0x000954D4`.
-- Cabeçalhos: 2 program headers e 53 section headers.
-- `e_flags`: `0x10A23001`.
-- Nome de módulo observado: `Engine`.
-- Seções citadas na inspeção: `.text`, `.rel.text`, `.rodata`, `.data`, `.bss`, `.lib.stub`.
+- 2 program headers e 53 section headers.
+- `e_flags=0x10A23001`; módulo observado: `Engine`.
 - `.text`: offset `0x74`, tamanho `0xE655C`.
 - `.rel.text`: tipo `0x700000A0`, offset `0x10FBCC`, tamanho `0x3CA68`.
+- Outras seções observadas: `.rodata`, `.data`, `.bss`, `.lib.stub`.
 
-Bibliotecas de importação observadas nos nomes de seção: `sceSuspendForUser`, `UtilsForUser`, `ThreadManForUser`, `SysMemUserForUser`, `StdioForUser`, `ModuleMgrForUser`, `LoadExecForUser`, `Kernel_Library`, `IoFileMgrForUser`, `InterruptManager`, `sceImpose`, `sceUmdUser`, `sceDisplay`, `sceCtrl`, `sceDmac`, `sceGe_user`, `sceMpeg`, `sceUtility`, `scePower`, `sceRtc`, `sceAtrac3plus`, `sceAudio`, `sceSasCore`.
+Bibliotecas PSP observadas nos nomes das seções: `sceSuspendForUser`, `UtilsForUser`, `ThreadManForUser`, `SysMemUserForUser`, `StdioForUser`, `ModuleMgrForUser`, `LoadExecForUser`, `Kernel_Library`, `IoFileMgrForUser`, `InterruptManager`, `sceImpose`, `sceUmdUser`, `sceDisplay`, `sceCtrl`, `sceDmac`, `sceGe_user`, `sceMpeg`, `sceUtility`, `scePower`, `sceRtc`, `sceAtrac3plus`, `sceAudio`, `sceSasCore`.
 
-Esses nomes indicam dependências de serviços PSP, mas ainda não foi feito o mapeamento completo dos NIDs, stubs, relocations, funções ou chamadas.
+Esses nomes indicam dependências de serviços PSP, mas ainda não equivalem a um mapa de chamadas ou a uma lista de NIDs resolvidos.
 
 ### EBOOT.BIN
 
 - Tamanho observado: 1.419.872 bytes.
-- Cabeçalho observado: `~PSP`, assinatura de contêiner SCE/PRX.
+- Assinatura inicial: `~PSP`.
 - SHA-256 observado: `0bf66b5aee4c74f03e31739a5520b65f11ae79c7ba083ac358d8702f50bcadec`.
 - Diferença de tamanho em relação ao BOOT.BIN: 340 bytes.
 
-A relação entre EBOOT.BIN e BOOT.BIN ainda precisa ser examinada byte a byte. A assinatura `~PSP` não demonstra que o conteúdo esteja descriptografado ou diretamente analisável como ELF.
+A relação entre EBOOT.BIN e BOOT.BIN ainda não foi analisada byte a byte.
 
-## 2. Recursos e arquivos de jogo
+## 2. Novo analisador estático
 
-O README registra um inventário anterior de 487 arquivos e aproximadamente 731,4 MB, incluindo extensões `.r4s`, `.r4m`, `.pmf` e `.prx`. Esses números são dados do levantamento prévio do projeto, não uma nova varredura executada por este commit.
+Arquivo: `tools/psp_prx_inspect.py`.
 
-Arquivos recebidos em partes incluíram `SYSDIR.rar`, `USRDIR.z01` e `USRDIR.z02`. A extração completa do diretório USRDIR não foi confirmada. Para ZIP multipart, normalmente é necessário também o volume final `.zip`; confirme o formato real e a presença desse volume antes de declarar o conjunto completo.
+O analisador atual:
+- Confere limites antes de ler cabeçalhos, segmentos e seções.
+- Lê ELF32 little-endian e big-endian.
+- Lista program headers e section headers.
+- Conta entradas em tabelas de símbolos.
+- Reconhece `SHT_REL`, `SHT_RELA` e o tipo PSP `SHT_PSP_REL=0x700000A0`.
+- Registra contagens e amostras de tipos de relocation.
+- Preserva um preview hexadecimal de seções `.lib.stub` e `.lib.ent`.
+- Reconhece a assinatura `~PSP` sem alegar descriptografia.
+- Compara dois arquivos byte a byte e calcula SHA-256.
 
-## 3. Hipóteses e limites
+### Cautela com relocations PSP
 
-- O ELF observado usa `EM_MIPS`; isso prova a arquitetura ELF declarada, mas não basta isoladamente para afirmar detalhes de todas as instruções Allegrex utilizadas.
-- O Nintendo 3DS usa ARM11. O executável PSP não pode ser carregado diretamente como um aplicativo 3DS.
-- Ainda não existe análise de fluxo de controle, desassemblagem integral, lifting de funções ou recompiler PSP→ARM.
-- Os formatos `.r4s` e `.r4m` continuam desconhecidos. Agrupar por nome-base não prova relação semântica.
-- Reconhecer `.pmf` por assinatura PSMF não equivale a decodificar ou converter os vídeos.
-- Nenhum recurso comercial do jogo deve ser incluído no repositório público.
+O tipo de seção `0x700000A0` observado em `.rel.text` é reconhecido como seção de relocation específica do PSP. A primeira implementação interpreta provisoriamente cada entrada como um par ELF32 `r_offset/r_info` de 8 bytes para permitir inspeção e contagem. Isso ainda precisa ser confrontado com a especificação PRX/PSP e validado com o BOOT.BIN original. Os números de tipo são reportados sem atribuir semântica.
 
-## 4. Próximas análises binárias
+### Limitações atuais
 
-1. Preservar e registrar hashes de cada arquivo original.
-2. Comparar EBOOT.BIN e BOOT.BIN byte a byte e documentar regiões diferentes.
-3. Decodificar cabeçalhos de importação PSP e associar bibliotecas/NIDs.
-4. Interpretar relocations PSP e validar limites das tabelas.
-5. Desassemblar MIPS em modo apropriado ao PSP, começando pelo entry point e funções referenciadas por imports.
-6. Construir um mapa de chamadas e classificar APIs por subsistema: threads, memória, I/O, input, áudio, vídeo e GE.
-7. Identificar contêineres de recursos antes de escrever conversores.
+- Não descriptografa EBOOT.BIN/PRX.
+- Não resolve NIDs de importação/exportação.
+- Não decodifica completamente o layout das tabelas `.lib.stub`.
+- Não aplica relocations.
+- Não desassembla MIPS/Allegrex.
+- Não executa código PSP nem gera código ARM.
 
-## 5. Evidência e linguagem
+## 3. Uso e testes
 
-Use níveis separados: analisado, compilado, inicializa, interativo, vertical slice jogável e validado em hardware. Uma compilação CI bem-sucedida não comprova execução no emulador ou console.
+```sh
+python3 tools/psp_prx_inspect.py /caminho/BOOT.BIN --json boot-report.json
+python3 tools/psp_prx_inspect.py /caminho/BOOT.BIN --compare /caminho/BOOT.BIN /caminho/EBOOT.BIN --json compare.json
+python3 -m unittest discover -s tests -v
+```
+
+A CI roda os testes Python separadamente da compilação do homebrew 3DS.
+
+## 4. Recursos e arquivos do jogo
+
+O inventário anterior registrou 487 arquivos e aproximadamente 731,4 MB, incluindo `.r4s`, `.r4m`, `.pmf` e `.prx`. Esses números são históricos e não foram regenerados neste commit. Arquivos multipart anteriormente enviados incluíram `SYSDIR.rar`, `USRDIR.z01` e `USRDIR.z02`; a extração integral de USRDIR não foi confirmada.
+
+## 5. Próximas análises
+
+1. Rodar o novo analisador sobre BOOT.BIN e guardar o JSON fora do Git.
+2. Validar o formato das entradas `SHT_PSP_REL` e associar relocations a símbolos.
+3. Decodificar os cabeçalhos de importação PSP e extrair NIDs.
+4. Comparar EBOOT.BIN/BOOT.BIN e identificar se há payload encapsulado/comprimido.
+5. Desassemblar MIPS/Allegrex depois de confirmar relocations e regiões executáveis.
+6. Mapear chamadas por subsistema: threads, memória, I/O, input, áudio, vídeo e GE.
+
+Nenhum dump, ISO, vídeo, música, textura ou outro recurso comercial deve ser enviado ao repositório público.
