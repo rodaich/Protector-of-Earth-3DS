@@ -7,6 +7,8 @@ on:
       - '11_01.r4m'
       - '11_01.r4s'
       - 'tools/inspect_r4_archive.py'
+      - 'tools/extract_r4s_audio.py'
+      - 'docs/r4-sample-analysis.md'
       - '.github/workflows/inspect-main-r4.yml'
   workflow_dispatch:
 
