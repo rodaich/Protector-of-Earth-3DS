@@ -21,8 +21,6 @@ jobs:
           mkdir -p reports/r4m_blocks reports/r4s_blocks
           python3 tools/inspect_r4_archive.py 11_01.r4m -o reports/11_01.r4m.json --extract-dir reports/r4m_blocks
           python3 tools/inspect_r4_archive.py 11_01.r4s -o reports/11_01.r4s.json --extract-dir reports/r4s_blocks
-          cp reports/r4s_blocks/file_info.bin reports/r4s_blocks/file_info.bin
-          cp reports/r4s_blocks/audio_stream.bin reports/r4s_blocks/audio_stream.bin
           python3 tools/extract_r4s_audio.py 11_01.r4s --out reports/r4s_audio
       - name: Upload inspection reports and metadata blocks
         uses: actions/upload-artifact@v4
