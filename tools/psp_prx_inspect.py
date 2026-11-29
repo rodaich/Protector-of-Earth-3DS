@@ -232,6 +232,7 @@ def inspect_elf(data: bytes) -> dict:
             import_candidates.append({"section": name, "size": size, "preview_hex": blob[:96].hex(),
                 "note": "Bytes preservados para análise; layout de stubs/NIDs PSP ainda não decodificado."})
 
+    psp_imports = decode_psp_imports(data, raw_sections, names)
     return {"format": "ELF32", "supported": True,
         "endianness": "little" if encoding == 1 else "big", "type": hex(etype),
         "machine_id": machine, "machine_name": MACHINE_NAMES.get(machine, "unknown"),
@@ -240,8 +241,8 @@ def inspect_elf(data: bytes) -> dict:
         "sections": sections, "symbol_tables": symbol_tables, "relocation_tables": relocations,
         "relocation_total": sum(x["entry_count"] for x in relocations),
         "psp_import_export_candidates": import_candidates,
-        "psp_imports": decode_psp_imports(data, raw_sections, names),
-        "psp_import_library_count": len(decode_psp_imports(data, raw_sections, names)),
+        "psp_imports": psp_imports,
+        "psp_import_library_count": len(psp_imports),
         "limitations": [
             "Não descriptografa EBOOT.BIN ou módulos PRX.",
             "Não resolve NIDs nem decodifica tabelas de importação PSP.",
