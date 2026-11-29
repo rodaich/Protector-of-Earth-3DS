@@ -17,6 +17,21 @@ KNOWN_FOURCC = {
     "data": "DataBank", "geom": "GeometrySet", "mstr": "WaveMemStream",
     "enva": "EnvironmentParam", "WAVS": "WaveStream", "CVGS": "WaveStream",
 }
+SPECIAL_TYPE_HINTS = {
+    0x80000001: "Texture (reference hint)",
+    0x80000021: "FacialAnimation / AMF (reference hint)",
+    0x8000010A: "RTBTree node-adjust accumulator (reference hint)",
+    0x8000010B: "CollisionMgrObj (reference hint)",
+    0x8000010C: "StratWad Map pointer (reference hint)",
+    0x8000010E: "StratWad pointer (reference hint)",
+    0x80000113: "Audio resource (reference hint)",
+    0x80000115: "AMPC sound-control parameter (reference hint)",
+    0x80000117: "StratWad allocation size (reference hint)",
+    0x80000118: "StringTable (reference hint)",
+    0x8000011A: "FlashMovie (reference hint)",
+    0x8000011B: "Unknown counter",
+    0x8000011C: "Unknown 136-byte structure",
+}
 
 
 class R4FormatError(ValueError):
@@ -140,6 +155,15 @@ def inspect(path, extract_dir=None):
         raise R4FormatError("relocation block is not a sequence of uint32 values")
     words = list(struct.unpack("<" + "I" * (len(reloc) // 4), reloc)) if reloc else []
     special_counts = collections.Counter("0x%08X" % x for x in words if x & 0x80000000)
+    special_entries = []
+    for index, value in enumerate(words):
+        if value & 0x80000000:
+            special_entries.append({
+                "entry_index": index,
+                "type": "0x%08X" % value,
+                "hint": SPECIAL_TYPE_HINTS.get(value, "Unclassified special type"),
+                "argument_word": ("0x%08X" % words[index + 1]) if index + 1 < len(words) else None,
+            })
     riff_hits = []
     for fourcc, kind in KNOWN_FOURCC.items():
         needle = fourcc.encode("ascii")
@@ -164,7 +188,7 @@ def inspect(path, extract_dir=None):
         "header": h, "warnings": warnings,
         "blocks": {
             "file_info": {"offset": fi_start, "stored_size": fi_stored, "decompressed_size": len(fi), "decompression": fi_stats, "sha256": hashlib.sha256(fi).hexdigest()},
-            "relocations": {"offset": rel_start, "stored_size": rel_stored, "decompressed_size": len(reloc), "entry_count": len(words), "decompression": rel_stats, "sha256": hashlib.sha256(reloc).hexdigest(), "special_type_counts": dict(special_counts), "first_64_words": ["0x%08X" % x for x in words[:64]]},
+            "relocations": {"offset": rel_start, "stored_size": rel_stored, "decompressed_size": len(reloc), "entry_count": len(words), "decompression": rel_stats, "sha256": hashlib.sha256(reloc).hexdigest(), "special_type_counts": dict(special_counts), "special_type_hints": {key: SPECIAL_TYPE_HINTS.get(int(key, 16), "Unclassified special type") for key in special_counts}, "special_entries": special_entries, "first_64_words": ["0x%08X" % x for x in words[:64]]},
             "memory_stream": {"offset": memory_start, "size": memory_size},
             "audio_stream": {"offset": audio_stream_start, "size": h["audio_stream_size"]},
             "audio_file": {"offset": audio_file_start, "size": h["audio_file_size"]},
