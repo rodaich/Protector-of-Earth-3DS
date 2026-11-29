@@ -6,7 +6,7 @@ Este documento registra apenas assinaturas e metadados observados. Não represen
 |---|---|---|
 | ELF32 | Cabeçalho ELF, classe 32-bit, little/big-endian, segmentos e seções | Parser inicial implementado |
 | PSP PRX / `~PSP` | Assinatura no EBOOT.BIN | Contêiner identificado, não descriptografado |
-| `SHT_PSP_REL` | Tipo de seção `0x700000A0` em `.rel.text`; formato de 8 bytes corroborado por PPSSPP/PSPSDK | Parser reconhece par offset/tipo; sem aplicação de relocations |
+| `SHT_PSP_REL` | Tipo de seção `0x700000A0` em `.rel.text`; formato de 8 bytes corroborado por PPSSPP/PSPSDK | Parser lê tipo MIPS e campos de segmento; inventaria candidatos HI16/LO16, sem aplicação |
 | `.lib.stub` / `.lib.ent` | Estrutura base `SceLibraryStubTable` documentada no PSPSDK | Imports e NIDs brutos decodificados quando os ponteiros resolvem para seções; exports ainda pendentes |
 | `.r4s` / `.r4m` | Extensões e nomes-base no inventário | Desconhecido |
 | `.pmf` | Assinatura PSMF reconhecida pelo scanner | Vídeo PSP candidato; decodificação pendente |
@@ -23,7 +23,11 @@ O BOOT.BIN observado:
 - 53 section headers
 - `e_flags = 0x10A23001`
 
-A seção `.rel.text` foi observada com `sh_type=0x700000A0`, tipo específico do PSP. Referências do PSPSDK e do carregador ELF do PPSSPP corroboram entradas de 8 bytes: `r_offset` e uma palavra de informação cujo byte inferior contém o tipo de relocation MIPS. Diferentemente de um `Elf32_Rel` genérico, o analisador não interpreta os bits superiores dessa palavra como índice de símbolo PSP. O parser apenas enumera tipos e offsets; não aplica relocations nem valida os pares HI16/LO16 em contexto.
+A seção `.rel.text` usa `sh_type=0x700000A0` e registros de 8 bytes. O parser agora separa `r_offset` de `r_info`, decodifica o tipo MIPS pelos 4 bits inferiores e preserva os campos de segmento nos bits 8..15 e 16..23. `sh_info` continua registrado como índice da seção-alvo. Os campos são mantidos também em forma bruta para permitir auditoria.
+
+A análise estrutural procura, para cada `R_MIPS_HI16`, um `R_MIPS_LO16` ou `R_MIPS_16` posterior, ignorando outros `HI16` intermediários. Ela registra os índices candidatos e se os campos de segmento coincidem. Isso é apenas inventário, não prova que cada par é semanticamente correto. Nenhum opcode, endereço ou byte do BOOT.BIN é alterado. A aplicação real exige reconstruir os segmentos carregados e validar os pares e bases de relocação contra o carregador PSP.
+
+Referências de implementação: [PPSSPP ElfReader](https://github.com/hrydgard/ppsspp/blob/master/Core/ELF/ElfReader.cpp) e [PSPSDK psp-prxgen](https://github.com/pspdev/pspsdk/blob/master/tools/psp-prxgen.c).
 
 ## Imports e exports
 
