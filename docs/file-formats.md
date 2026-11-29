@@ -6,7 +6,7 @@ Este documento registra apenas assinaturas e metadados observados. Não represen
 |---|---|---|
 | ELF32 | Cabeçalho ELF, classe 32-bit, little/big-endian, segmentos e seções | Parser inicial implementado |
 | PSP PRX / `~PSP` | Assinatura no EBOOT.BIN | Contêiner identificado, não descriptografado |
-| `SHT_PSP_REL` | Tipo de seção `0x700000A0` em `.rel.text` | Reconhecido; layout de entradas ainda provisório |
+| `SHT_PSP_REL` | Tipo de seção `0x700000A0` em `.rel.text`; formato de 8 bytes corroborado por PPSSPP/PSPSDK | Parser reconhece par offset/tipo; sem aplicação de relocations |
 | `.lib.stub` / `.lib.ent` | Seções PSP identificadas | Preview hexadecimal; NIDs ainda não decodificados |
 | `.r4s` / `.r4m` | Extensões e nomes-base no inventário | Desconhecido |
 | `.pmf` | Assinatura PSMF reconhecida pelo scanner | Vídeo PSP candidato; decodificação pendente |
@@ -23,7 +23,7 @@ O BOOT.BIN observado:
 - 53 section headers
 - `e_flags = 0x10A23001`
 
-A seção `.rel.text` foi observada com `sh_type=0x700000A0`, um tipo específico do PSP. O analisador identifica esse valor como `SHT_PSP_REL` e tenta contar entradas com a hipótese provisória de registros `Elf32_Rel` de 8 bytes. Não usar as amostras para reescrever binários ou aplicar relocations até confirmar a estrutura e a semântica.
+A seção `.rel.text` foi observada com `sh_type=0x700000A0`, tipo específico do PSP. Referências do PSPSDK e do carregador ELF do PPSSPP corroboram entradas de 8 bytes: `r_offset` e uma palavra de informação cujo byte inferior contém o tipo de relocation MIPS. Diferentemente de um `Elf32_Rel` genérico, o analisador não interpreta os bits superiores dessa palavra como índice de símbolo PSP. O parser apenas enumera tipos e offsets; não aplica relocations nem valida os pares HI16/LO16 em contexto.
 
 ## Imports e exports
 
