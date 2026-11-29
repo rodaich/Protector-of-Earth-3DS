@@ -13,7 +13,8 @@ Projeto independente de pesquisa e desenvolvimento para estudar a adaptação de
 - [x] Inventário de 124 instâncias de cena e 43 nomes de objeto.
 - [x] Associação de 124/124 instâncias a texturas, incluindo 10 referências resolvidas por wrapper 0x0062387C.
 - [x] Extração de 108 buffers candidatos, com 14.670 vértices.
-- [x] Exportação de um OBJ/MTL candidato com 5.743 triângulos gerados sob a hipótese de triangle strip. A topologia ainda não foi validada.
+- [x] Exportação de OBJ/MTL candidato com 5.743 triângulos sob a hipótese de triangle strip. A topologia ainda não foi validada.
+- [x] Separação dos objetos e conversão dos candidatos compatíveis para PPMG v1, para teste isolado no runtime 3DS.
 - [x] Runtime de teste nativo com libctru/Citro3D, leitor PPMG v1 e conversor OBJ para PPMG.
 - [x] Build 3DSX/ELF e testes automatizados passando no GitHub Actions.
 
@@ -29,7 +30,7 @@ O executável gerado é um **harness de gameplay/renderização**, não o jogo c
 python3 tools/obj_to_ppmg.py personagem.obj personagem.ppmg --scale 1.0
 ```
 
-O arquivo pode ser colocado no cartão SD em `/3ds/ben10/player.ppmg` para o harness carregar a malha.
+Um PPMG convertido de um objeto candidato pode ser colocado no cartão SD em `/3ds/ben10/player.ppmg` para o harness carregar esse objeto. Como a topologia ainda é uma hipótese, esse teste valida o caminho de carregamento/renderização, não a fidelidade da fase.
 
 ## Pipeline atual de recursos
 
@@ -42,6 +43,7 @@ O arquivo pode ser colocado no cartão SD em `/3ds/ben10/player.ppmg` para o har
 | `tools/extract_r4m_vertices.py` | Exporta uma nuvem de pontos PLY com atributos candidatos |
 | `tools/extract_r4m_materials.py` | Relaciona objetos, materiais, wrappers e texturas |
 | `tools/extract_r4m_mesh_candidates.py` | Gera OBJ/MTL com hipótese de triangle strip, sem declarar a malha validada |
+| `tools/split_r4m_candidate_obj.py` | Divide por objeto e converte candidatos para PPMG v1, para inspeção no 3DS |
 
 ## O que falta para uma recompilação funcional
 
