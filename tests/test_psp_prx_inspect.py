@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.psp_prx_inspect import ParseError, inspect_elf, inspect_file
+from tools.psp_prx_inspect import ParseError, analyze_psp_relocations, inspect_elf, inspect_file
 
 
 def make_minimal_elf32(machine=8, with_psp_rel=False):
@@ -128,6 +128,29 @@ class InspectorTests(unittest.TestCase):
         self.assertEqual(sample["type"], 2)
         self.assertEqual(sample["raw_info"], "0x2")
         self.assertNotIn("symbol_index", sample)
+
+    def test_decodes_psp_relocation_segment_fields_and_hi_lo_pairs(self):
+        entries = [
+            {"index": 0, "type": 5, "target_segment": 1, "relative_segment": 2},
+            {"index": 1, "type": 5, "target_segment": 1, "relative_segment": 2},
+            {"index": 2, "type": 6, "target_segment": 1, "relative_segment": 2},
+            {"index": 3, "type": 2, "target_segment": 1, "relative_segment": 0},
+        ]
+        result = analyze_psp_relocations(entries)
+        self.assertEqual(result["type_name_counts"], {
+            "R_MIPS_32": 1, "R_MIPS_HI16": 2, "R_MIPS_LO16": 1
+        })
+        self.assertEqual(result["hi16_pair_candidate_count"], 2)
+        self.assertEqual([pair["lo16_index"] for pair in result["hi16_pair_samples"]], [2, 2])
+        self.assertTrue(all(pair["segment_fields_match"] for pair in result["hi16_pair_samples"]))
+        self.assertFalse(result["application_performed"])
+
+    def test_reports_hi16_without_later_lo16(self):
+        result = analyze_psp_relocations([
+            {"index": 0, "type": 5, "target_segment": 0, "relative_segment": 0}
+        ])
+        self.assertEqual(result["hi16_without_later_lo16_count"], 1)
+        self.assertEqual(result["unpaired_hi16_index_samples"], [0])
 
     def test_reads_other_machine(self):
         result = inspect_elf(make_minimal_elf32(machine=40))
