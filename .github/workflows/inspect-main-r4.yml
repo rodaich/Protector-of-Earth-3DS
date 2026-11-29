@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Check out uploaded samples
         uses: actions/checkout@v4
+      - name: Test R4M texture parser
+        run: python3 -m unittest discover -s tests -p 'test_r4m_textures.py' -v
       - name: Inspect R4M and R4S containers
         run: |
           mkdir -p reports/r4m_blocks reports/r4s_blocks
