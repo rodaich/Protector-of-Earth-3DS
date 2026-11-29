@@ -60,6 +60,31 @@ def make_elf_with_psp_import():
     return bytes(body)
 
 
+def make_elf_with_psp_export():
+    names = b"\0.shstrtab\0.lib.ent\0.rodata\0"
+    offsets = {key: names.index(key.encode()) for key in (".shstrtab", ".lib.ent", ".rodata")}
+    ent_off, ro_off, names_off, shoff = 0x100, 0x120, 0x140, 0x160
+    shentsize, shnum = 40, 4
+    header = struct.pack("<16sHHIIIIIHHHHHH",
+        b"\x7fELF" + bytes([1, 1, 1]) + bytes(9),
+        0xFFA0, 8, 1, 0, 0, shoff, 0, 52, 0, 0, shentsize, shnum, 1)
+    body = bytearray(shoff + shentsize * shnum)
+    body[:len(header)] = header
+    body[ent_off:ent_off + 16] = struct.pack("<I2BHBBHI",
+        0x3000, 1, 3, 0x0001, 4, 1, 1, 0x3008)
+    body[ro_off:ro_off + 8] = b"gameLib\0"
+    struct.pack_into("<IIII", body, ro_off + 8,
+        0xAAAABBBB, 0xCCCCDDDD, 0x00001234, 0x00005678)
+    body[names_off:names_off + len(names)] = names
+    def put_section(index, name, stype, addr, off, size, align=4):
+        struct.pack_into("<IIIIIIIIII", body, shoff + index * shentsize,
+            offsets[name], stype, 0, addr, off, size, 0, 0, align, 0)
+    put_section(1, ".shstrtab", 3, 0, names_off, len(names), 1)
+    put_section(2, ".lib.ent", 1, 0x2000, ent_off, 16)
+    put_section(3, ".rodata", 1, 0x3000, ro_off, 24)
+    return bytes(body)
+
+
 class InspectorTests(unittest.TestCase):
     def test_decodes_psp_import_library_and_nids(self):
         result = inspect_elf(make_elf_with_psp_import())
@@ -74,6 +99,19 @@ class InspectorTests(unittest.TestCase):
                          ["function", "function", "variable"])
         self.assertTrue(entry["pointers_resolved"]["nid_table"])
 
+
+    def test_decodes_psp_export_library_nids_and_addresses(self):
+        result = inspect_elf(make_elf_with_psp_export())
+        self.assertEqual(result["psp_export_library_count"], 1)
+        entry = result["psp_exports"][0]
+        self.assertEqual(entry["library_name"], "gameLib")
+        self.assertEqual(entry["function_count"], 1)
+        self.assertEqual(entry["variable_count"], 1)
+        self.assertEqual(entry["entries"], [
+            {"kind": "function", "nid": "0xaaaabbbb", "address": "0x1234"},
+            {"kind": "variable", "nid": "0xccccdddd", "address": "0x5678"},
+        ])
+        self.assertTrue(entry["pointers_resolved"]["entry_table"])
 
     def test_reads_mips_elf_header_and_sections(self):
         result = inspect_elf(make_minimal_elf32())
