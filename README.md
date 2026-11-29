@@ -26,7 +26,7 @@ Projeto independente de pesquisa e desenvolvimento para estudar a adaptação de
 - [x] Resolver 194 dos 195 NIDs importados no BOOT.BIN com catálogo PSP versionado; um NID permanece sem identificação.
 - [ ] Validar semanticamente os tipos de relocation PSP.
 - [ ] Desassemblagem MIPS/Allegrex e mapa de funções.
-- [ ] Especificação dos formatos R4S/R4M.
+- [ ] Especificação dos formatos R4S/R4M.\n- [x] Pipeline intermediário OBJ → PPMG v1 para alimentar o runtime 3D com malhas estáticas externas.
 
 ### Como usar o analisador PSP
 
@@ -67,7 +67,7 @@ python3 -m unittest discover -s tests -v
 - [x] GitHub Actions está configurada para compilar e publicar o executável 3DSX e ELF; a última execução ainda está em validação.
 - [ ] Validar a inicialização e controles no Azahar.
 - [ ] Validar em New Nintendo 3DS físico.
-- [ ] Substituir placeholders por malhas/texturas originais convertidas.
+- [x] Leitor PPMG v1 opcional no 3DS, com fallback procedural.\n- [ ] Decodificar R4S/R4M e converter modelos originais do PSP para PPMG.
 
 O protótipo usa Citro3D/PICA200 para renderização 3D real. Personagem, inimigo e arena são formas procedurais temporárias, não modelos extraídos do jogo. O loop ainda é uma prova inicial de gameplay, não o port completo.
 
@@ -130,7 +130,7 @@ Saídas esperadas:
 
 ## Pesquisa e referências de portabilidade
 
-- [PocketPort Anything](https://github.com/Alexispher/pocketport-anything): referência para organização de workflow e tarefas de portabilidade. Não converte automaticamente executáveis PSP/MIPS para ARM11.
+- [PocketPort Anything](https://github.com/Alexispher/pocketport-anything): referência para workflows de portabilidade, runtime Citro3D, formato intermediário PPMG e pipeline de recursos. Integração adaptada e atribuída em `docs/POCKETPORT-ATTRIBUTION.txt`; não converte automaticamente executáveis PSP/MIPS para ARM11.
 - [nnsdk-lite](https://github.com/DaniElectra/nnsdk-lite): referência comunitária parcial sobre estruturas e comportamento do SDK 3DS. Não fornece emulação PSP.
 - [devkitPro 3DS Examples](https://github.com/devkitPro/3ds-examples)
 - [libctru](https://github.com/devkitPro/libctru)
