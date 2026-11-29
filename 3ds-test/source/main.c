@@ -129,7 +129,7 @@ static bool save_results_csv(const BenchmarkResults *r) {
     if (ftell(file) == 0) {
         fprintf(file, "timestamp_ms,boost_requested,cpu_ms,cpu_checksum,memory_ms,memory_mib_s,memory_checksum,framebuffer_ms,framebuffer_mib_s,pacing_ms,average_frame_ms,fps,top_width,top_height,bottom_width,bottom_height\n");
     }
-    fprintf(file, "%llu,%u,%.3f,%u,%.3f,%.3f,%u,%.3f,%.3f,%.3f,%.3f,%.2f,%u,%u,%u,%u\n",
+    fprintf(file, "%llu,%u,%.3f,%lu,%.3f,%.3f,%lu,%.3f,%.3f,%.3f,%.3f,%.2f,%u,%u,%u,%u\n",
             (unsigned long long)osGetTime(), r->boost_enabled ? 1u : 0u,
             r->cpu_ms, r->cpu_checksum, r->memory_ms, r->memory_mib_s,
             r->memory_checksum, r->framebuffer_ms, r->framebuffer_mib_s,
