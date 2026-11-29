@@ -1,0 +1,1702 @@
+[
+  {
+    "file": "SYSDIR/BOOT.BIN",
+    "signature": "ELF",
+    "elf_analysis": {
+      "format": "ELF32",
+      "endianness": "little",
+      "type": "0xffa0",
+      "machine_id": 8,
+      "machine_name": "MIPS",
+      "entry_point": "0x954d4",
+      "flags": "0x10a23001",
+      "program_header_count": 2,
+      "section_count": 53,
+      "segments": [
+        {
+          "type": "0x1",
+          "offset": "0x74",
+          "vaddr": "0x0",
+          "file_size": 1101544,
+          "memory_size": 1101544,
+          "flags": "0x5",
+          "alignment": "0x4"
+        },
+        {
+          "type": "0x1",
+          "offset": "0x10cf60",
+          "vaddr": "0x10cee8",
+          "file_size": 8276,
+          "memory_size": 664928,
+          "flags": "0x6",
+          "alignment": "0x8"
+        }
+      ],
+      "sections": [
+        {
+          "name": "",
+          "type": "0x0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x0",
+          "size": 0,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".text",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0x0",
+          "file_offset": "0x74",
+          "size": 943452,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.text",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x10fbcc",
+          "size": 248424,
+          "link": 0,
+          "info": 1
+        },
+        {
+          "name": ".sceStub.text.sceSuspendForUser",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0xe655c",
+          "file_offset": "0xe65d0",
+          "size": 24,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sceStub.text.UtilsForUser",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0xe6574",
+          "file_offset": "0xe65e8",
+          "size": 56,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sceStub.text.ThreadManForUser",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0xe65ac",
+          "file_offset": "0xe6620",
+          "size": 272,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sceStub.text.SysMemUserForUser",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0xe66bc",
+          "file_offset": "0xe6730",
+          "size": 64,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sceStub.text.StdioForUser",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0xe66fc",
+          "file_offset": "0xe6770",
+          "size": 24,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sceStub.text.ModuleMgrForUser",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0xe6714",
+          "file_offset": "0xe6788",
+          "size": 56,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sceStub.text.LoadExecForUser",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0xe674c",
+          "file_offset": "0xe67c0",
+          "size": 16,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sceStub.text.Kernel_Library",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0xe675c",
+          "file_offset": "0xe67d0",
+          "size": 16,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sceStub.text.IoFileMgrForUser",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0xe676c",
+          "file_offset": "0xe67e0",
+          "size": 120,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sceStub.text.InterruptManager",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0xe67e4",
+          "file_offset": "0xe6858",
+          "size": 24,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sceStub.text.sceImpose",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0xe67fc",
+          "file_offset": "0xe6870",
+          "size": 8,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sceStub.text.sceUmdUser",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0xe6804",
+          "file_offset": "0xe6878",
+          "size": 48,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sceStub.text.sceDisplay",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0xe6834",
+          "file_offset": "0xe68a8",
+          "size": 40,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sceStub.text.sceCtrl",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0xe685c",
+          "file_offset": "0xe68d0",
+          "size": 40,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sceStub.text.sceDmac",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0xe6884",
+          "file_offset": "0xe68f8",
+          "size": 8,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sceStub.text.sceGe_user",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0xe688c",
+          "file_offset": "0xe6900",
+          "size": 80,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sceStub.text.sceMpeg",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0xe68dc",
+          "file_offset": "0xe6950",
+          "size": 200,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sceStub.text.sceUtility",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0xe69a4",
+          "file_offset": "0xe6a18",
+          "size": 64,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sceStub.text.scePower",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0xe69e4",
+          "file_offset": "0xe6a58",
+          "size": 24,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sceStub.text.sceRtc",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0xe69fc",
+          "file_offset": "0xe6a70",
+          "size": 16,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sceStub.text.sceAtrac3plus",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0xe6a0c",
+          "file_offset": "0xe6a80",
+          "size": 88,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sceStub.text.sceAudio",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0xe6a64",
+          "file_offset": "0xe6ad8",
+          "size": 72,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sceStub.text.sceSasCore",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0xe6aac",
+          "file_offset": "0xe6b20",
+          "size": 200,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".lib.ent.top",
+          "type": "0x1",
+          "flags": "0x3",
+          "address": "0xe6b74",
+          "file_offset": "0xe6be8",
+          "size": 4,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".lib.ent",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0xe6b78",
+          "file_offset": "0xe6bec",
+          "size": 16,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.lib.ent",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x14c634",
+          "size": 8,
+          "link": 0,
+          "info": 27
+        },
+        {
+          "name": ".lib.ent.btm",
+          "type": "0x1",
+          "flags": "0x3",
+          "address": "0xe6b88",
+          "file_offset": "0xe6bfc",
+          "size": 4,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".lib.stub.top",
+          "type": "0x1",
+          "flags": "0x3",
+          "address": "0xe6b8c",
+          "file_offset": "0xe6c00",
+          "size": 4,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".lib.stub",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0xe6b90",
+          "file_offset": "0xe6c04",
+          "size": 460,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.lib.stub",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x14c63c",
+          "size": 552,
+          "link": 0,
+          "info": 31
+        },
+        {
+          "name": ".lib.stub.btm",
+          "type": "0x1",
+          "flags": "0x3",
+          "address": "0xe6d5c",
+          "file_offset": "0xe6dd0",
+          "size": 4,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rodata.sceModuleInfo",
+          "type": "0x1",
+          "flags": "0x3",
+          "address": "0xe6d60",
+          "file_offset": "0xe6dd4",
+          "size": 52,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.rodata.sceModuleInfo",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x14c864",
+          "size": 32,
+          "link": 0,
+          "info": 34
+        },
+        {
+          "name": ".rodata.sceResident",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0xe6d94",
+          "file_offset": "0xe6e08",
+          "size": 468,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.rodata.sceResident",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x14c884",
+          "size": 48,
+          "link": 0,
+          "info": 36
+        },
+        {
+          "name": ".rodata.sceNid",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0xe6f68",
+          "file_offset": "0xe6fdc",
+          "size": 780,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rodata",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0xe7280",
+          "file_offset": "0xe72f4",
+          "size": 77048,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.rodata",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x14c8b4",
+          "size": 14656,
+          "link": 0,
+          "info": 39
+        },
+        {
+          "name": ".data",
+          "type": "0x1",
+          "flags": "0x3",
+          "address": "0xf9f80",
+          "file_offset": "0xf9ff4",
+          "size": 77477,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.data",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x1501f4",
+          "size": 35320,
+          "link": 0,
+          "info": 41
+        },
+        {
+          "name": ".eh_frame",
+          "type": "0x1",
+          "flags": "0x3",
+          "address": "0x10ce28",
+          "file_offset": "0x10ce9c",
+          "size": 176,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.eh_frame",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x158bec",
+          "size": 24,
+          "link": 0,
+          "info": 43
+        },
+        {
+          "name": ".ctors",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x10ced8",
+          "file_offset": "0x10cf4c",
+          "size": 8,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".dtors",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x10cee0",
+          "file_offset": "0x10cf54",
+          "size": 8,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".cplinit",
+          "type": "0x1",
+          "flags": "0x3",
+          "address": "0x10cee8",
+          "file_offset": "0x10cf60",
+          "size": 1328,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.cplinit",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x158c04",
+          "size": 1320,
+          "link": 0,
+          "info": 47
+        },
+        {
+          "name": ".linkonce.d",
+          "type": "0x1",
+          "flags": "0x3",
+          "address": "0x10d418",
+          "file_offset": "0x10d490",
+          "size": 6948,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.linkonce.d",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x15912c",
+          "size": 6112,
+          "link": 0,
+          "info": 49
+        },
+        {
+          "name": ".bss",
+          "type": "0x8",
+          "flags": "0x3",
+          "address": "0x10ef40",
+          "file_offset": "0x10efb4",
+          "size": 656648,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".shstrtab",
+          "type": "0x3",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x10efb4",
+          "size": 974,
+          "link": 0,
+          "info": 0
+        }
+      ],
+      "note": "Metadados ELF não provam que o binário esteja descriptografado ou pronto para execução."
+    }
+  },
+  {
+    "file": "SYSDIR/EBOOT.BIN",
+    "signature": "PSP_SCE_PRX",
+    "elf_analysis": null
+  },
+  {
+    "file": "SYSDIR/UPDATE/EBOOT.BIN",
+    "signature": "PSP_SCE_PRX",
+    "elf_analysis": null
+  },
+  {
+    "file": "USRDIR/module/pspnet.prx",
+    "signature": "ELF",
+    "elf_analysis": {
+      "format": "ELF32",
+      "endianness": "little",
+      "type": "0xffa0",
+      "machine_id": 8,
+      "machine_name": "MIPS",
+      "entry_point": "0x7b40",
+      "flags": "0x10a23001",
+      "program_header_count": 2,
+      "section_count": 26,
+      "segments": [
+        {
+          "type": "0x1",
+          "offset": "0x80",
+          "vaddr": "0x0",
+          "file_size": 41176,
+          "memory_size": 41176,
+          "flags": "0x5",
+          "alignment": "0x10"
+        },
+        {
+          "type": "0x1",
+          "offset": "0xa160",
+          "vaddr": "0xa0e0",
+          "file_size": 192,
+          "memory_size": 5504,
+          "flags": "0x6",
+          "alignment": "0x10"
+        }
+      ],
+      "sections": [
+        {
+          "name": "",
+          "type": "0x0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x0",
+          "size": 0,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".text",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0x0",
+          "file_offset": "0x80",
+          "size": 37656,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.text",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0xa770",
+          "size": 12448,
+          "link": 0,
+          "info": 1
+        },
+        {
+          "name": ".sceStub.text",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0x9318",
+          "file_offset": "0x9398",
+          "size": 344,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".lib.ent.top",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x9470",
+          "file_offset": "0x94f0",
+          "size": 4,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".lib.ent",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x9474",
+          "file_offset": "0x94f4",
+          "size": 48,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.lib.ent",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0xd810",
+          "size": 40,
+          "link": 0,
+          "info": 5
+        },
+        {
+          "name": ".lib.ent.btm",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x94a4",
+          "file_offset": "0x9524",
+          "size": 4,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".lib.stub.top",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x94a8",
+          "file_offset": "0x9528",
+          "size": 4,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".lib.stub",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x94ac",
+          "file_offset": "0x952c",
+          "size": 80,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.lib.stub",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0xd838",
+          "size": 96,
+          "link": 0,
+          "info": 9
+        },
+        {
+          "name": ".lib.stub.btm",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x94fc",
+          "file_offset": "0x957c",
+          "size": 4,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rodata.sceModuleInfo",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x9500",
+          "file_offset": "0x9580",
+          "size": 52,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.rodata.sceModuleInfo",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0xd898",
+          "size": 40,
+          "link": 0,
+          "info": 12
+        },
+        {
+          "name": ".rodata.sceResident",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x9534",
+          "file_offset": "0x95b4",
+          "size": 964,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.rodata.sceResident",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0xd8c0",
+          "size": 856,
+          "link": 0,
+          "info": 14
+        },
+        {
+          "name": ".rodata.sceNid",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x98f8",
+          "file_offset": "0x9978",
+          "size": 172,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".eh_frame",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x99a4",
+          "file_offset": "0x9a24",
+          "size": 96,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.eh_frame",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0xdc18",
+          "size": 16,
+          "link": 0,
+          "info": 17
+        },
+        {
+          "name": ".rodata",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x9a04",
+          "file_offset": "0x9a84",
+          "size": 1748,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.rodata",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0xdc28",
+          "size": 2440,
+          "link": 0,
+          "info": 19
+        },
+        {
+          "name": ".data",
+          "type": "0x1",
+          "flags": "0x3",
+          "address": "0xa0e0",
+          "file_offset": "0xa160",
+          "size": 192,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sbss",
+          "type": "0x8",
+          "flags": "0x3",
+          "address": "0xa1a0",
+          "file_offset": "0xa220",
+          "size": 0,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".bss",
+          "type": "0x8",
+          "flags": "0x3",
+          "address": "0xa1a0",
+          "file_offset": "0xa220",
+          "size": 5312,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".shstrtab",
+          "type": "0x3",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0xa220",
+          "size": 318,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".comment",
+          "type": "0x1",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0xe5b0",
+          "size": 1560,
+          "link": 0,
+          "info": 0
+        }
+      ],
+      "note": "Metadados ELF não provam que o binário esteja descriptografado ou pronto para execução."
+    }
+  },
+  {
+    "file": "USRDIR/module/pspnet_adhoc.prx",
+    "signature": "ELF",
+    "elf_analysis": {
+      "format": "ELF32",
+      "endianness": "little",
+      "type": "0xffa0",
+      "machine_id": 8,
+      "machine_name": "MIPS",
+      "entry_point": "0x71e0",
+      "flags": "0x10a23001",
+      "program_header_count": 2,
+      "section_count": 24,
+      "segments": [
+        {
+          "type": "0x1",
+          "offset": "0x80",
+          "vaddr": "0x0",
+          "file_size": 30952,
+          "memory_size": 30952,
+          "flags": "0x5",
+          "alignment": "0x10"
+        },
+        {
+          "type": "0x1",
+          "offset": "0x7970",
+          "vaddr": "0x78f0",
+          "file_size": 4,
+          "memory_size": 244,
+          "flags": "0x6",
+          "alignment": "0x10"
+        }
+      ],
+      "sections": [
+        {
+          "name": "",
+          "type": "0x0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x0",
+          "size": 0,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".text",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0x0",
+          "file_offset": "0x80",
+          "size": 29656,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.text",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x7e5c",
+          "size": 8672,
+          "link": 0,
+          "info": 1
+        },
+        {
+          "name": ".sceStub.text",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0x73d8",
+          "file_offset": "0x7458",
+          "size": 288,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".lib.ent.top",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x7500",
+          "file_offset": "0x7580",
+          "size": 4,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".lib.ent",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x7504",
+          "file_offset": "0x7584",
+          "size": 48,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.lib.ent",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0xa03c",
+          "size": 40,
+          "link": 0,
+          "info": 5
+        },
+        {
+          "name": ".lib.ent.btm",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x7534",
+          "file_offset": "0x75b4",
+          "size": 4,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".lib.stub.top",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x7538",
+          "file_offset": "0x75b8",
+          "size": 4,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".lib.stub",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x753c",
+          "file_offset": "0x75bc",
+          "size": 120,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.lib.stub",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0xa064",
+          "size": 144,
+          "link": 0,
+          "info": 9
+        },
+        {
+          "name": ".lib.stub.btm",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x75b4",
+          "file_offset": "0x7634",
+          "size": 4,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rodata.sceModuleInfo",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x75b8",
+          "file_offset": "0x7638",
+          "size": 52,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.rodata.sceModuleInfo",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0xa0f4",
+          "size": 40,
+          "link": 0,
+          "info": 12
+        },
+        {
+          "name": ".rodata.sceResident",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x75ec",
+          "file_offset": "0x766c",
+          "size": 420,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.rodata.sceResident",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0xa11c",
+          "size": 272,
+          "link": 0,
+          "info": 14
+        },
+        {
+          "name": ".rodata.sceNid",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x7790",
+          "file_offset": "0x7810",
+          "size": 144,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rodata",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x7820",
+          "file_offset": "0x78a0",
+          "size": 200,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.rodata",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0xa22c",
+          "size": 352,
+          "link": 0,
+          "info": 17
+        },
+        {
+          "name": ".data",
+          "type": "0x1",
+          "flags": "0x3",
+          "address": "0x78f0",
+          "file_offset": "0x7970",
+          "size": 4,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sbss",
+          "type": "0x8",
+          "flags": "0x3",
+          "address": "0x7900",
+          "file_offset": "0x7974",
+          "size": 0,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".bss",
+          "type": "0x8",
+          "flags": "0x3",
+          "address": "0x7900",
+          "file_offset": "0x7974",
+          "size": 228,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".shstrtab",
+          "type": "0x3",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x7974",
+          "size": 294,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".comment",
+          "type": "0x1",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0xa38c",
+          "size": 624,
+          "link": 0,
+          "info": 0
+        }
+      ],
+      "note": "Metadados ELF não provam que o binário esteja descriptografado ou pronto para execução."
+    }
+  },
+  {
+    "file": "USRDIR/module/pspnet_adhoc_matching.prx",
+    "signature": "ELF",
+    "elf_analysis": {
+      "format": "ELF32",
+      "endianness": "little",
+      "type": "0xffa0",
+      "machine_id": 8,
+      "machine_name": "MIPS",
+      "entry_point": "0x2e00",
+      "flags": "0x10a23001",
+      "program_header_count": 2,
+      "section_count": 24,
+      "segments": [
+        {
+          "type": "0x1",
+          "offset": "0x80",
+          "vaddr": "0x0",
+          "file_size": 13356,
+          "memory_size": 13356,
+          "flags": "0x5",
+          "alignment": "0x10"
+        },
+        {
+          "type": "0x1",
+          "offset": "0x34b0",
+          "vaddr": "0x3430",
+          "file_size": 12,
+          "memory_size": 38,
+          "flags": "0x6",
+          "alignment": "0x10"
+        }
+      ],
+      "sections": [
+        {
+          "name": "",
+          "type": "0x0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x0",
+          "size": 0,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".text",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0x0",
+          "file_offset": "0x80",
+          "size": 12280,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.text",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x39a4",
+          "size": 3880,
+          "link": 0,
+          "info": 1
+        },
+        {
+          "name": ".sceStub.text",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0x2ff8",
+          "file_offset": "0x3078",
+          "size": 240,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".lib.ent.top",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x30f0",
+          "file_offset": "0x3170",
+          "size": 4,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".lib.ent",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x30f4",
+          "file_offset": "0x3174",
+          "size": 32,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.lib.ent",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x48cc",
+          "size": 24,
+          "link": 0,
+          "info": 5
+        },
+        {
+          "name": ".lib.ent.btm",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x3114",
+          "file_offset": "0x3194",
+          "size": 4,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".lib.stub.top",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x3118",
+          "file_offset": "0x3198",
+          "size": 4,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".lib.stub",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x311c",
+          "file_offset": "0x319c",
+          "size": 80,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.lib.stub",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x48e4",
+          "size": 96,
+          "link": 0,
+          "info": 9
+        },
+        {
+          "name": ".lib.stub.btm",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x316c",
+          "file_offset": "0x31ec",
+          "size": 4,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rodata.sceModuleInfo",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x3170",
+          "file_offset": "0x31f0",
+          "size": 52,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.rodata.sceModuleInfo",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x4944",
+          "size": 40,
+          "link": 0,
+          "info": 12
+        },
+        {
+          "name": ".rodata.sceResident",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x31a4",
+          "file_offset": "0x3224",
+          "size": 212,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.rodata.sceResident",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x496c",
+          "size": 120,
+          "link": 0,
+          "info": 14
+        },
+        {
+          "name": ".rodata.sceNid",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x3278",
+          "file_offset": "0x32f8",
+          "size": 120,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rodata",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x32f0",
+          "file_offset": "0x3370",
+          "size": 316,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.rodata",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x49e4",
+          "size": 408,
+          "link": 0,
+          "info": 17
+        },
+        {
+          "name": ".data",
+          "type": "0x1",
+          "flags": "0x3",
+          "address": "0x3430",
+          "file_offset": "0x34b0",
+          "size": 12,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sbss",
+          "type": "0x8",
+          "flags": "0x3",
+          "address": "0x3440",
+          "file_offset": "0x34bc",
+          "size": 0,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".bss",
+          "type": "0x8",
+          "flags": "0x3",
+          "address": "0x3440",
+          "file_offset": "0x34bc",
+          "size": 22,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".shstrtab",
+          "type": "0x3",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x34bc",
+          "size": 294,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".comment",
+          "type": "0x1",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x4b7c",
+          "size": 364,
+          "link": 0,
+          "info": 0
+        }
+      ],
+      "note": "Metadados ELF não provam que o binário esteja descriptografado ou pronto para execução."
+    }
+  },
+  {
+    "file": "USRDIR/module/pspnet_adhocctl.prx",
+    "signature": "ELF",
+    "elf_analysis": {
+      "format": "ELF32",
+      "endianness": "little",
+      "type": "0xffa0",
+      "machine_id": 8,
+      "machine_name": "MIPS",
+      "entry_point": "0x4e40",
+      "flags": "0x10a23001",
+      "program_header_count": 2,
+      "section_count": 23,
+      "segments": [
+        {
+          "type": "0x1",
+          "offset": "0x80",
+          "vaddr": "0x0",
+          "file_size": 23132,
+          "memory_size": 23132,
+          "flags": "0x5",
+          "alignment": "0x10"
+        },
+        {
+          "type": "0x1",
+          "offset": "0x5ae0",
+          "vaddr": "0x5a60",
+          "file_size": 140,
+          "memory_size": 5896,
+          "flags": "0x6",
+          "alignment": "0x10"
+        }
+      ],
+      "sections": [
+        {
+          "name": "",
+          "type": "0x0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x0",
+          "size": 0,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".text",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0x0",
+          "file_offset": "0x80",
+          "size": 21340,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.text",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x6020",
+          "size": 6320,
+          "link": 0,
+          "info": 1
+        },
+        {
+          "name": ".sceStub.text",
+          "type": "0x1",
+          "flags": "0x6",
+          "address": "0x535c",
+          "file_offset": "0x53dc",
+          "size": 472,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".lib.ent.top",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x5540",
+          "file_offset": "0x55c0",
+          "size": 4,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".lib.ent",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x5544",
+          "file_offset": "0x55c4",
+          "size": 48,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.lib.ent",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x78d0",
+          "size": 40,
+          "link": 0,
+          "info": 5
+        },
+        {
+          "name": ".lib.ent.btm",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x5574",
+          "file_offset": "0x55f4",
+          "size": 4,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".lib.stub.top",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x5578",
+          "file_offset": "0x55f8",
+          "size": 4,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".lib.stub",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x557c",
+          "file_offset": "0x55fc",
+          "size": 160,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.lib.stub",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x78f8",
+          "size": 192,
+          "link": 0,
+          "info": 9
+        },
+        {
+          "name": ".lib.stub.btm",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x561c",
+          "file_offset": "0x569c",
+          "size": 4,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rodata.sceModuleInfo",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x5620",
+          "file_offset": "0x56a0",
+          "size": 52,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.rodata.sceModuleInfo",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x79b8",
+          "size": 40,
+          "link": 0,
+          "info": 12
+        },
+        {
+          "name": ".rodata.sceResident",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x5654",
+          "file_offset": "0x56d4",
+          "size": 404,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rel.rodata.sceResident",
+          "type": "0x700000a0",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x79e0",
+          "size": 224,
+          "link": 0,
+          "info": 14
+        },
+        {
+          "name": ".rodata.sceNid",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x57e8",
+          "file_offset": "0x5868",
+          "size": 236,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".rodata",
+          "type": "0x1",
+          "flags": "0x2",
+          "address": "0x58d4",
+          "file_offset": "0x5954",
+          "size": 392,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".data",
+          "type": "0x1",
+          "flags": "0x3",
+          "address": "0x5a60",
+          "file_offset": "0x5ae0",
+          "size": 140,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".sbss",
+          "type": "0x8",
+          "flags": "0x3",
+          "address": "0x5af0",
+          "file_offset": "0x5b6c",
+          "size": 0,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".bss",
+          "type": "0x8",
+          "flags": "0x3",
+          "address": "0x5af0",
+          "file_offset": "0x5b6c",
+          "size": 5752,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".shstrtab",
+          "type": "0x3",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x5b6c",
+          "size": 282,
+          "link": 0,
+          "info": 0
+        },
+        {
+          "name": ".comment",
+          "type": "0x1",
+          "flags": "0x0",
+          "address": "0x0",
+          "file_offset": "0x7ac0",
+          "size": 572,
+          "link": 0,
+          "info": 0
+        }
+      ],
+      "note": "Metadados ELF não provam que o binário esteja descriptografado ou pronto para execução."
+    }
+  }
+]

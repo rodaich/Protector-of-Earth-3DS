@@ -1,0 +1,947 @@
+{
+  "extension_counts": {
+    ".r4s": 177,
+    ".r4m": 175,
+    ".pmf": 77,
+    ".prx": 41,
+    ".png": 6,
+    ".bin": 4,
+    ".txt": 3,
+    ".sfo": 2,
+    ".at3": 2
+  },
+  "signature_counts": {
+    "unknown": 390,
+    "PSMF_video": 77,
+    "PSP_SCE_PRX": 7,
+    "PNG": 6,
+    "ELF": 5,
+    "RIFF_container": 2
+  },
+  "asset_candidates": [
+    {
+      "relative_path": "ICON0.PNG",
+      "size_bytes": 10917,
+      "extension": ".png",
+      "detected_signature": "PNG",
+      "sha256": "df10785d86cb207fe51e68e75a072e200dd76bf3f1c84668c73043268018cc39"
+    },
+    {
+      "relative_path": "ICON1.PMF",
+      "size_bytes": 286720,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "81649feef4d5a470c70a0189a834ff5e6abd5f420ed76204731130316f22c1a8"
+    },
+    {
+      "relative_path": "PARAM.SFO",
+      "size_bytes": 472,
+      "extension": ".sfo",
+      "detected_signature": "unknown",
+      "sha256": "3a648b9819d801a14203bce0d059ac0fa4387504544ce6fbb28db3e08a30c7ad"
+    },
+    {
+      "relative_path": "PIC0.PNG",
+      "size_bytes": 74049,
+      "extension": ".png",
+      "detected_signature": "PNG",
+      "sha256": "3583cd1fc0bdc5ca3126e62fcc727b661124054c23e061e878b26b63b9c0559f"
+    },
+    {
+      "relative_path": "PIC1.PNG",
+      "size_bytes": 172042,
+      "extension": ".png",
+      "detected_signature": "PNG",
+      "sha256": "2737b35f1d1201430f930816b7739143cb8b8c594c2b44da5ebc4edb30f803ad"
+    },
+    {
+      "relative_path": "SND0.AT3",
+      "size_bytes": 85656,
+      "extension": ".at3",
+      "detected_signature": "RIFF_container",
+      "sha256": "2ae62f39145a30cc49d8bca9e6098b98e09fbf54e511ca898e91d4df90d74c11"
+    },
+    {
+      "relative_path": "SYSDIR/BOOT.BIN",
+      "size_bytes": 1419532,
+      "extension": ".bin",
+      "detected_signature": "ELF",
+      "sha256": "054be091039b35e2418dcbf767aab1a5b4ed755d286b2184c7c7d016f0398cee"
+    },
+    {
+      "relative_path": "SYSDIR/EBOOT.BIN",
+      "size_bytes": 1419872,
+      "extension": ".bin",
+      "detected_signature": "PSP_SCE_PRX",
+      "sha256": "0bf66b5aee4c74f03e31739a5520b65f11ae79c7ba083ac358d8702f50bcadec"
+    },
+    {
+      "relative_path": "SYSDIR/UPDATE/DATA.BIN",
+      "size_bytes": 16327440,
+      "extension": ".bin",
+      "detected_signature": "unknown",
+      "sha256": "21974c9bae56a4785d9df31b78bb58625bfe7696cf3c00096d501d89c8a07504"
+    },
+    {
+      "relative_path": "SYSDIR/UPDATE/EBOOT.BIN",
+      "size_bytes": 5210608,
+      "extension": ".bin",
+      "detected_signature": "PSP_SCE_PRX",
+      "sha256": "9dd806c64ec9198d596b729e27ee67aee11bf3ded3b439dba3edfa7a4c98124f"
+    },
+    {
+      "relative_path": "SYSDIR/UPDATE/PARAM.SFO",
+      "size_bytes": 2080,
+      "extension": ".sfo",
+      "detected_signature": "unknown",
+      "sha256": "c74e822f86d2cb2820fa2d369fc9155e49353568aaf7b953fa9772ea120704e1"
+    },
+    {
+      "relative_path": "USRDIR/kmodule/audiocodec.prx",
+      "size_bytes": 3264,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "97904138ebbb4679b8ee68b88992cec3cc00678eec9416e8d2d50b061eaff27e"
+    },
+    {
+      "relative_path": "USRDIR/kmodule/ifhandle.prx",
+      "size_bytes": 10816,
+      "extension": ".prx",
+      "detected_signature": "PSP_SCE_PRX",
+      "sha256": "f1333311e72271d14973ce3c4484e3706ab44f0679a44b6f8898e5ebe75797be"
+    },
+    {
+      "relative_path": "USRDIR/kmodule/memab.prx",
+      "size_bytes": 17216,
+      "extension": ".prx",
+      "detected_signature": "PSP_SCE_PRX",
+      "sha256": "614ab7971d08bc5aaf7783671c6008462cc3090ca41a63a88ec4e35ffd82caae"
+    },
+    {
+      "relative_path": "USRDIR/kmodule/mpegbase.prx",
+      "size_bytes": 5136,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "e8708b87b583f68f9bfc6c212d7ba489679a0acefda43713581780f03f6c4ec1"
+    },
+    {
+      "relative_path": "USRDIR/kmodule/pspnet_adhoc_auth.prx",
+      "size_bytes": 11360,
+      "extension": ".prx",
+      "detected_signature": "PSP_SCE_PRX",
+      "sha256": "68aef39a07c99ed01fbc0de6c3cdae42189232a4965dd81511e3deb6e1b760f2"
+    },
+    {
+      "relative_path": "USRDIR/kmodule/sc_sascore.prx",
+      "size_bytes": 6864,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "e8bb9918c2fc7cf8a68166dd48bc517236cf9b6839d1b2a8f158e6ab904042b3"
+    },
+    {
+      "relative_path": "USRDIR/kmodule/usbacc.prx",
+      "size_bytes": 3888,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "6e749e2dbdd36860950096280439b278160c0d4c331b81debf125cf99f5152d1"
+    },
+    {
+      "relative_path": "USRDIR/kmodule/usbmic.prx",
+      "size_bytes": 6704,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "510a29ae002ff19775c7a9ab4c4b54a9024b4487198485e2e902c65704e34968"
+    },
+    {
+      "relative_path": "USRDIR/kmodule/usbpspcm.prx",
+      "size_bytes": 14928,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "15ab17017c70b66c994416cede9756523618d6462a2d59eeb91d4246a1f22d94"
+    },
+    {
+      "relative_path": "USRDIR/kmodule/videocodec.prx",
+      "size_bytes": 3440,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "e5907c626cc32700d0bba42856c59aa6b2aaf8e69df73a747d9e71f513ac21c0"
+    },
+    {
+      "relative_path": "USRDIR/module/libadler.prx",
+      "size_bytes": 752,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "5a39629ac228ae5c43ef0cd7ec3fc35c37eb14616df801e145ff3639208d5765"
+    },
+    {
+      "relative_path": "USRDIR/module/libatrac3plus.prx",
+      "size_bytes": 20288,
+      "extension": ".prx",
+      "detected_signature": "PSP_SCE_PRX",
+      "sha256": "f5102cb6c52429ef9791647bf639833360ace5c89e67f526de0b065953afdc89"
+    },
+    {
+      "relative_path": "USRDIR/module/libbase16.prx",
+      "size_bytes": 832,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "04505c08b94f3c17bd4205dafe616a59ef6054e37fbbf816b9a37681df60fee6"
+    },
+    {
+      "relative_path": "USRDIR/module/libbase32.prx",
+      "size_bytes": 1248,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "78cfc61f6eaf82f1ecd09fefa9682f16ca780c70bb8e93cc38b8d37e2bb1ebc9"
+    },
+    {
+      "relative_path": "USRDIR/module/libbase64.prx",
+      "size_bytes": 1136,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "4166ce2bb3198856614caac0a00f4e73a608aec42242b84ef7e78611ca0e241e"
+    },
+    {
+      "relative_path": "USRDIR/module/libccc.prx",
+      "size_bytes": 3152,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "ebc9241eb2d1e918fe5441861054e6b5140de308e3beebfdbf9fe6560c6f2335"
+    },
+    {
+      "relative_path": "USRDIR/module/libdeflt.prx",
+      "size_bytes": 4048,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "1af2a8041fb30d0eff728111f168e4adadd4138a8f58a43ab0fb47feacd4a70c"
+    },
+    {
+      "relative_path": "USRDIR/module/libfont.prx",
+      "size_bytes": 22976,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "289b3d45489fb994f2d69b85ef2060a5e4d57ae2dac98c1ff366c30c7a942e5b"
+    },
+    {
+      "relative_path": "USRDIR/module/libfpu.prx",
+      "size_bytes": 3920,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "f12fe06a87dc355dffb446a0944b837da0e84e091f20fe2601da72bda3fedba4"
+    },
+    {
+      "relative_path": "USRDIR/module/libheap.prx",
+      "size_bytes": 2960,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "9437137828cda32c53528a27eac70c1a89036c7e0e5785e8501d5e3c07ba7196"
+    },
+    {
+      "relative_path": "USRDIR/module/libmd5.prx",
+      "size_bytes": 2032,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "50f57d284c5318d96666c05c6827021e1120f9906a109ccfa15d898135ab1dda"
+    },
+    {
+      "relative_path": "USRDIR/module/libmp3.prx",
+      "size_bytes": 3936,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "baef7ef46f30e93c9a6b8295f7e8af232888c10be189e0ae276be1279517cf68"
+    },
+    {
+      "relative_path": "USRDIR/module/libmt19937.prx",
+      "size_bytes": 976,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "e9b05b399677f5171dd044fc503449cb37e0f9dc4d70683ee72938cd26547282"
+    },
+    {
+      "relative_path": "USRDIR/module/libpsmfplayer.prx",
+      "size_bytes": 35168,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "2a884fbad2beed134f57dbfac9046d9956ef58a4612baf9eaf6faaf4b726bcf1"
+    },
+    {
+      "relative_path": "USRDIR/module/libpuny.prx",
+      "size_bytes": 1840,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "950ec38320d29ea3de5eb7aac1661aef6085d3d1d2281871bc29133973914346"
+    },
+    {
+      "relative_path": "USRDIR/module/libqpcode.prx",
+      "size_bytes": 1584,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "61b8841feca2cd5f34a2c18f20884857aa904cc443ee34e88f0a989ff686b961"
+    },
+    {
+      "relative_path": "USRDIR/module/libsha0.prx",
+      "size_bytes": 2224,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "974d2a1b3e86eb640d913f4df72eea0f56996ffa78d4c2b3e90cbec999d3bca9"
+    },
+    {
+      "relative_path": "USRDIR/module/libsha1.prx",
+      "size_bytes": 2240,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "d155b31207753a9249d0b25be21bd55207a0400798200d80e0b4945397f3f5e7"
+    },
+    {
+      "relative_path": "USRDIR/module/libsha224.prx",
+      "size_bytes": 2576,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "8cdbdabc07b03e7a0f191ebfdd17c67aff156946426bc148b3c16aa7273a710b"
+    },
+    {
+      "relative_path": "USRDIR/module/libsha256.prx",
+      "size_bytes": 2576,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "a15b396b2298f92721801268fbab7ffc7fc2a14b8cc59378b48a8e56de9d577c"
+    },
+    {
+      "relative_path": "USRDIR/module/libsha384.prx",
+      "size_bytes": 4288,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "75db54fbd23773e47a116b9b37bce881c0e2d97892fc3d13cac02511562fb3d3"
+    },
+    {
+      "relative_path": "USRDIR/module/libsha512.prx",
+      "size_bytes": 4288,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "fc3008317a07b0b8a9c79355604c75e71aacd5131a402362525c67d61c5ad3a1"
+    },
+    {
+      "relative_path": "USRDIR/module/mpeg.prx",
+      "size_bytes": 46160,
+      "extension": ".prx",
+      "detected_signature": "PSP_SCE_PRX",
+      "sha256": "363dc3c0e309195d24b38aa43bc6299108290747a7989cb7c8cdd0624025c514"
+    },
+    {
+      "relative_path": "USRDIR/module/psmf.prx",
+      "size_bytes": 7056,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "99954d2fa19c585b31d0258671067f86ffdfc7e27530eb7d7f7ea90245b7931f"
+    },
+    {
+      "relative_path": "USRDIR/module/pspnet.prx",
+      "size_bytes": 60360,
+      "extension": ".prx",
+      "detected_signature": "ELF",
+      "sha256": "cea4bd4cabcefb97ad0254cdfb7d1066f7ffdfe66864ea8fc9957a8e6c2690e1"
+    },
+    {
+      "relative_path": "USRDIR/module/pspnet_adhoc.prx",
+      "size_bytes": 42492,
+      "extension": ".prx",
+      "detected_signature": "ELF",
+      "sha256": "32c7c3625d42ff94c91f269d022065d1b02d2cdb06324ee72587da697948c0b2"
+    },
+    {
+      "relative_path": "USRDIR/module/pspnet_adhoc_matching.prx",
+      "size_bytes": 19688,
+      "extension": ".prx",
+      "detected_signature": "ELF",
+      "sha256": "9f6379bcce1f3ea3636c564c494ffd881ee83d82d2fbcda3a33c5e61597ee3e5"
+    },
+    {
+      "relative_path": "USRDIR/module/pspnet_adhocctl.prx",
+      "size_bytes": 31996,
+      "extension": ".prx",
+      "detected_signature": "ELF",
+      "sha256": "ecbd18403489d7d0939d2586537375fd724d96102f8e8d9edb008cd1c35b640c"
+    },
+    {
+      "relative_path": "USRDIR/module/pspnet_ap_dialog_dummy.prx",
+      "size_bytes": 2000,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "668ccaba650768dc467bfb4c30e61bf19f66978e13d3661ea450713af837de62"
+    },
+    {
+      "relative_path": "USRDIR/module/scan.prx",
+      "size_bytes": 31168,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "2add9df34c3c9c600acaebb8315edf8de04d02769637288dd9591945856a22c2"
+    },
+    {
+      "relative_path": "USRDIR/module/show_macaddr.prx",
+      "size_bytes": 28880,
+      "extension": ".prx",
+      "detected_signature": "unknown",
+      "sha256": "6c6dbb88de1983db9a17afc82a1f032c56dd35a63cea69d7a10558f76382fb1e"
+    },
+    {
+      "relative_path": "USRDIR/Movies/11_intro.pmf",
+      "size_bytes": 11288576,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "e81b6b79ad29251f42143aaaf541cab28dd4aaab2a1386e1140fdcde417b7868"
+    },
+    {
+      "relative_path": "USRDIR/Movies/11_outro.pmf",
+      "size_bytes": 4134912,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "fb0c5e314f6d2f19014629e8ff9ff98e03f130f09a307faa8de09e0a59029687"
+    },
+    {
+      "relative_path": "USRDIR/Movies/12_intro.pmf",
+      "size_bytes": 3147776,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "e2da902a3dc12662cea72e5b6ef1a1440b88cf6fcd269bc22a5a406144cb280f"
+    },
+    {
+      "relative_path": "USRDIR/Movies/12_outro.pmf",
+      "size_bytes": 3741696,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "0bc08d4039d64bcb76bdd531d381df95fb0f416e299610bd48af4074a04b235d"
+    },
+    {
+      "relative_path": "USRDIR/Movies/13_intro.pmf",
+      "size_bytes": 5179392,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "4a5734a0bcf932f9a0a4ea671afde4c6ec2353237e2df9628b57468c73f9ba8e"
+    },
+    {
+      "relative_path": "USRDIR/Movies/13_outro.pmf",
+      "size_bytes": 11436032,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "853a412e9c8ff47adfce0756546091c777d7f0f278471804f80048a9056a0bda"
+    },
+    {
+      "relative_path": "USRDIR/Movies/14_intro.pmf",
+      "size_bytes": 1925120,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "ded3c9c8c7ce74be8a37644eaff04bb4e35fc8f1632b0d7f32266f33f27cbdd8"
+    },
+    {
+      "relative_path": "USRDIR/Movies/14_outro.pmf",
+      "size_bytes": 5386240,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "7fc70a15c5b28456008a465fecf1ac9998caca153c66718d6a44b46eec4f1119"
+    },
+    {
+      "relative_path": "USRDIR/Movies/15_intro.pmf",
+      "size_bytes": 2891776,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "5002947c70c392f5897b8ca95bab25b79c561288b73e1a7a8eced63dff5eb1fa"
+    },
+    {
+      "relative_path": "USRDIR/Movies/15_outro.pmf",
+      "size_bytes": 2519040,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "9e8c642dcad7904c06743a170e48b1c89c0d4d44cf244e0259cf283c5000fd41"
+    },
+    {
+      "relative_path": "USRDIR/Movies/21_intro.pmf",
+      "size_bytes": 9199616,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "6aaa534953281edf5ca98be76aff9a296d3838b78047d287c8b96d78c6384a83"
+    },
+    {
+      "relative_path": "USRDIR/Movies/21_outro.pmf",
+      "size_bytes": 1796096,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "3da44bb2083d75b6762cf3ba996360823c30c16d215b273995e6616a21687d91"
+    },
+    {
+      "relative_path": "USRDIR/Movies/22_intro.pmf",
+      "size_bytes": 1247232,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "b52a846d3c85a839dc5d734c68bee25f2912acbcd8cb75056c7b52e5178abe08"
+    },
+    {
+      "relative_path": "USRDIR/Movies/22_outro.pmf",
+      "size_bytes": 5324800,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "6234476bfb6b5ed176c28a3ffa1029a2575349aee40da5286837b4099586a45a"
+    },
+    {
+      "relative_path": "USRDIR/Movies/23_intro.pmf",
+      "size_bytes": 6623232,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "b00f71e30b0adf8f1e7b435435af1f2aa0e591ca4a5f4d7c0ce528cd3ad96611"
+    },
+    {
+      "relative_path": "USRDIR/Movies/23_outro.pmf",
+      "size_bytes": 1642496,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "d51c89d59c5d330b77e7542b8838da57197cf3a27adaa4c8dd75e4aa719aa0fd"
+    },
+    {
+      "relative_path": "USRDIR/Movies/24_intro.pmf",
+      "size_bytes": 3280896,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "e2bcdec711fbe2f29e60338ed43dfbe70235d16851361e384f099d95195481f8"
+    },
+    {
+      "relative_path": "USRDIR/Movies/24_outro.pmf",
+      "size_bytes": 9512960,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "ba75fb961ad21b562e771f90603dfc6ae7e6e999c1de8f74ef5b31814eb3f3ce"
+    },
+    {
+      "relative_path": "USRDIR/Movies/25_intro.pmf",
+      "size_bytes": 2326528,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "d427362a5c19c83711f443c679dedfdef3b0680562dc5abb803dbb0cb896eb15"
+    },
+    {
+      "relative_path": "USRDIR/Movies/25_outro.pmf",
+      "size_bytes": 329728,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "e6f3afb288c43c9c8ce5d997eeee4e12d7b0149a5a2ab2e120b93f57765dd9aa"
+    },
+    {
+      "relative_path": "USRDIR/Movies/31_intro.pmf",
+      "size_bytes": 3108864,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "fc73dddab265fee3ff66f60525a856e6e983781dfc5755465ccd3c8c6987393d"
+    },
+    {
+      "relative_path": "USRDIR/Movies/31_outro.pmf",
+      "size_bytes": 4274176,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "e2819ee6238308255529f7a183b159eebb8861440256c2872ce10033601a9de0"
+    },
+    {
+      "relative_path": "USRDIR/Movies/32_intro.pmf",
+      "size_bytes": 2715648,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "38261bcb0cb4fa476b6dbcf728558ee2b716d0f3a986ba5426f6d26ab86a8033"
+    },
+    {
+      "relative_path": "USRDIR/Movies/32_outro.pmf",
+      "size_bytes": 4814848,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "2dc71f3113b4e37a1e6c923822100bbf074292fbdeb6774a1b73b77be0066c81"
+    },
+    {
+      "relative_path": "USRDIR/Movies/33_intro.pmf",
+      "size_bytes": 4204544,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "a504be1b8c51fb9bf9a1e602bc5d81b58c61352df9064aae76266fe6c5f0921a"
+    },
+    {
+      "relative_path": "USRDIR/Movies/33_outro.pmf",
+      "size_bytes": 2834432,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "84c41739fd52170f3dc76fcf5ac6ec16c371575d41bcdaa4c9bd9642af87b370"
+    },
+    {
+      "relative_path": "USRDIR/Movies/34_intro.pmf",
+      "size_bytes": 2760704,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "94493245e257018b63c7b2652c1946e0718b743ec5e7ee69edd37afb3a12f732"
+    },
+    {
+      "relative_path": "USRDIR/Movies/34_outro.pmf",
+      "size_bytes": 2633728,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "b05cb4bd1fcb41c0fcf4178ff4931a5345dba6746dcc30bfe1ff83484ce6e7b7"
+    },
+    {
+      "relative_path": "USRDIR/Movies/35_intro.pmf",
+      "size_bytes": 2113536,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "0a98aa18227413860aedea27a6d0cc2b6905edb6c7014b5dc1ac79138878bf42"
+    },
+    {
+      "relative_path": "USRDIR/Movies/35_outro.pmf",
+      "size_bytes": 1523712,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "af12c2b2b4de93332f55059ec5f1f9715e15bd118c4d8cb8470b1d1317383768"
+    },
+    {
+      "relative_path": "USRDIR/Movies/41_intro.pmf",
+      "size_bytes": 4014080,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "be5c37f68d56681038939d389d1030feca279be73cb98e72600c15458699d367"
+    },
+    {
+      "relative_path": "USRDIR/Movies/41_outro.pmf",
+      "size_bytes": 2035712,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "76f714289f40f2fd884d21a140f634f75342eac1642e9c3bb1cc749fe4f82bba"
+    },
+    {
+      "relative_path": "USRDIR/Movies/42_intro.pmf",
+      "size_bytes": 1910784,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "a6d3d21c0a80253b315dd36ab17d7a15e2498098448794f5b7beec9b6480f958"
+    },
+    {
+      "relative_path": "USRDIR/Movies/42_outro.pmf",
+      "size_bytes": 3039232,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "79a92788fcd904c08929cb8a9eba2ee172478d385ca939128f152d2990910ad1"
+    },
+    {
+      "relative_path": "USRDIR/Movies/43_intro.pmf",
+      "size_bytes": 4663296,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "fccdefc4e81800c4e873bdbc4fa40844fe43eb8a425e0013229d1e3fe063db5f"
+    },
+    {
+      "relative_path": "USRDIR/Movies/43_outro.pmf",
+      "size_bytes": 5799936,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "fa67239ac03e3682658222dfa885f01a0fab6a18793dd14554c73ee649bba0a6"
+    },
+    {
+      "relative_path": "USRDIR/Movies/44_intro.pmf",
+      "size_bytes": 7219200,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "cb509ac34e65f0a50afa8ce4e4aeaf833c245801d76b5da769f4bdb984ed1469"
+    },
+    {
+      "relative_path": "USRDIR/Movies/44_outro.pmf",
+      "size_bytes": 6574080,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "a245fe96940bb7c59d42359792579d43963b943c1f983eedfed64c930e97de41"
+    },
+    {
+      "relative_path": "USRDIR/Movies/45_intro.pmf",
+      "size_bytes": 2308096,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "8386b3fa66bcabf4aee3e735196e431eb49f9eaa23e14652af62ccf58baa6ce4"
+    },
+    {
+      "relative_path": "USRDIR/Movies/45_outro.pmf",
+      "size_bytes": 2707456,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "02575a2d41bb7654a3b11c5729c3b1a1fd09e773395061d1a880a42adc379691"
+    },
+    {
+      "relative_path": "USRDIR/Movies/51_intro.pmf",
+      "size_bytes": 3348480,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "28ebcabbcb80e16a16f6e72e82513ece89f53d3f31f357026acac928a9e46a9d"
+    },
+    {
+      "relative_path": "USRDIR/Movies/51_outro.pmf",
+      "size_bytes": 2365440,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "70b5a27a74c562b1be0c9420795ddc1798e0e4bf36f740966496fa42051b1788"
+    },
+    {
+      "relative_path": "USRDIR/Movies/52_intro.pmf",
+      "size_bytes": 1931264,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "532a913d9c53b17be1dff49fe7fedb6b813943aeba957d2df193f56708210c89"
+    },
+    {
+      "relative_path": "USRDIR/Movies/52_outro.pmf",
+      "size_bytes": 1921024,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "496d6431f89f790a307db06f6b74da3cf2c62a0f0543b9cd59ead68aacdfb463"
+    },
+    {
+      "relative_path": "USRDIR/Movies/53_intro.pmf",
+      "size_bytes": 71680,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "fcfe99995135fdba80dd65120b3171bd12b68fc84cec83fd51aac5b4df3eafc9"
+    },
+    {
+      "relative_path": "USRDIR/Movies/53_outro.pmf",
+      "size_bytes": 71680,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "268bea53d3f22e7fbec59a8cdf59d1cf084bb80ae3fee9bf32b95731fc54d5f7"
+    },
+    {
+      "relative_path": "USRDIR/Movies/54_intro.pmf",
+      "size_bytes": 6166528,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "37adf5e573ebcfcbe04046ed42f0db0f83f7421d8c930e00bf17c13547182ab2"
+    },
+    {
+      "relative_path": "USRDIR/Movies/54_outro.pmf",
+      "size_bytes": 12089344,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "b948ba788616a555d59fe7cf84abf39f016a1452de9c7ea27b9700fec0b16d1f"
+    },
+    {
+      "relative_path": "USRDIR/Movies/55_intro.pmf",
+      "size_bytes": 2312192,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "39136c1a11eb91f860b460140def1efb3dccf1957f3efd46ed9e82ee200449a6"
+    },
+    {
+      "relative_path": "USRDIR/Movies/55_outro.pmf",
+      "size_bytes": 2764800,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "03cd87cbb817d4f7c3d8344913d27f62b3e1dbd01492645336081bd64a9a1dbe"
+    },
+    {
+      "relative_path": "USRDIR/Movies/55_outro_B.pmf",
+      "size_bytes": 3284992,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "21e605eb658ec166ffa1becec92402339df88e3d4eedcd511ef4d83bcb425253"
+    },
+    {
+      "relative_path": "USRDIR/Movies/Arcade_Background.pmf",
+      "size_bytes": 1562624,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "7a20cc81d9cea942615fb54289a6eb925014c8e4e0d134681aecfc5fddad499c"
+    },
+    {
+      "relative_path": "USRDIR/Movies/Attract.pmf",
+      "size_bytes": 5728256,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "2f8a4b93e8ddd9ff72f443b38fbe82f45e35c8de337c55789b6775d123db2304"
+    },
+    {
+      "relative_path": "USRDIR/Movies/cannonbolt.pmf",
+      "size_bytes": 962560,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "dd3cb5cb4497d061d63724b78c12d8b9408dd48cfa44f6a98695ae78578e7baf"
+    },
+    {
+      "relative_path": "USRDIR/Movies/CN.pmf",
+      "size_bytes": 679936,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "3fc6607c2e5a743c5bbbe700d15601edd633569879da7401a5e62ac85f22d9f2"
+    },
+    {
+      "relative_path": "USRDIR/Movies/credits.pmf",
+      "size_bytes": 11747328,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "44e70898fdeb362da14d2268448abdbf9b8712585c4c8a62cbd3d12ec604d0ab"
+    },
+    {
+      "relative_path": "USRDIR/Movies/D3.pmf",
+      "size_bytes": 440320,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "63989a2a723d54fa2037773debea64ce033a04484d36a23ba6fd5a479048c50c"
+    },
+    {
+      "relative_path": "USRDIR/Movies/diamondhead.pmf",
+      "size_bytes": 1161216,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "6d6bc76a106d24ae7d04a20a9212772c0a1f9f93bb884cde5119d73e96057d30"
+    },
+    {
+      "relative_path": "USRDIR/Movies/Dolby.pmf",
+      "size_bytes": 231424,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "8482475917c0975f5f7e9bc87b51d1fa44def82c56e9835b83c514d03e3e6f77"
+    },
+    {
+      "relative_path": "USRDIR/Movies/ESRB.pmf",
+      "size_bytes": 266240,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "f64a82c7b8c9f46c365f2743f5b3be0018ee5c99a8276d355ea807211159aac3"
+    },
+    {
+      "relative_path": "USRDIR/Movies/fourarms.pmf",
+      "size_bytes": 1030144,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "71001a6593b04c6f5be10d3a2b814dd8f3332bc8de5edfc05241488a19af6453"
+    },
+    {
+      "relative_path": "USRDIR/Movies/greymatter.pmf",
+      "size_bytes": 864256,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "72e5fa37f61287d2f9305b6cea6914a105ab4df67f3f1d0479604de6e62c2506"
+    },
+    {
+      "relative_path": "USRDIR/Movies/heatblast.pmf",
+      "size_bytes": 755712,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "e18518ef72c1b0f2c99236cc587e9b5b8c6a7d8c84150364ef748ac9b606e320"
+    },
+    {
+      "relative_path": "USRDIR/Movies/HVSIntro.pmf",
+      "size_bytes": 2473984,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "5454761e1c910eb7dc95fd076452bbb1d7d053882bf87163b3ffa083ae82d4d0"
+    },
+    {
+      "relative_path": "USRDIR/Movies/Legal.pmf",
+      "size_bytes": 538624,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "5f2f8270ba9b3cbc8dbcb23b91998717a4d4de3b4dda81ea9528f3a62fb21597"
+    },
+    {
+      "relative_path": "USRDIR/Movies/PublisherIntro.pmf",
+      "size_bytes": 2473984,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "5454761e1c910eb7dc95fd076452bbb1d7d053882bf87163b3ffa083ae82d4d0"
+    },
+    {
+      "relative_path": "USRDIR/Movies/ripjaws.pmf",
+      "size_bytes": 1064960,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "215f514f40a2b2f7898aae1427e99b5062c28d62a94e6e42fc992cccbc5c79ff"
+    },
+    {
+      "relative_path": "USRDIR/Movies/sleepawaycamper.pmf",
+      "size_bytes": 10358784,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "2f0335f02795eb066cf202305e6df5fbc0da38ff8b09bcfdae9b3ffa18b0dacf"
+    },
+    {
+      "relative_path": "USRDIR/Movies/snackbreak.pmf",
+      "size_bytes": 9822208,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "e79a9ac85a92a4f64c389f60fd8ae4df0efc9a1a6db7b5853209b936cfa6938d"
+    },
+    {
+      "relative_path": "USRDIR/Movies/stinkfly.pmf",
+      "size_bytes": 1173504,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "2a78e752459c688eb14f1fd7e34f47259d947e5e237bb81b94d7a27047aeebfd"
+    },
+    {
+      "relative_path": "USRDIR/Movies/upgrade.pmf",
+      "size_bytes": 718848,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "e926129d7fcdee9418a3a2124da71f07c6ec1359c84d97092692e56fb2f39b9b"
+    },
+    {
+      "relative_path": "USRDIR/Movies/watch.pmf",
+      "size_bytes": 1423360,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "7db6369ba99997e370e2d063d7c43495d0f879a2d5583160fcee57a6b1820e5a"
+    },
+    {
+      "relative_path": "USRDIR/Movies/wildmutt.pmf",
+      "size_bytes": 1308672,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "8961cccf514afb92f55c0b9500acbc081ff81836537e9e821394b2e01f27cb99"
+    },
+    {
+      "relative_path": "USRDIR/Movies/wildvine.pmf",
+      "size_bytes": 1202176,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "24b10ff8cd5dce9efaddc68a7e31fa01f93900e68d16bac5bd589bfcdeff4ed9"
+    },
+    {
+      "relative_path": "USRDIR/Movies/xlr8.pmf",
+      "size_bytes": 1028096,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "8accac2500709a4516790b49a527dc17ea09d0ec3f79f0d13598f8bab11ec3e8"
+    },
+    {
+      "relative_path": "USRDIR/save/Empty.PNG",
+      "size_bytes": 22859,
+      "extension": ".png",
+      "detected_signature": "PNG",
+      "sha256": "06e101f8f1360f3660ff0822f61a3511f8cc880f2b005ca389099b6c5534213e"
+    },
+    {
+      "relative_path": "USRDIR/save/ICON0.PNG",
+      "size_bytes": 20223,
+      "extension": ".png",
+      "detected_signature": "PNG",
+      "sha256": "cb2c33c6accc4765362d7b3e56ce4a37364f710e8dd84781efde2b09dcc02a39"
+    },
+    {
+      "relative_path": "USRDIR/save/ICON1.PMF",
+      "size_bytes": 421888,
+      "extension": ".pmf",
+      "detected_signature": "PSMF_video",
+      "sha256": "9fc402a80ddd06ed069bb79477c75e0cce9e72e6713a6a4fae3390f7c50a5448"
+    },
+    {
+      "relative_path": "USRDIR/save/PIC1.PNG",
+      "size_bytes": 31772,
+      "extension": ".png",
+      "detected_signature": "PNG",
+      "sha256": "77091781b59280828e84212cf3be46aa86d5befa8bc374256c6ef333d802a0b1"
+    },
+    {
+      "relative_path": "USRDIR/save/SND0.AT3",
+      "size_bytes": 453620,
+      "extension": ".at3",
+      "detected_signature": "RIFF_container",
+      "sha256": "790bbb245a69cfb66519203cb68eab342ce78f5356debd70eedaee0e5eaea9b5"
+    }
+  ]
+}
