@@ -53,7 +53,7 @@ def convert_obj(source: pathlib.Path, destination: pathlib.Path, *,
     normals: list[tuple[float, float, float]] = []
     vertices: list[tuple[float, ...]] = []
     triangles: list[tuple[int, int, int]] = []
-    cache: dict[tuple[int, int | None, int | None], int] = {}
+    cache: dict[tuple[object, ...], int] = {}
 
     def add_vertex(key: tuple[int, int | None, int | None],
                    face_normal: tuple[float, float, float]) -> int:
@@ -67,7 +67,7 @@ def convert_obj(source: pathlib.Path, destination: pathlib.Path, *,
             raise ObjError(f"Mesh exceeds {MAX_VERTICES} vertices")
         idx = len(vertices)
         vertices.append((*pos, *normal, *uv))
-        cache[key] = idx
+        cache[cache_key] = idx
         return idx
 
     for line_no, line in enumerate(source.read_text(encoding="utf-8", errors="strict").splitlines(), 1):
