@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Conservative PSP PRX/ELF inspector. No decryption, disassembly or emulation."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import struct
+import sys
+from collections import Counter
+from pathlib import Path
+
+ELF_MAGIC = b"\x7fELF"
+SHT_SYMTAB, SHT_DYNSYM, SHT_REL, SHT_RELA, SHT_NOBITS = 2, 11, 9, 4, 8
+MACHINE_NAMES = {8: "MIPS", 40: "ARM", 183: "AArch64"}
+SECTION_TYPE_NAMES = {
+    0: "NULL", 1: "PROGBITS", 2: "SYMTAB", 3: "STRTAB", 4: "RELA",
+    5: "HASH", 6: "DYNAMIC", 7: "NOTE", 8: "NOBITS", 9: "REL", 11: "DYNSYM",
+}
+
+
+class ParseError(ValueError):
+    pass
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def checked_slice(data: bytes, offset: int, size: int, label: str) -> bytes:
+    if offset < 0 or size < 0 or offset > len(data) or size > len(data) - offset:
+        raise ParseError(f"{label} fora dos limites do arquivo (offset={offset}, size={size})")
+    return data[offset:offset + size]
+
+
+def c_string(table: bytes, offset: int) -> str:
+    if offset < 0 or offset >= len(table):
+        return ""
+    end = table.find(b"\0", offset)
+    if end < 0:
+        end = len(table)
+    return table[offset:end].decode("utf-8", "replace")
+
+
+def inspect_elf(data: bytes) -> dict:
+    if len(data) < 16 or data[:4] != ELF_MAGIC:
+        raise ParseError("assinatura ELF ausente")
+    elf_class, encoding = data[4], data[5]
+    if elf_class != 1:
+        return {"format": "ELF", "class": elf_class, "endianness_id": encoding,
+                "supported": False, "reason": "Este analisador inicial suporta somente ELF32."}
+    if encoding not in (1, 2):
+        raise ParseError(f"identificador de endianness ELF inválido: {encoding}")
+    endian = "<" if encoding == 1 else ">"
+    if len(data) < 52:
+        raise ParseError("cabeçalho ELF32 truncado")
+    (etype, machine, version, entry, phoff, shoff, flags, ehsize,
+     phentsize, phnum, shentsize, shnum, shstrndx) = struct.unpack_from(endian + "HHIIIIIHHHHHH", data, 16)
+    if ehsize < 52:
+        raise ParseError(f"e_ehsize inválido: {ehsize}")
+
+    segments = []
+    if phnum:
+        if phentsize < 32:
+            raise ParseError(f"e_phentsize inválido: {phentsize}")
+        for index in range(phnum):
+            off = phoff + index * phentsize
+            raw = checked_slice(data, off, 32, f"program header {index}")
+            p_type, p_offset, vaddr, paddr, filesz, memsz, p_flags, align = struct.unpack(endian + "IIIIIIII", raw)
+            checked_slice(data, p_offset, filesz, f"segmento {index}")
+            segments.append({"index": index, "type": hex(p_type), "offset": hex(p_offset),
+                "vaddr": hex(vaddr), "paddr": hex(paddr), "file_size": filesz,
+                "memory_size": memsz, "flags": hex(p_flags), "alignment": hex(align)})
+
+    raw_sections = []
+    if shnum:
+        if shentsize < 40:
+            raise ParseError(f"e_shentsize inválido: {shentsize}")
+        for index in range(shnum):
+            off = shoff + index * shentsize
+            raw = checked_slice(data, off, 40, f"section header {index}")
+            fields = struct.unpack(endian + "IIIIIIIIII", raw)
+            if fields[1] != SHT_NOBITS:
+                checked_slice(data, fields[4], fields[5], f"seção {index}")
+            raw_sections.append(fields)
+
+    names = b""
+    if raw_sections and shstrndx < len(raw_sections):
+        sh = raw_sections[shstrndx]
+        names = checked_slice(data, sh[4], sh[5], "section-name string table")
+    elif raw_sections and shstrndx != 0:
+        raise ParseError("e_shstrndx aponta para seção inexistente")
+
+    sections, relocations, symbol_tables, import_candidates = [], [], [], []
+    for index, sh in enumerate(raw_sections):
+        name_off, stype, sflags, addr, offset, size, link, info, align, entsize = sh
+        name = c_string(names, name_off)
+        sections.append({"index": index, "name": name, "type": SECTION_TYPE_NAMES.get(stype, hex(stype)),
+            "flags": hex(sflags), "address": hex(addr), "offset": hex(offset), "size": size,
+            "link": link, "info": info, "alignment": align, "entry_size": entsize})
+
+        if stype in (SHT_SYMTAB, SHT_DYNSYM):
+            minimum = 16
+            if entsize and entsize < minimum:
+                raise ParseError(f"tamanho de entrada de símbolos inválido na seção {name or index}")
+            stride = entsize or minimum
+            if size % stride:
+                sections[-1]["warning"] = "tamanho da tabela não é múltiplo do entry_size"
+            symbol_tables.append({"section": name, "count": size // stride, "entry_size": stride,
+                                  "linked_string_table_section": link})
+
+        if stype in (SHT_REL, SHT_RELA):
+            minimum = 8 if stype == SHT_REL else 12
+            if entsize and entsize < minimum:
+                raise ParseError(f"entry_size de relocation inválido na seção {name or index}")
+            stride = entsize or minimum
+            if size % stride:
+                raise ParseError(f"tabela de relocation {name or index} tem tamanho inconsistente")
+            counts, samples = Counter(), []
+            raw = checked_slice(data, offset, size, f"relocations {name or index}")
+            for pos in range(0, size, stride):
+                if stype == SHT_REL:
+                    r_offset, r_info = struct.unpack_from(endian + "II", raw, pos)
+                    addend = None
+                else:
+                    r_offset, r_info, addend = struct.unpack_from(endian + "IIi", raw, pos)
+                r_type, sym_index = r_info & 0xFF, r_info >> 8
+                counts[str(r_type)] += 1
+                if len(samples) < 8:
+                    samples.append({"offset": hex(r_offset), "symbol_index": sym_index,
+                                    "type": r_type, "addend": addend})
+            relocations.append({"section": name, "kind": "REL" if stype == SHT_REL else "RELA",
+                "target_section_index": info, "symbol_table_section_index": link,
+                "entry_count": size // stride,
+                "relocation_type_counts": dict(sorted(counts.items(), key=lambda item: int(item[0]))),
+                "samples": samples})
+
+        if "lib.stub" in name.lower() or "lib.ent" in name.lower():
+            blob = checked_slice(data, offset, size, f"import/export candidate {name}")
+            import_candidates.append({"section": name, "size": size, "preview_hex": blob[:96].hex(),
+                "note": "Bytes preservados para análise; layout de stubs/NIDs PSP ainda não decodificado."})
+
+    return {"format": "ELF32", "supported": True,
+        "endianness": "little" if encoding == 1 else "big", "type": hex(etype),
+        "machine_id": machine, "machine_name": MACHINE_NAMES.get(machine, "unknown"),
+        "version": version, "entry_point": hex(entry), "flags": hex(flags),
+        "program_header_count": phnum, "section_header_count": shnum, "segments": segments,
+        "sections": sections, "symbol_tables": symbol_tables, "relocation_tables": relocations,
+        "relocation_total": sum(x["entry_count"] for x in relocations),
+        "psp_import_export_candidates": import_candidates,
+        "limitations": [
+            "Não descriptografa EBOOT.BIN ou módulos PRX.",
+            "Não resolve NIDs nem decodifica tabelas de importação PSP.",
+            "Não aplica relocations nem desassembla instruções.",
+            "Tipos de relocation específicos do PSP são reportados numericamente, sem interpretação semântica.",
+        ]}
+
+
+def inspect_file(path: Path) -> dict:
+    data = path.read_bytes()
+    result = {"file": str(path), "size_bytes": len(data), "sha256": sha256_bytes(data)}
+    if data.startswith(ELF_MAGIC):
+        result["container"] = "ELF"
+        result["elf"] = inspect_elf(data)
+    elif data.startswith(b"~PSP"):
+        result["container"] = "PSP_SCE_PRX"
+        result["note"] = "Contêiner PSP reconhecido pela assinatura; cabeçalho e payload não são descriptografados."
+    else:
+        result["container"] = "unknown"
+        result["first_16_bytes_hex"] = data[:16].hex()
+    return result
+
+
+def compare_files(left: Path, right: Path) -> dict:
+    a, b = left.read_bytes(), right.read_bytes()
+    common = min(len(a), len(b))
+    first = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), None)
+    different = sum(x != y for x, y in zip(a, b))
+    return {"left": str(left), "right": str(right), "left_size": len(a), "right_size": len(b),
+        "size_delta_right_minus_left": len(b) - len(a),
+        "common_prefix_length": first if first is not None else common,
+        "first_difference_offset": first, "different_bytes_in_common_length": different,
+        "left_sha256": sha256_bytes(a), "right_sha256": sha256_bytes(b), "same_content": a == b}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Inspeciona ELF32/PRX PSP sem modificar os arquivos.")
+    parser.add_argument("files", nargs="+", help="Um ou mais arquivos PSP/ELF.")
+    parser.add_argument("--compare", nargs=2, metavar=("LEFT", "RIGHT"), help="Compara dois arquivos byte a byte.")
+    parser.add_argument("--json", dest="json_path", help="Grava o relatório JSON neste caminho.")
+    args = parser.parse_args()
+    try:
+        reports = [inspect_file(Path(name)) for name in args.files]
+        comparison = compare_files(*(Path(x) for x in args.compare)) if args.compare else None
+        output = {"files": reports, "comparison": comparison}
+    except (OSError, ParseError, struct.error) as exc:
+        print(f"erro: {exc}", file=sys.stderr)
+        return 2
+    rendered = json.dumps(output, indent=2, ensure_ascii=False)
+    if args.json_path:
+        Path(args.json_path).write_text(rendered + "\n", encoding="utf-8")
+    print(rendered)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
