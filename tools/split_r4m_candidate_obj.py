@@ -8,7 +8,10 @@ a triangle-strip hypothesis, not a validated original mesh.
 """
 from __future__ import annotations
 import argparse, json, pathlib, re
-from tools.obj_to_ppmg import convert_obj, ObjError
+try:
+    from tools.obj_to_ppmg import convert_obj, ObjError
+except ModuleNotFoundError:
+    from obj_to_ppmg import convert_obj, ObjError
 
 def safe_name(value: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+","_",value).strip("._") or "object"
