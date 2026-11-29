@@ -1,0 +1,239 @@
+#include <3ds.h>
+#include <citro3d.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include "poe_mesh.h"
+#include "ben10_shbin.h"
+
+#define CLEAR_COLOR 0x182638FF
+#define DISPLAY_TRANSFER_FLAGS (GX_TRANSFER_FLIP_VERT(0) | GX_TRANSFER_OUT_TILED(0) | GX_TRANSFER_RAW_COPY(0) | GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) | GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGB8) | GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO))
+
+typedef struct { float x, y, z; } Vertex;
+
+static const Vertex cube_vertices[] = {
+    {-0.5f,-0.5f, 0.5f},{ 0.5f,-0.5f, 0.5f},{ 0.5f, 0.5f, 0.5f},
+    { 0.5f, 0.5f, 0.5f},{-0.5f, 0.5f, 0.5f},{-0.5f,-0.5f, 0.5f},
+    {-0.5f,-0.5f,-0.5f},{-0.5f, 0.5f,-0.5f},{ 0.5f, 0.5f,-0.5f},
+    { 0.5f, 0.5f,-0.5f},{ 0.5f,-0.5f,-0.5f},{-0.5f,-0.5f,-0.5f},
+    { 0.5f,-0.5f,-0.5f},{ 0.5f, 0.5f,-0.5f},{ 0.5f, 0.5f, 0.5f},
+    { 0.5f, 0.5f, 0.5f},{ 0.5f,-0.5f, 0.5f},{ 0.5f,-0.5f,-0.5f},
+    {-0.5f,-0.5f,-0.5f},{-0.5f,-0.5f, 0.5f},{-0.5f, 0.5f, 0.5f},
+    {-0.5f, 0.5f, 0.5f},{-0.5f, 0.5f,-0.5f},{-0.5f,-0.5f,-0.5f},
+    {-0.5f, 0.5f,-0.5f},{-0.5f, 0.5f, 0.5f},{ 0.5f, 0.5f, 0.5f},
+    { 0.5f, 0.5f, 0.5f},{ 0.5f, 0.5f,-0.5f},{-0.5f, 0.5f,-0.5f},
+    {-0.5f,-0.5f,-0.5f},{ 0.5f,-0.5f,-0.5f},{ 0.5f,-0.5f, 0.5f},
+    { 0.5f,-0.5f, 0.5f},{-0.5f,-0.5f, 0.5f},{-0.5f,-0.5f,-0.5f}
+};
+
+static DVLB_s *shader_dvlb;
+static shaderProgram_s shader_program;
+static int u_projection, u_model_view;
+static C3D_Mtx projection;
+static void *vbo;
+static void *mesh_vbo;
+static PoeMesh player_mesh;
+static int player_mesh_loaded = 0;
+static PrintConsole bottom_console;
+static float player_x = 0.0f, player_z = 0.0f;
+static float enemy_x = 2.2f, enemy_z = -1.5f;
+static int enemy_hp = 5;
+static float fps_estimate = 0.0f;
+
+static void draw_box(float x, float y, float z, float sx, float sy, float sz,
+                     float r, float g, float b) {
+    C3D_Mtx model;
+    Mtx_Identity(&model);
+    Mtx_Translate(&model, -player_x, -2.1f, -7.5f + player_z * 0.35f, true);
+    Mtx_Translate(&model, x, y, z, true);
+    Mtx_Scale(&model, sx, sy, sz);
+    C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, u_model_view, &model);
+    C3D_FixedAttribSet(1, r, g, b, 1.0f);
+    C3D_DrawArrays(GPU_TRIANGLES, 0, 36);
+}
+
+static void init_scene(void) {
+    shader_dvlb = DVLB_ParseFile((u32*)ben10_shbin, ben10_shbin_size);
+    shaderProgramInit(&shader_program);
+    shaderProgramSetVsh(&shader_program, &shader_dvlb->DVLE[0]);
+    C3D_BindProgram(&shader_program);
+    u_projection = shaderInstanceGetUniformLocation(shader_program.vertexShader, "projection");
+    u_model_view = shaderInstanceGetUniformLocation(shader_program.vertexShader, "modelView");
+
+    C3D_AttrInfo *attrs = C3D_GetAttrInfo();
+    AttrInfo_Init(attrs);
+    AttrInfo_AddLoader(attrs, 0, GPU_FLOAT, 3);
+    AttrInfo_AddFixed(attrs, 1);
+    vbo = linearAlloc(sizeof(cube_vertices));
+    memcpy(vbo, cube_vertices, sizeof(cube_vertices));
+    C3D_BufInfo *buf = C3D_GetBufInfo();
+    BufInfo_Init(buf);
+    BufInfo_Add(buf, vbo, sizeof(Vertex), 1, 0);
+    C3D_DepthMap(true, -1.0f, 0.0f);
+    C3D_DepthTest(true, GPU_GEQUAL, GPU_WRITE_ALL);
+    C3D_CullFace(GPU_CULL_NONE);
+    C3D_TexEnv *env = C3D_GetTexEnv(0);
+    C3D_TexEnvInit(env);
+    C3D_TexEnvSrc(env, C3D_Both, GPU_PRIMARY_COLOR, 0, 0);
+    C3D_TexEnvFunc(env, C3D_Both, GPU_REPLACE);
+    Mtx_PerspTilt(&projection, C3D_AngleFromDegrees(55.0f), C3D_AspectRatioTop, 0.1f, 80.0f, false);
+}
+
+
+static void draw_imported_player(void) {
+    if (!player_mesh_loaded || !mesh_vbo) return;
+    C3D_Mtx model;
+    Mtx_Identity(&model);
+    Mtx_Translate(&model, -player_x, -2.1f, -7.5f + player_z * 0.35f, true);
+    Mtx_Translate(&model, player_x, 0.0f, player_z, true);
+    Mtx_Scale(&model, 0.65f, 0.65f, 0.65f);
+    C3D_BufInfo *buf = C3D_GetBufInfo();
+    BufInfo_Init(buf);
+    BufInfo_Add(buf, mesh_vbo, sizeof(Vertex), 1, 0);
+    C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, u_model_view, &model);
+    C3D_FixedAttribSet(1, 0.16f, 0.72f, 0.28f, 1.0f);
+    C3D_DrawArrays(GPU_TRIANGLES, 0, player_mesh.triangle_count * 3);
+}
+
+static int load_external_player_mesh(void) {
+    FILE *f = fopen("sdmc:/3ds/ben10/player.ppmg", "rb");
+    if (!f) return 0;
+    int valid = poe_mesh_read(f, &player_mesh);
+    fclose(f);
+    if (!valid) {
+        poe_mesh_free(&player_mesh);
+        return 0;
+    }
+    mesh_vbo = linearAlloc(player_mesh.triangle_count * 3 * sizeof(Vertex));
+    if (!mesh_vbo) {
+        poe_mesh_free(&player_mesh);
+        return 0;
+    }
+    Vertex *dst = (Vertex*)mesh_vbo;
+    for (u32 i = 0; i < player_mesh.triangle_count; ++i) {
+        for (u32 j = 0; j < 3; ++j) {
+            const PoeMeshVertex *src = &player_mesh.vertices[player_mesh.triangles[i].index[j]];
+            dst[i*3+j] = (Vertex){src->position[0], src->position[1], src->position[2]};
+        }
+    }
+    GSPGPU_FlushDataCache(mesh_vbo, player_mesh.triangle_count * 3 * sizeof(Vertex));
+    player_mesh_loaded = 1;
+    return 1;
+}
+static void draw_scene(void) {
+    C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, u_projection, &projection);
+    // A simple arena floor and boundary markers.
+    draw_box(0.0f, -0.65f, -1.0f, 9.0f, 0.25f, 9.0f, 0.20f, 0.25f, 0.29f);
+    draw_box(-4.25f, -0.1f, -1.0f, 0.18f, 1.0f, 9.0f, 0.12f, 0.35f, 0.42f);
+    draw_box( 4.25f, -0.1f, -1.0f, 0.18f, 1.0f, 9.0f, 0.12f, 0.35f, 0.42f);
+
+    // Prefer a converted static mesh from SD; keep procedural geometry as fallback.
+    if (player_mesh_loaded) {
+        draw_imported_player();
+    } else {
+        draw_box(player_x, 0.05f, player_z, 0.78f, 1.05f, 0.42f, 0.12f, 0.62f, 0.25f);
+        draw_box(player_x, 0.78f, player_z, 0.48f, 0.48f, 0.42f, 0.86f, 0.72f, 0.53f);
+        draw_box(player_x - 0.48f, 0.05f, player_z, 0.24f, 0.9f, 0.28f, 0.10f, 0.12f, 0.16f);
+        draw_box(player_x + 0.48f, 0.05f, player_z, 0.24f, 0.9f, 0.28f, 0.10f, 0.12f, 0.16f);
+        draw_box(player_x - 0.22f, -0.72f, player_z, 0.28f, 0.55f, 0.32f, 0.08f, 0.10f, 0.14f);
+        draw_box(player_x + 0.22f, -0.72f, player_z, 0.28f, 0.55f, 0.32f, 0.08f, 0.10f, 0.14f);
+        draw_box(player_x, 0.1f, player_z - 0.23f, 0.22f, 0.22f, 0.08f, 0.18f, 0.95f, 0.24f);
+    }
+
+    if (enemy_hp > 0) {
+        draw_box(enemy_x, 0.0f, enemy_z, 0.9f, 1.25f, 0.65f, 0.65f, 0.16f, 0.12f);
+        draw_box(enemy_x, 0.78f, enemy_z, 0.55f, 0.45f, 0.5f, 0.78f, 0.28f, 0.18f);
+    }
+}
+
+static void update_game(float dt, u32 held, u32 down) {
+    float speed = 2.7f * dt;
+    if (held & KEY_LEFT) player_x -= speed;
+    if (held & KEY_RIGHT) player_x += speed;
+    if (held & KEY_UP) player_z -= speed;
+    if (held & KEY_DOWN) player_z += speed;
+    circlePosition circle;
+    hidCircleRead(&circle);
+    player_x += ((float)circle.dx / 156.0f) * speed;
+    player_z -= ((float)circle.dy / 156.0f) * speed;
+    player_x = fmaxf(-3.5f, fminf(3.5f, player_x));
+    player_z = fmaxf(-4.0f, fminf(2.5f, player_z));
+
+    if ((down & KEY_A) && enemy_hp > 0) {
+        float dx = player_x - enemy_x, dz = player_z - enemy_z;
+        if ((dx * dx + dz * dz) < 5.0f) enemy_hp--;
+    }
+    if (down & KEY_X) enemy_hp = 5;
+    if (enemy_hp > 0) {
+        float dx = player_x - enemy_x, dz = player_z - enemy_z;
+        float distance = sqrtf(dx * dx + dz * dz);
+        if (distance > 1.15f && distance > 0.001f) {
+            enemy_x += (dx / distance) * 0.45f * dt;
+            enemy_z += (dz / distance) * 0.45f * dt;
+        }
+    }
+}
+
+int main(void) {
+    gfxInitDefault();
+    consoleInit(GFX_BOTTOM, &bottom_console);
+    if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE)) {
+        gfxExit();
+        return 1;
+    }
+    C3D_RenderTarget *target = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
+    C3D_RenderTargetSetOutput(target, GFX_TOP, GFX_LEFT, DISPLAY_TRANSFER_FLAGS);
+    load_external_player_mesh();
+    init_scene();
+
+    u64 previous = svcGetSystemTick();
+    u64 fps_start = previous;
+    unsigned int fps_frames = 0;
+    while (aptMainLoop()) {
+        hidScanInput();
+        u32 down = hidKeysDown(), held = hidKeysHeld();
+        if (down & KEY_START) break;
+        u64 now = svcGetSystemTick();
+        float dt = (float)((double)(now - previous) / (double)SYSCLOCK_ARM11);
+        previous = now;
+        if (dt > 0.05f) dt = 0.05f;
+        update_game(dt, held, down);
+
+        C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+        C3D_RenderTargetClear(target, C3D_CLEAR_ALL, CLEAR_COLOR, 0);
+        C3D_FrameDrawOn(target);
+        draw_scene();
+        C3D_FrameEnd(0);
+
+        fps_frames++;
+        if ((now - fps_start) > (u64)SYSCLOCK_ARM11) {
+            fps_estimate = (float)fps_frames;
+            fps_frames = 0;
+            fps_start = now;
+            consoleSelect(&bottom_console);
+            consoleClear();
+            printf("BEN 10 | 3DS GAMEPLAY PROTOTYPE\n");
+            printf("GPU: Citro3D / PICA200\n\n");
+            printf("Circle Pad / D-Pad: mover\n");
+            printf("A: atacar (perto do inimigo)\n");
+            printf("X: reiniciar inimigo\n");
+            printf("START: sair\n\n");
+            printf("Vida do inimigo: %d / 5\n", enemy_hp);
+            printf("FPS aprox.: %.0f\n\n", fps_estimate);
+            printf("Personagem e arena sao\n");
+            printf("placeholders 3D procedurais.\n");
+            printf("Malha PPMG SD: %s\n", player_mesh_loaded ? "carregada" : "ausente");
+            printf("Conversao R4S/R4M pendente.\n");
+            if (enemy_hp <= 0) printf("\nINIMIGO DERROTADO!\n");
+        }
+        gspWaitForVBlank();
+    }
+
+    linearFree(vbo);
+    shaderProgramFree(&shader_program);
+    DVLB_Free(shader_dvlb);
+    C3D_Fini();
+    gfxExit();
+    return 0;
+}
