@@ -47,7 +47,7 @@ class R4MTextureTests(unittest.TestCase):
             self.assertEqual(report["textures"][0]["format"], "GU_PSM_T4 / CLUT4")
             self.assertTrue((out/"tex_00_4x4_clut4_linear_lo.png").exists())
             png = (out/"tex_00_4x4_clut4_linear_lo.png").read_bytes()
-            self.assertTrue(png.startswith(b"\\x89PNG\\r\\n\\x1a\\n"))
+            self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
             self.assertIn(b"IEND", png)
 
 if __name__ == "__main__":
