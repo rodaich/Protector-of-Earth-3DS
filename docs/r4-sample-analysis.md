@@ -6,7 +6,7 @@ Commit com os arquivos do usuário: `a053165512bf13fb7cbb28c4dea8d1b833a70b94`
 
 ## Resultado reproduzível
 
-O workflow [Inspect uploaded R4 samples](https://github.com/rodaich/Protector-of-Earth-3DS/actions/runs/46321041057) terminou com sucesso e publicou o artefato `ben10-r4-sample-inspection`. O job leu os dois binários do checkout da branch `main`, validou os cabeçalhos BIGB e descomprimiu os blocos file-info e relocations sem bytes residuais.
+O workflow [Inspect uploaded R4 samples](https://github.com/rodaich/Protector-of-Earth-3DS/actions/runs/46322412809) terminou com sucesso e publicou o artefato `ben10-r4-sample-inspection`. O job leu os dois binários do checkout da branch `main`, validou os cabeçalhos BIGB e descomprimiu os blocos file-info e relocations sem bytes residuais.
 
 | Campo | `11_01.r4m` | `11_01.r4s` |
 |---|---:|---:|
@@ -44,7 +44,7 @@ O tamanho das paletas também bate com 16 entradas RGBA para T4 e 256 entradas R
 
 **Resultado:** 22 registros extraídos, incluindo texturas de 64×64, 128×64, 128×128 e 256×256. A identificação T4/T8 é sustentada pelos códigos oficiais do PSP SDK; a interpretação dos campos de ponteiro/paleta foi inferida dos registros reais de Ben 10 e validada pelos tamanhos e limites de todos os payloads. O pipeline não afirma ainda que a renderização de cada textura esteja 100% fiel.
 
-### R4M: dados de fase ainda não decodificados
+### R4M: estrutura da fase e relocations ainda em investigação
 
 O cabeçalho identifica a descrição `Canyon Lookout`. O campo de build registra:
 
@@ -52,7 +52,7 @@ O cabeçalho identifica a descrição `Canyon Lookout`. O campo de build registr
 -nodefaultmaplights Maps\\11_01.amf
 ```
 
-O bloco file-info contém dados binários com padrões numéricos e nomes imprimíveis, incluindo `ABox03` e `ABox02_new`. Não há ocorrências dos FourCC conhecidos pelo inspetor atual. O bloco de relocations, porém, contém os tipos especiais `0x8000010A`, `0x8000010B` e `0x8000010C`, além de `0x80000001` e outros tipos ainda sem classificação. Uma implementação pública de HVS associa os primeiros a ajuste de nó de árvore, objeto de colisão e ponteiro para Map, e associa `0x80000001` a textura. Essas associações são pistas de engenharia reversa de outro jogo da mesma família, não prova suficiente para aplicar relocations no Ben 10. O relatório inclui cada tipo especial, seu índice e a palavra seguinte como argumento candidato. Na amostra R4M, a contagem é: 22 ocorrências do tipo candidato a textura (`0x80000001`), 124 ocorrências do tipo ainda desconhecido (`0x80000008`) e uma ocorrência cada de `0x8000010A`, `0x8000010B` e `0x8000010C`. Isso reforça a presença de referências a textura e colisão/mapa, mas ainda não revela os vértices ou índices da fase. O bloco foi extraído integralmente para análise posterior; nenhuma relocation foi aplicada.
+O bloco file-info contém dados binários com padrões numéricos e nomes imprimíveis, incluindo `ABox03` e `ABox02_new`. Não há ocorrências dos FourCC conhecidos pelo inspetor atual. O bloco de relocations, porém, contém os tipos especiais `0x8000010A`, `0x8000010B` e `0x8000010C`, além de `0x80000001` e outros tipos ainda sem classificação. Uma implementação pública de HVS associa os primeiros a ajuste de nó de árvore, objeto de colisão e ponteiro para Map, e associa `0x80000001` a textura. Essas associações são pistas de engenharia reversa de outro jogo da mesma família, não prova suficiente para aplicar relocations no Ben 10. O relatório inclui cada tipo especial, seu índice e a palavra seguinte como argumento candidato. Na amostra R4M, a contagem é: 22 ocorrências do tipo candidato a textura (`0x80000001`), 124 ocorrências do tipo ainda desconhecido (`0x80000008`) e uma ocorrência cada de `0x8000010A`, `0x8000010B` e `0x8000010C`. Isso reforça a presença de referências a textura e colisão/mapa. Os buffers candidatos de vértices estão descritos nas seções seguintes; a tabela de índices e a conectividade ainda não foram confirmadas. O bloco foi extraído integralmente para análise posterior; nenhuma relocation foi aplicada.
 
 ### R4M: instâncias e objetos nomeados
 
@@ -69,13 +69,13 @@ Os três campos imediatamente anteriores ao ponteiro parecem valores de coordena
 
 ### R4M: buffers de vértices candidatos
 
-A cadeia de ponteiros dos objetos expõe um cabeçalho de malha recorrente. Em 108 das 124 instâncias, o campo mesh_header+0x3C aponta para um buffer dentro do file-info e mesh_header+0x40 fornece uma contagem entre 1 e 4.096. O tamanho e os valores são compatíveis com registros de **20 bytes**: 4 bytes opacos, 4 bytes com aparência de RGBA e três float32 para posição. A leitura de 101 buffers produziu **14.670 posições candidatas finitas**.
+A cadeia de ponteiros dos objetos expõe um cabeçalho de malha recorrente. Em 108 das 124 instâncias, o campo mesh_header+0x3C aponta para um buffer dentro do file-info e mesh_header+0x40 fornece uma contagem entre 1 e 4.096. O tamanho e os valores são compatíveis com registros de **20 bytes**: dois uint16 candidatos a UV, quatro bytes RGBA e três float32 para posição. A leitura de 108 buffers produziu **14.670 posições candidatas finitas**.
 
-O novo tools/extract_r4m_vertices.py exporta essas posições em r4m_scene_points.ply, com cores candidatas e ID de objeto. O arquivo é uma nuvem de pontos, não uma malha: **não contém faces nem índices**. Os quatro primeiros bytes de cada registro permanecem opacos. Isso permite inspecionar distribuição e coordenadas dos objetos sem inventar conectividade.
+O novo tools/extract_r4m_vertices.py exporta essas posições em r4m_scene_points.ply, com cores candidatas e ID de objeto. O arquivo é uma nuvem de pontos, não uma malha: **não contém faces nem índices**. Os dois uint16 iniciais são preservados sem assumir escala ou sinal definitivos. Isso permite inspecionar a distribuição espacial e os atributos candidatos sem inventar conectividade.
 
 O campo 0x19E aparece repetidamente no cabeçalho de alguns objetos, mas ainda não foi identificado como formato, contagem ou estado de renderização. A reconstrução de triângulos exige localizar a tabela de índices e entender como cada submesh referencia materiais e buffers.
 
-Os primeiros quatro bytes de cada registro também formam dois valores uint16 com distribuição compatível com coordenadas UV. O exportador agora os preserva como candidatos, junto com RGBA8 e XYZ float32. Um exportador separado gera OBJ com faces de **triangle strip como hipótese**, alternando a orientação e removendo triângulos degenerados. Ele associa MTL/PNG a partir do mapa de materiais, mas não deve ser tratado como geometria final até validar o modo primitivo, a escala UV e as transformações.
+Os dois primeiros uint16 têm distribuição compatível com coordenadas UV; o exportador os preserva junto com RGBA8 e XYZ float32. O exportador OBJ gera **5.743 triângulos candidatos** sob a hipótese de triangle strip, alternando a orientação e removendo triângulos degenerados. Ele associa MTL/PNG a partir do mapa de materiais, mas não deve ser tratado como geometria final até validar o modo primitivo, a escala UV e as transformações.
 
 ### R4M: associação entre objetos, materiais e texturas
 
@@ -86,15 +86,14 @@ O novo tools/extract_r4m_materials.py publica o mapa por instância e por materi
 ## Ferramentas no repositório
 
 - `tools/inspect_r4_archive.py`: valida cabeçalho BIGB, descomprime file-info e relocations e extrai os blocos de memória/áudio sem modificá-los.
-- `tools/extract_r4s_audio.py`: percorre registros RIFF/WAVE e extrai os intervalos referenciados no audio stream como payloads brutos.
-- `.github/workflows/inspect-main-r4.yml`: executa os dois analisadores para as amostras da branch `main` e publica os relatórios e blocos extraídos como artefato do Actions.
+- `tools/extract_r4s_audio.py`: extrai payloads WAVE brutos do R4S.\n- `tools/extract_r4m_textures.py`: extrai paletas e texturas CLUT4/CLUT8, incluindo des-swizzle PSP.\n- `tools/extract_r4m_scene.py`: lista instâncias e nomes de objeto.\n- `tools/extract_r4m_vertices.py`: exporta os buffers candidatos em PLY, preservando UV, cor e posição.\n- `tools/extract_r4m_materials.py`: resolve materiais, wrappers e referências de textura.\n- `tools/extract_r4m_mesh_candidates.py`: gera OBJ/MTL com topologia triangle-strip hipotética.\n- `.github/workflows/inspect-main-r4.yml`: executa os testes e a extração das amostras na branch `main`.
 
 Para reproduzir localmente:
 
 ```sh
 python3 tools/inspect_r4_archive.py 11_01.r4m -o 11_01.r4m.json --extract-dir r4m_blocks
 python3 tools/inspect_r4_archive.py 11_01.r4s -o 11_01.r4s.json --extract-dir r4s_blocks
-python3 tools/extract_r4s_audio.py 11_01.r4s --out r4s_audio
+python3 tools/extract_r4s_audio.py 11_01.r4s --out r4s_audio\npython3 tools/extract_r4m_textures.py --file-info r4m_blocks/file_info.bin --relocations r4m_blocks/relocations.bin --out r4m_textures\npython3 tools/extract_r4m_scene.py --file-info r4m_blocks/file_info.bin --relocations r4m_blocks/relocations.bin --out r4m_scene\npython3 tools/extract_r4m_vertices.py --file-info r4m_blocks/file_info.bin --relocations r4m_blocks/relocations.bin --out r4m_vertices\npython3 tools/extract_r4m_materials.py --file-info r4m_blocks/file_info.bin --relocations r4m_blocks/relocations.bin --out r4m_materials\npython3 tools/extract_r4m_mesh_candidates.py --file-info r4m_blocks/file_info.bin --relocations r4m_blocks/relocations.bin --material-map r4m_materials/material_texture_map.json --texture-manifest r4m_textures/textures_manifest.json --texture-dir r4m_textures --out r4m_mesh_candidates
 ```
 
 ## Próximos passos técnicos
