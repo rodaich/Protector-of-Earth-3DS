@@ -74,7 +74,7 @@ O inventário anterior registrou 487 arquivos e aproximadamente 731,4 MB, inclui
 
 1. Rodar o novo analisador sobre BOOT.BIN e guardar o JSON fora do Git.
 2. Validar o formato das entradas `SHT_PSP_REL` e associar relocations a símbolos.
-3. Decodificar os cabeçalhos de importação PSP e extrair NIDs.
+3. Validar a extração de imports/NIDs com o BOOT.BIN original e adicionar catálogo confiável para resolver nomes.
 4. Comparar EBOOT.BIN/BOOT.BIN e identificar se há payload encapsulado/comprimido.
 5. Desassemblar MIPS/Allegrex depois de confirmar relocations e regiões executáveis.
 6. Mapear chamadas por subsistema: threads, memória, I/O, input, áudio, vídeo e GE.
