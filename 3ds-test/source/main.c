@@ -8,7 +8,7 @@ static int clampi(int v, int lo, int hi) {
 
 int main(void) {
     gfxInitDefault();
-    consoleInit(GFX_TOP, NULL);
+    PrintConsole *top = consoleInit(GFX_TOP, NULL);
     PrintConsole bottom;
     consoleInit(GFX_BOTTOM, &bottom);
 
@@ -50,7 +50,7 @@ int main(void) {
         px = clampi(px, 1, 46);
         py = clampi(py, 2, 26);
 
-        consoleSelect(NULL);
+        consoleSelect(top);
         consoleClear();
         printf("PROTECTOR OF EARTH | 3DS NATIVE TEST\n");
         printf("===============================================\n");
