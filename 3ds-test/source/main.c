@@ -217,7 +217,6 @@ int main(void) {
         if (down & KEY_Y) {
             boost_enabled = !boost_enabled;
             results = run_benchmarks(boost_enabled);
-            saved = true;
         }
         gspWaitForVBlank();
     }
