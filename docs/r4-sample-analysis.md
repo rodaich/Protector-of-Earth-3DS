@@ -54,6 +54,19 @@ O cabeçalho identifica a descrição `Canyon Lookout`. O campo de build registr
 
 O bloco file-info contém dados binários com padrões numéricos e nomes imprimíveis, incluindo `ABox03` e `ABox02_new`. Não há ocorrências dos FourCC conhecidos pelo inspetor atual. O bloco de relocations, porém, contém os tipos especiais `0x8000010A`, `0x8000010B` e `0x8000010C`, além de `0x80000001` e outros tipos ainda sem classificação. Uma implementação pública de HVS associa os primeiros a ajuste de nó de árvore, objeto de colisão e ponteiro para Map, e associa `0x80000001` a textura. Essas associações são pistas de engenharia reversa de outro jogo da mesma família, não prova suficiente para aplicar relocations no Ben 10. O relatório inclui cada tipo especial, seu índice e a palavra seguinte como argumento candidato. Na amostra R4M, a contagem é: 22 ocorrências do tipo candidato a textura (`0x80000001`), 124 ocorrências do tipo ainda desconhecido (`0x80000008`) e uma ocorrência cada de `0x8000010A`, `0x8000010B` e `0x8000010C`. Isso reforça a presença de referências a textura e colisão/mapa, mas ainda não revela os vértices ou índices da fase. O bloco foi extraído integralmente para análise posterior; nenhuma relocation foi aplicada.
 
+### R4M: instâncias e objetos nomeados
+
+O bloco de relocations contém **124 ocorrências de `0x80000008`**. Na amostra, cada uma é seguida por um offset para um registro repetido de 0x30 bytes. O último campo desse registro aponta para uma estrutura que contém um nome ASCII em `+0x10`. A extração encontrou **124 instâncias e 43 nomes distintos**, incluindo:
+
+- `Plane44`: 16 instâncias
+- `Object68`: 35 instâncias
+- `Object01`: 13 instâncias
+- `skyplane_noligh`: 8 instâncias
+- `Cylinder07`: 5 instâncias
+- `Object61` e `Cylinder19_new0`: 4 instâncias cada
+
+Os três campos imediatamente anteriores ao ponteiro parecem valores de coordenadas signed-16 com extensão de sinal. O extrator preserva os valores brutos e registra a interpretação signed-16 como candidata, sem aplicar escala ou transformar eixos. Também registra três ponteiros candidatos no cabeçalho de cada objeto. Isso fornece uma primeira listagem de instâncias e objetos da fase, mas **ainda não é uma malha OBJ**: os buffers de vértices, índices e submeshes ainda precisam ser decodificados.
+
 ## Ferramentas no repositório
 
 - `tools/inspect_r4_archive.py`: valida cabeçalho BIGB, descomprime file-info e relocations e extrai os blocos de memória/áudio sem modificá-los.
@@ -74,7 +87,7 @@ python3 tools/extract_r4s_audio.py 11_01.r4s --out r4s_audio
 2. Identificar o codec real de `0x0600` por evidência do formato/decoder do jogo, depois validar um decodificador independente.
 3. Decodificar a estrutura dos 124 registros `0x80000008` e a cadeia de ponteiros para objetos `PlaneXX`, para identificar buffers de vértices, índices, materiais e colisão.
 4. Decodificar as relocations em uma representação simbólica, sem aplicá-las até que os tipos e bases sejam confirmados.
-5. Comparar amostras de outras fases para distinguir estruturas globais de estruturas específicas do nível.
+5. Decodificar os descritores `PlaneXX` e as cadeias de ponteiros para obter buffers de vértices/índices.\n6. Comparar amostras de outras fases para distinguir estruturas globais de estruturas específicas do nível.
 
 ## Limites desta etapa
 
