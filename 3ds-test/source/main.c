@@ -184,6 +184,7 @@ int main(void) {
     }
     C3D_RenderTarget *target = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
     C3D_RenderTargetSetOutput(target, GFX_TOP, GFX_LEFT, DISPLAY_TRANSFER_FLAGS);
+    load_external_player_mesh();
     init_scene();
 
     u64 previous = svcGetSystemTick();
