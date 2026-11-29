@@ -141,6 +141,7 @@ class InspectorTests(unittest.TestCase):
             "R_MIPS_32": 1, "R_MIPS_HI16": 2, "R_MIPS_LO16": 1
         })
         self.assertEqual(result["hi16_pair_candidate_count"], 2)
+        self.assertEqual(result["hi16_pair_segment_mismatch_count"], 0)
         self.assertEqual([pair["lo16_index"] for pair in result["hi16_pair_samples"]], [2, 2])
         self.assertTrue(all(pair["segment_fields_match"] for pair in result["hi16_pair_samples"]))
         self.assertFalse(result["application_performed"])
@@ -151,6 +152,14 @@ class InspectorTests(unittest.TestCase):
         ])
         self.assertEqual(result["hi16_without_later_lo16_count"], 1)
         self.assertEqual(result["unpaired_hi16_index_samples"], [0])
+
+    def test_reports_hi16_segment_mismatch(self):
+        result = analyze_psp_relocations([
+            {"index": 0, "type": 5, "target_segment": 0, "relative_segment": 0},
+            {"index": 1, "type": 6, "target_segment": 1, "relative_segment": 0},
+        ])
+        self.assertEqual(result["hi16_pair_candidate_count"], 1)
+        self.assertEqual(result["hi16_pair_segment_mismatch_count"], 1)
 
     def test_reads_other_machine(self):
         result = inspect_elf(make_minimal_elf32(machine=40))
