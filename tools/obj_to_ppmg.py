@@ -57,8 +57,9 @@ def convert_obj(source: pathlib.Path, destination: pathlib.Path, *,
 
     def add_vertex(key: tuple[int, int | None, int | None],
                    face_normal: tuple[float, float, float]) -> int:
-        if key in cache:
-            return cache[key]
+        cache_key = (*key, face_normal if key[2] is None else None)
+        if cache_key in cache:
+            return cache[cache_key]
         pi, ti, ni = key
         pos = positions[pi]
         uv = uvs[ti] if ti is not None else (0.0, 0.0)
