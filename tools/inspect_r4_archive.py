@@ -180,6 +180,9 @@ def inspect(path, extract_dir=None):
         extract_dir.mkdir(parents=True, exist_ok=True)
         (extract_dir / "file_info.bin").write_bytes(fi)
         (extract_dir / "relocations.bin").write_bytes(reloc)
+        (extract_dir / "memory_stream.bin").write_bytes(raw[memory_start:mem_end])
+        (extract_dir / "audio_stream.bin").write_bytes(raw[audio_stream_start:audio_stream_end])
+        (extract_dir / "audio_file.bin").write_bytes(raw[audio_file_start:audio_file_end])
         report["extracted_to"] = str(extract_dir)
     return report
 
