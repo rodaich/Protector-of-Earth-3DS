@@ -23,7 +23,7 @@ class R4MVertexTests(unittest.TestCase):
             self.assertEqual(report["total_candidate_vertices"],2)
             ply=(root/"out"/"r4m_scene_points.ply").read_text()
             self.assertIn("element vertex 2",ply)
-            self.assertIn("1 2 3 10 20 30 255 0",ply)
+            self.assertIn("1 2 3 10 20 30 255 513 1027 0",ply)
             self.assertNotIn("element face",ply)
 
 if __name__=="__main__": unittest.main()
