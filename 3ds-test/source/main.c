@@ -1,235 +1,185 @@
 #include <3ds.h>
+#include <citro3d.h>
+#include <math.h>
 #include <stdio.h>
-#include <stdbool.h>
-#include <stdint.h>
 #include <string.h>
+#include "ben10_vshader_shbin.h"
 
-#define CPU_ITERATIONS 5000000u
-#define MEMORY_BLOCK_SIZE (256u * 1024u)
-#define MEMORY_COPIES 128u
-#define FRAME_TEST_COUNT 90u
-#define PACING_FRAME_COUNT 120u
+#define CLEAR_COLOR 0x182638FF
+#define DISPLAY_TRANSFER_FLAGS (GX_TRANSFER_FLIP_VERT(0) | GX_TRANSFER_OUT_TILED(0) | GX_TRANSFER_RAW_COPY(0) | GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) | GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGB8) | GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO))
 
-static u8 memory_source[MEMORY_BLOCK_SIZE];
-static u8 memory_target[MEMORY_BLOCK_SIZE];
-static volatile u32 benchmark_sink;
+typedef struct { float x, y, z; } Vertex;
 
-typedef struct {
-    bool boost_enabled;
-    double cpu_ms;
-    u32 cpu_checksum;
-    double memory_ms;
-    double memory_mib_s;
-    u32 memory_checksum;
-    double framebuffer_ms;
-    double framebuffer_mib_s;
-    double pacing_ms;
-    double average_frame_ms;
-    double measured_fps;
-    u16 top_width;
-    u16 top_height;
-    u16 bottom_width;
-    u16 bottom_height;
-    bool csv_saved;
-} BenchmarkResults;
+static const Vertex cube_vertices[] = {
+    {-0.5f,-0.5f, 0.5f},{ 0.5f,-0.5f, 0.5f},{ 0.5f, 0.5f, 0.5f},
+    { 0.5f, 0.5f, 0.5f},{-0.5f, 0.5f, 0.5f},{-0.5f,-0.5f, 0.5f},
+    {-0.5f,-0.5f,-0.5f},{-0.5f, 0.5f,-0.5f},{ 0.5f, 0.5f,-0.5f},
+    { 0.5f, 0.5f,-0.5f},{ 0.5f,-0.5f,-0.5f},{-0.5f,-0.5f,-0.5f},
+    { 0.5f,-0.5f,-0.5f},{ 0.5f, 0.5f,-0.5f},{ 0.5f, 0.5f, 0.5f},
+    { 0.5f, 0.5f, 0.5f},{ 0.5f,-0.5f, 0.5f},{ 0.5f,-0.5f,-0.5f},
+    {-0.5f,-0.5f,-0.5f},{-0.5f,-0.5f, 0.5f},{-0.5f, 0.5f, 0.5f},
+    {-0.5f, 0.5f, 0.5f},{-0.5f, 0.5f,-0.5f},{-0.5f,-0.5f,-0.5f},
+    {-0.5f, 0.5f,-0.5f},{-0.5f, 0.5f, 0.5f},{ 0.5f, 0.5f, 0.5f},
+    { 0.5f, 0.5f, 0.5f},{ 0.5f, 0.5f,-0.5f},{-0.5f, 0.5f,-0.5f},
+    {-0.5f,-0.5f,-0.5f},{ 0.5f,-0.5f,-0.5f},{ 0.5f,-0.5f, 0.5f},
+    { 0.5f,-0.5f, 0.5f},{-0.5f,-0.5f, 0.5f},{-0.5f,-0.5f,-0.5f}
+};
 
-static double ticks_to_ms(u64 ticks) {
-    // svcGetSystemTick always runs at SYSCLOCK_ARM11, even when New 3DS
-    // application CPU boost is enabled. The CPU execution clock and tick
-    // counter frequency are not interchangeable.
-    return ((double)ticks * 1000.0) / (double)SYSCLOCK_ARM11;
+static DVLB_s *shader_dvlb;
+static shaderProgram_s shader_program;
+static int u_projection, u_model_view;
+static C3D_Mtx projection;
+static void *vbo;
+static PrintConsole bottom_console;
+static float player_x = 0.0f, player_z = 0.0f;
+static float enemy_x = 2.2f, enemy_z = -1.5f;
+static int enemy_hp = 5;
+static unsigned int frame_count = 0;
+static float fps_estimate = 0.0f;
+
+static void draw_box(float x, float y, float z, float sx, float sy, float sz,
+                     float r, float g, float b) {
+    C3D_Mtx model;
+    Mtx_Identity(&model);
+    Mtx_Translate(&model, x, y, z, true);
+    Mtx_Scale(&model, sx, sy, sz);
+    C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, u_model_view, &model);
+    C3D_FixedAttribSet(1, r, g, b, 1.0f);
+    C3D_DrawArrays(GPU_TRIANGLES, 0, 36);
 }
 
-static void run_cpu_test(BenchmarkResults *result) {
-    u32 value = 0xBE1100u;
-    u64 start = svcGetSystemTick();
+static void init_scene(void) {
+    shader_dvlb = DVLB_ParseFile((u32*)ben10_vshader_shbin, ben10_vshader_shbin_size);
+    shaderProgramInit(&shader_program);
+    shaderProgramSetVsh(&shader_program, &shader_dvlb->DVLE[0]);
+    C3D_BindProgram(&shader_program);
+    u_projection = shaderInstanceGetUniformLocation(shader_program.vertexShader, "projection");
+    u_model_view = shaderInstanceGetUniformLocation(shader_program.vertexShader, "modelView");
 
-    for (u32 i = 0; i < CPU_ITERATIONS; ++i) {
-        value ^= value << 5;
-        value += (i * 2654435761u) ^ (value >> 7);
-        value = (value << 3) | (value >> 29);
+    C3D_AttrInfo *attrs = C3D_GetAttrInfo();
+    AttrInfo_Init(attrs);
+    AttrInfo_AddLoader(attrs, 0, GPU_FLOAT, 3);
+    AttrInfo_AddFixed(attrs, 1);
+    vbo = linearAlloc(sizeof(cube_vertices));
+    memcpy(vbo, cube_vertices, sizeof(cube_vertices));
+    C3D_BufInfo *buf = C3D_GetBufInfo();
+    BufInfo_Init(buf);
+    BufInfo_Add(buf, vbo, sizeof(Vertex), 1, 0);
+    C3D_TexEnv *env = C3D_GetTexEnv(0);
+    C3D_TexEnvInit(env);
+    C3D_TexEnvSrc(env, C3D_Both, GPU_PRIMARY_COLOR, 0, 0);
+    C3D_TexEnvFunc(env, C3D_Both, GPU_REPLACE);
+    Mtx_PerspTilt(&projection, C3D_AngleFromDegrees(55.0f), C3D_AspectRatioTop, 0.1f, 80.0f, false);
+}
+
+static void draw_scene(void) {
+    C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, u_projection, &projection);
+    C3D_Mtx camera;
+    Mtx_Identity(&camera);
+    Mtx_Translate(&camera, -player_x, -2.1f, -7.5f + player_z * 0.35f, true);
+    C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, u_model_view, &camera);
+
+    // A simple arena floor and boundary markers.
+    draw_box(0.0f, -0.65f, -1.0f, 9.0f, 0.25f, 9.0f, 0.20f, 0.25f, 0.29f);
+    draw_box(-4.25f, -0.1f, -1.0f, 0.18f, 1.0f, 9.0f, 0.12f, 0.35f, 0.42f);
+    draw_box( 4.25f, -0.1f, -1.0f, 0.18f, 1.0f, 9.0f, 0.12f, 0.35f, 0.42f);
+
+    // Ben 10-inspired placeholder silhouette, built from GPU-rendered boxes.
+    draw_box(player_x, 0.05f, player_z, 0.78f, 1.05f, 0.42f, 0.12f, 0.62f, 0.25f);
+    draw_box(player_x, 0.78f, player_z, 0.48f, 0.48f, 0.42f, 0.86f, 0.72f, 0.53f);
+    draw_box(player_x - 0.48f, 0.05f, player_z, 0.24f, 0.9f, 0.28f, 0.10f, 0.12f, 0.16f);
+    draw_box(player_x + 0.48f, 0.05f, player_z, 0.24f, 0.9f, 0.28f, 0.10f, 0.12f, 0.16f);
+    draw_box(player_x - 0.22f, -0.72f, player_z, 0.28f, 0.55f, 0.32f, 0.08f, 0.10f, 0.14f);
+    draw_box(player_x + 0.22f, -0.72f, player_z, 0.28f, 0.55f, 0.32f, 0.08f, 0.10f, 0.14f);
+    draw_box(player_x, 0.1f, player_z - 0.23f, 0.22f, 0.22f, 0.08f, 0.18f, 0.95f, 0.24f);
+
+    if (enemy_hp > 0) {
+        draw_box(enemy_x, 0.0f, enemy_z, 0.9f, 1.25f, 0.65f, 0.65f, 0.16f, 0.12f);
+        draw_box(enemy_x, 0.78f, enemy_z, 0.55f, 0.45f, 0.5f, 0.78f, 0.28f, 0.18f);
     }
-
-    u64 elapsed = svcGetSystemTick() - start;
-    benchmark_sink = value;
-    result->cpu_checksum = value;
-    result->cpu_ms = ticks_to_ms(elapsed);
 }
 
-static void run_memory_test(BenchmarkResults *result) {
-    for (u32 i = 0; i < MEMORY_BLOCK_SIZE; ++i)
-        memory_source[i] = (u8)((i * 37u + (i >> 3)) & 0xFFu);
+static void update_game(float dt, u32 held, u32 down) {
+    float speed = 2.7f * dt;
+    if (held & KEY_LEFT) player_x -= speed;
+    if (held & KEY_RIGHT) player_x += speed;
+    if (held & KEY_UP) player_z -= speed;
+    if (held & KEY_DOWN) player_z += speed;
+    player_x = fmaxf(-3.5f, fminf(3.5f, player_x));
+    player_z = fmaxf(-4.0f, fminf(2.5f, player_z));
 
-    u32 checksum = 0;
-    u64 start = svcGetSystemTick();
-
-    for (u32 pass = 0; pass < MEMORY_COPIES; ++pass) {
-        memcpy(memory_target, memory_source, MEMORY_BLOCK_SIZE);
-        checksum += memory_target[(pass * 997u) % MEMORY_BLOCK_SIZE];
-        checksum ^= memory_target[(pass * 7919u) % MEMORY_BLOCK_SIZE] << (pass & 7u);
+    if ((down & KEY_A) && enemy_hp > 0) {
+        float dx = player_x - enemy_x, dz = player_z - enemy_z;
+        if ((dx * dx + dz * dz) < 5.0f) enemy_hp--;
     }
-
-    u64 elapsed = svcGetSystemTick() - start;
-    result->memory_ms = ticks_to_ms(elapsed);
-    result->memory_checksum = checksum;
-    result->memory_mib_s = result->memory_ms > 0.0
-        ? ((double)MEMORY_BLOCK_SIZE * (double)MEMORY_COPIES / (1024.0 * 1024.0)) /
-          (result->memory_ms / 1000.0)
-        : 0.0;
-    benchmark_sink ^= checksum;
-}
-
-static void run_framebuffer_test(BenchmarkResults *result) {
-    u64 total_bytes = 0;
-    u64 start = svcGetSystemTick();
-
-    for (u32 frame = 0; frame < FRAME_TEST_COUNT; ++frame) {
-        u8 *top = gfxGetFramebuffer(GFX_TOP, GFX_LEFT,
-                                    &result->top_width, &result->top_height);
-        u8 *bottom = gfxGetFramebuffer(GFX_BOTTOM, GFX_LEFT,
-                                       &result->bottom_width, &result->bottom_height);
-        size_t top_bytes = (size_t)result->top_width * result->top_height * 3u;
-        size_t bottom_bytes = (size_t)result->bottom_width * result->bottom_height * 3u;
-        u8 shade = (u8)(frame * 3u);
-
-        memset(top, shade, top_bytes);
-        memset(bottom, (u8)(255u - shade), bottom_bytes);
-        total_bytes += top_bytes + bottom_bytes;
-
-        gfxFlushBuffers();
-        gfxSwapBuffers();
-        gspWaitForVBlank();
+    if (down & KEY_X) enemy_hp = 5;
+    if (enemy_hp > 0) {
+        float dx = player_x - enemy_x, dz = player_z - enemy_z;
+        float distance = sqrtf(dx * dx + dz * dz);
+        if (distance > 1.15f && distance > 0.001f) {
+            enemy_x += (dx / distance) * 0.45f * dt;
+            enemy_z += (dz / distance) * 0.45f * dt;
+        }
     }
-
-    u64 elapsed = svcGetSystemTick() - start;
-    result->framebuffer_ms = ticks_to_ms(elapsed);
-    result->framebuffer_mib_s = result->framebuffer_ms > 0.0
-        ? ((double)total_bytes / (1024.0 * 1024.0)) /
-          (result->framebuffer_ms / 1000.0)
-        : 0.0;
-}
-
-static void run_frame_pacing_test(BenchmarkResults *result) {
-    gspWaitForVBlank();
-    u64 start = svcGetSystemTick();
-    for (u32 frame = 0; frame < PACING_FRAME_COUNT; ++frame)
-        gspWaitForVBlank();
-    u64 elapsed = svcGetSystemTick() - start;
-
-    result->pacing_ms = ticks_to_ms(elapsed);
-    result->average_frame_ms = result->pacing_ms / (double)PACING_FRAME_COUNT;
-    result->measured_fps = result->pacing_ms > 0.0
-        ? ((double)PACING_FRAME_COUNT * 1000.0) / result->pacing_ms
-        : 0.0;
-}
-
-static bool save_results_csv(const BenchmarkResults *r) {
-    FILE *file = fopen("sdmc:/3ds/ben10_3ds_benchmark.csv", "a");
-    if (!file) return false;
-
-    fseek(file, 0, SEEK_END);
-    if (ftell(file) == 0) {
-        fprintf(file, "timestamp_ms,boost_requested,cpu_ms,cpu_checksum,memory_ms,memory_mib_s,memory_checksum,framebuffer_ms,framebuffer_mib_s,pacing_ms,average_frame_ms,fps,top_width,top_height,bottom_width,bottom_height\n");
-    }
-    fprintf(file, "%llu,%u,%.3f,%lu,%.3f,%.3f,%lu,%.3f,%.3f,%.3f,%.3f,%.2f,%u,%u,%u,%u\n",
-            (unsigned long long)osGetTime(), r->boost_enabled ? 1u : 0u,
-            r->cpu_ms, r->cpu_checksum, r->memory_ms, r->memory_mib_s,
-            r->memory_checksum, r->framebuffer_ms, r->framebuffer_mib_s,
-            r->pacing_ms, r->average_frame_ms, r->measured_fps,
-            r->top_width, r->top_height, r->bottom_width, r->bottom_height);
-    fclose(file);
-    return true;
-}
-
-static BenchmarkResults run_benchmarks(bool boost_enabled) {
-    BenchmarkResults result = {0};
-    result.boost_enabled = boost_enabled;
-
-    osSetSpeedupEnable(boost_enabled);
-    svcSleepThread(100000000ULL);
-
-    run_cpu_test(&result);
-    run_memory_test(&result);
-    run_framebuffer_test(&result);
-    run_frame_pacing_test(&result);
-    result.csv_saved = save_results_csv(&result);
-    return result;
-}
-
-static void draw_results(PrintConsole *top, const BenchmarkResults *r) {
-    consoleSelect(top);
-    consoleClear();
-    printf("BEN 10 | 3DS HARDWARE BENCHMARK\n");
-    printf("========================================\n");
-    printf("Native ARM11 test, not the PSP game.\n\n");
-    printf("CPU workload:       %8.2f ms\n", r->cpu_ms);
-    printf("CPU checksum:       %08lX\n", (unsigned long)r->cpu_checksum);
-    printf("Memory copy:        %8.2f ms\n", r->memory_ms);
-    printf("Memory throughput:  %8.2f MiB/s\n", r->memory_mib_s);
-    printf("Memory checksum:    %08lX\n", (unsigned long)r->memory_checksum);
-    printf("\nFramebuffer fill + present (%u frames):\n", FRAME_TEST_COUNT);
-    printf("Throughput:         %8.2f MiB/s\n", r->framebuffer_mib_s);
-    printf("Elapsed:            %8.2f ms\n", r->framebuffer_ms);
-    printf("\nVBlank pacing (%u frames):\n", PACING_FRAME_COUNT);
-    printf("Average frame:      %8.3f ms\n", r->average_frame_ms);
-    printf("Refresh estimate:   %8.2f FPS\n", r->measured_fps);
-    printf("\nTop: %ux%u | Bottom: %ux%u\n",
-           r->top_width, r->top_height, r->bottom_width, r->bottom_height);
-    printf("\nBoost requested: %s\n", r->boost_enabled ? "ON (New 3DS mode)" : "OFF (base mode)");
-    printf("CSV: sdmc:/3ds/ben10_3ds_benchmark.csv\n");
-    printf("CSV saved: %s\n", r->csv_saved ? "YES" : "NO (check SD path)");
 }
 
 int main(void) {
     gfxInitDefault();
-    PrintConsole *top = consoleInit(GFX_TOP, NULL);
-    PrintConsole bottom;
-    consoleInit(GFX_BOTTOM, &bottom);
+    consoleInit(GFX_BOTTOM, &bottom_console);
+    if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE)) {
+        gfxExit();
+        return 1;
+    }
+    C3D_RenderTarget *target = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
+    C3D_RenderTargetSetOutput(target, GFX_TOP, GFX_LEFT, DISPLAY_TRANSFER_FLAGS);
+    init_scene();
 
-    bool boost_enabled = true;
-    BenchmarkResults results = run_benchmarks(boost_enabled);
-    bool redraw = true;
-
+    u64 previous = svcGetSystemTick();
+    u64 fps_start = previous;
+    unsigned int fps_frames = 0;
     while (aptMainLoop()) {
-        if (redraw) {
-            draw_results(top, &results);
-            consoleSelect(&bottom);
-            consoleClear();
-            printf("CONTROLS\n");
-            printf("------------------------------\n");
-            printf("A: Run benchmark again\n");
-            printf("Y: Toggle New 3DS boost and rerun\n");
-            printf("X: Save current result to CSV\n");
-            printf("START: Exit\n\n");
-            printf("Compare results with the same\n");
-            printf("console, power state and boost.\n\n");
-            printf("This test measures CPU, RAM copy,\n");
-            printf("framebuffer fill and VBlank pacing.\n");
-            printf("It does not measure PSP emulation\n");
-            printf("or the final Citro3D renderer.\n");
-            redraw = false;
-        }
-
         hidScanInput();
-        u32 down = hidKeysDown();
+        u32 down = hidKeysDown(), held = hidKeysHeld();
         if (down & KEY_START) break;
-        if (down & KEY_X) {
-            results.csv_saved = save_results_csv(&results);
-            redraw = true;
-        }
-        if (down & KEY_A) {
-            results = run_benchmarks(boost_enabled);
-            redraw = true;
-        }
-        if (down & KEY_Y) {
-            boost_enabled = !boost_enabled;
-            results = run_benchmarks(boost_enabled);
-            redraw = true;
+        u64 now = svcGetSystemTick();
+        float dt = (float)((double)(now - previous) / (double)SYSCLOCK_ARM11);
+        previous = now;
+        if (dt > 0.05f) dt = 0.05f;
+        update_game(dt, held, down);
+
+        C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+        C3D_RenderTargetClear(target, C3D_CLEAR_ALL, CLEAR_COLOR, 0);
+        C3D_FrameDrawOn(target);
+        draw_scene();
+        C3D_FrameEnd(0);
+
+        fps_frames++;
+        if ((now - fps_start) > (u64)SYSCLOCK_ARM11) {
+            fps_estimate = (float)fps_frames;
+            fps_frames = 0;
+            fps_start = now;
+            consoleSelect(&bottom_console);
+            consoleClear();
+            printf("BEN 10 | 3DS GAMEPLAY PROTOTYPE\n");
+            printf("GPU: Citro3D / PICA200\n\n");
+            printf("Circle Pad / D-Pad: mover\n");
+            printf("A: atacar (perto do inimigo)\n");
+            printf("X: reiniciar inimigo\n");
+            printf("START: sair\n\n");
+            printf("Vida do inimigo: %d / 5\n", enemy_hp);
+            printf("FPS aprox.: %.0f\n\n", fps_estimate);
+            printf("Personagem e arena sao\n");
+            printf("placeholders 3D procedurais.\n");
+            printf("Ainda nao usa modelos PSP.\n");
+            if (enemy_hp <= 0) printf("\nINIMIGO DERROTADO!\n");
         }
         gspWaitForVBlank();
     }
 
-    osSetSpeedupEnable(false);
+    linearFree(vbo);
+    shaderProgramFree(&shader_program);
+    DVLB_Free(shader_dvlb);
+    C3D_Fini();
     gfxExit();
     return 0;
 }
