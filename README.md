@@ -64,7 +64,7 @@ python3 -m unittest discover -s tests -v
 - [x] Arena, personagem placeholder e inimigo placeholder.
 - [x] Movimento por D-Pad, ataque por A e reinício do inimigo por X.
 - [x] Inimigo persegue o personagem; ataque reduz a vida quando está próximo.
-- [x] GitHub Actions compila o executável 3DSX e ELF.
+- [x] GitHub Actions está configurada para compilar e publicar o executável 3DSX e ELF; a última execução ainda está em validação.
 - [ ] Validar a inicialização e controles no Azahar.
 - [ ] Validar em New Nintendo 3DS físico.
 - [ ] Substituir placeholders por malhas/texturas originais convertidas.
@@ -108,26 +108,24 @@ make
 ```
 
 Saídas esperadas:
-- `3ds-test/ben10_3ds_test.3dsx`
-- `3ds-test/ben10_3ds_test.elf`
+- `3ds-test/ben10_3ds_game.3dsx`
+- `3ds-test/ben10_3ds_game.elf`
 
 ### Baixar build da CI
 
 1. Abra [Actions: Build Nintendo 3DS test harness](https://github.com/rodaich/Protector-of-Earth-3DS/actions/workflows/build-3ds-test.yml).
 2. Selecione uma execução concluída com sucesso.
-3. Baixe o artifact `ben10-3ds-native-test`.
-4. Extraia o ZIP e copie `ben10_3ds_test.3dsx` para `/3ds/` no SD.
+3. Baixe o artifact `ben10-3ds-gameplay-prototype`.
+4. Extraia o ZIP e copie `ben10_3ds_game.3dsx` para `/3ds/` no SD.
 5. Inicie pelo Homebrew Launcher.
 
 ### Controles atuais
 
 | Entrada | Ação |
 |---|---|
-| D-Pad / Circle Pad | Mover o objeto textual de teste |
-| Touchscreen | Posicionar o objeto |
-| A | Selecionar HeatBlast |
-| B | Selecionar forma humana |
-| X | Selecionar Quatro Braços |
+| D-Pad / Circle Pad | Mover o personagem placeholder |
+| A | Atacar o inimigo quando estiver próximo |
+| X | Reiniciar o inimigo |
 | START | Sair |
 
 ## Pesquisa e referências de portabilidade
