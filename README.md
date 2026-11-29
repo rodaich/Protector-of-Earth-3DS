@@ -16,6 +16,7 @@ Projeto independente de pesquisa e desenvolvimento para estudar a adaptação de
 - [x] Exportação de OBJ/MTL candidato com 5.743 triângulos sob a hipótese de triangle strip. A topologia ainda não foi validada.
 - [x] Separação e conversão de **108/108 objetos candidatos para PPMG v1**, sem falhas; o leitor C do runtime aceitou os 108 arquivos. A topologia de entrada ainda é hipotética.
 - [x] Runtime de teste nativo com libctru/Citro3D, leitor PPMG v1 e conversor OBJ para PPMG.
+- [x] Fluxo inicial de interface: menu principal, seleção de três entradas de fase, pausa e tela de conclusão. Apenas Canyon Lookout está habilitada como arena de teste; as outras entradas permanecem bloqueadas até existirem dados reais.
 - [x] Build 3DSX/ELF e testes automatizados passando no GitHub Actions.
 
 ## Builds e análises
@@ -24,7 +25,7 @@ Projeto independente de pesquisa e desenvolvimento para estudar a adaptação de
 - [Inspeção dos arquivos R4M/R4S](https://github.com/rodaich/Protector-of-Earth-3DS/actions/workflows/inspect-main-r4.yml)
 - [Relatório técnico das amostras](docs/r4-sample-analysis.md)
 
-O executável gerado é um **harness de gameplay/renderização**, não o jogo completo. Ele permite validar entrada, renderização 3D e carregamento opcional de uma malha PPMG. Para converter um OBJ:
+O executável gerado continua sendo um **harness de gameplay/renderização**, não o jogo completo. O menu e a seleção de fases são estrutura inicial de navegação, não reproduções da interface original. Ele permite validar entrada, renderização 3D, fluxo básico de estados e carregamento opcional de uma malha PPMG. Para converter um OBJ:
 
 ```sh
 python3 tools/obj_to_ppmg.py personagem.obj personagem.ppmg --scale 1.0
