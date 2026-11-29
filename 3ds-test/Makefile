@@ -5,45 +5,43 @@ ifeq ($(strip $(DEVKITARM)),)
 $(error "DEVKITARM is unset. Install devkitPro/devkitARM.")
 endif
 
+TOPDIR ?= $(CURDIR)
 include $(DEVKITARM)/3ds_rules
 
 TARGET := ben10_3ds_game
 BUILD := build
 SOURCES := source
 ARCH := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
-CFLAGS := -g -Wall -Wextra -O2 -mword-relocations -ffunction-sections $(ARCH) -D__3DS__
-CFLAGS += -I$(DEVKITPRO)/libctru/include
+CFLAGS := -g -Wall -Wextra -O2 -mword-relocations -ffunction-sections $(ARCH)
+CFLAGS += -D__3DS__
+CXXFLAGS := $(CFLAGS) -fno-rtti -fno-exceptions
+ASFLAGS := -g $(ARCH)
 LDFLAGS := -specs=3dsx.specs -g $(ARCH)
 LIBS := -lcitro3d -lctru -lm
-LIBPATH := -L$(DEVKITPRO)/libctru/lib
+LIBDIRS := $(CTRULIB)
 
-PICAFILES := $(notdir $(wildcard $(SOURCES)/*.v.pica))
-SHBINFILES := $(PICAFILES:.v.pica=.shbin)
-OFILES := $(BUILD)/main.o $(addprefix $(BUILD)/,$(SHBINFILES:.shbin=.shbin.o))
-
+ifneq ($(BUILD),$(notdir $(CURDIR)))
+export OUTPUT := $(CURDIR)/$(TARGET)
+export TOPDIR := $(CURDIR)
+export VPATH := $(foreach dir,$(SOURCES),$(CURDIR)/$(dir))
+export DEPSDIR := $(CURDIR)/$(BUILD)
+CFILES := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
+PICAFILES := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.v.pica)))
+export OFILES_SOURCES := $(CFILES:.c=.o)
+export OFILES_BIN := $(PICAFILES:.v.pica=.shbin.o)
+export OFILES := $(OFILES_BIN) $(OFILES_SOURCES)
+export HFILES := $(PICAFILES:.v.pica=_shbin.h)
+export INCLUDE := $(foreach dir,$(LIBDIRS),-I$(dir)/include) -I$(CURDIR)/$(BUILD)
+export LIBPATHS := $(foreach dir,$(LIBDIRS),-L$(dir)/lib)
 .PHONY: all clean
-all: $(TARGET).3dsx
-
+all: $(BUILD)
 $(BUILD):
 	mkdir -p $@
-
-$(BUILD)/main.o: $(SOURCES)/main.c $(BUILD)/ben10_vshader_shbin.h | $(BUILD)
-	$(CC) $(CFLAGS) -I$(BUILD) -c $< -o $@
-
-$(BUILD)/ben10.v.shbin: $(SOURCES)/ben10.v.pica | $(BUILD)
-	picasso -o $@ $<
-
-$(BUILD)/ben10_vshader_shbin.h: $(BUILD)/ben10.v.shbin
-	$(bin2o)
-
-$(BUILD)/ben10.v.shbin.o: $(BUILD)/ben10.v.shbin
-	$(bin2o)
-
-$(TARGET).elf: $(OFILES)
-	$(CC) $(LDFLAGS) $^ $(LIBPATH) $(LIBS) -o $@
-
-$(TARGET).3dsx: $(TARGET).elf
-	3dsxtool $< $@
-
+	$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
 clean:
 	rm -rf $(BUILD) $(TARGET).elf $(TARGET).3dsx
+else
+$(OUTPUT).3dsx: $(OUTPUT).elf
+$(OFILES_SOURCES): $(HFILES)
+$(OUTPUT).elf: $(OFILES)
+endif
