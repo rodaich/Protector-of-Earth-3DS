@@ -37,7 +37,7 @@ O analisador atual:
 - Lê ELF32 little-endian e big-endian.
 - Lista program headers e section headers.
 - Conta entradas em tabelas de símbolos.
-- Reconhece `SHT_REL`, `SHT_RELA` e o tipo PSP `SHT_PSP_REL=0x700000A0`.
+- Reconhece `SHT_REL`, `SHT_RELA` e o tipo PSP `SHT_PSP_REL=0x700000A0`, separando a codificação PSP da codificação ELF genérica.
 - Registra contagens e amostras de tipos de relocation.
 - Preserva um preview hexadecimal de seções `.lib.stub` e `.lib.ent`.
 - Reconhece a assinatura `~PSP` sem alegar descriptografia.
