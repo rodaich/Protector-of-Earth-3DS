@@ -223,7 +223,8 @@ int main(void) {
             printf("FPS aprox.: %.0f\n\n", fps_estimate);
             printf("Personagem e arena sao\n");
             printf("placeholders 3D procedurais.\n");
-            printf("Ainda nao usa modelos PSP.\n");
+            printf("Malha PPMG SD: %s\n", player_mesh_loaded ? "carregada" : "ausente");
+            printf("Conversao R4S/R4M pendente.\n");
             if (enemy_hp <= 0) printf("\nINIMIGO DERROTADO!\n");
         }
         gspWaitForVBlank();
