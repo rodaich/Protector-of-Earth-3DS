@@ -186,37 +186,43 @@ int main(void) {
 
     bool boost_enabled = true;
     BenchmarkResults results = run_benchmarks(boost_enabled);
+    bool redraw = true;
 
     while (aptMainLoop()) {
-        draw_results(top, &results);
-
-        consoleSelect(&bottom);
-        consoleClear();
-        printf("CONTROLS\n");
-        printf("------------------------------\n");
-        printf("A: Run benchmark again\n");
-        printf("Y: Toggle New 3DS boost and rerun\n");
-        printf("X: Save current result to CSV\n");
-        printf("START: Exit\n\n");
-        printf("Compare results with the same\n");
-        printf("console, power state and boost.\n\n");
-        printf("This test measures CPU, RAM copy,\n");
-        printf("framebuffer fill and VBlank pacing.\n");
-        printf("It does not measure PSP emulation\n");
-        printf("or the final Citro3D renderer.\n");
+        if (redraw) {
+            draw_results(top, &results);
+            consoleSelect(&bottom);
+            consoleClear();
+            printf("CONTROLS\n");
+            printf("------------------------------\n");
+            printf("A: Run benchmark again\n");
+            printf("Y: Toggle New 3DS boost and rerun\n");
+            printf("X: Save current result to CSV\n");
+            printf("START: Exit\n\n");
+            printf("Compare results with the same\n");
+            printf("console, power state and boost.\n\n");
+            printf("This test measures CPU, RAM copy,\n");
+            printf("framebuffer fill and VBlank pacing.\n");
+            printf("It does not measure PSP emulation\n");
+            printf("or the final Citro3D renderer.\n");
+            redraw = false;
+        }
 
         hidScanInput();
         u32 down = hidKeysDown();
         if (down & KEY_START) break;
         if (down & KEY_X) {
             results.csv_saved = save_results_csv(&results);
+            redraw = true;
         }
         if (down & KEY_A) {
             results = run_benchmarks(boost_enabled);
+            redraw = true;
         }
         if (down & KEY_Y) {
             boost_enabled = !boost_enabled;
             results = run_benchmarks(boost_enabled);
+            redraw = true;
         }
         gspWaitForVBlank();
     }
