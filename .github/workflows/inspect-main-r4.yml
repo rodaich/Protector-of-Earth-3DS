@@ -12,6 +12,8 @@ on:
       - 'tools/extract_r4m_scene.py'
       - 'tools/extract_r4m_vertices.py'
       - 'tools/extract_r4m_materials.py'
+      - 'tools/extract_r4m_mesh_candidates.py'
+      - 'tests/test_r4m_mesh_candidates.py'
       - 'tests/test_r4m_materials.py'
       - 'tests/test_r4m_vertices.py'
       - 'tests/test_r4m_scene.py'
@@ -34,6 +36,8 @@ jobs:
         run: python3 -m unittest discover -s tests -p 'test_r4m_vertices.py' -v
       - name: Test R4M material mapping
         run: python3 -m unittest discover -s tests -p 'test_r4m_materials.py' -v
+      - name: Test R4M mesh candidate exporter
+        run: python3 -m unittest discover -s tests -p 'test_r4m_mesh_candidates.py' -v
       - name: Inspect R4M and R4S containers
         run: |
           mkdir -p reports/r4m_blocks reports/r4s_blocks
@@ -43,6 +47,7 @@ jobs:
           python3 tools/extract_r4m_scene.py --file-info reports/r4m_blocks/file_info.bin --relocations reports/r4m_blocks/relocations.bin --out reports/r4m_scene
           python3 tools/extract_r4m_vertices.py --file-info reports/r4m_blocks/file_info.bin --relocations reports/r4m_blocks/relocations.bin --out reports/r4m_vertices
           python3 tools/extract_r4m_materials.py --file-info reports/r4m_blocks/file_info.bin --relocations reports/r4m_blocks/relocations.bin --out reports/r4m_materials
+          python3 tools/extract_r4m_mesh_candidates.py --file-info reports/r4m_blocks/file_info.bin --relocations reports/r4m_blocks/relocations.bin --material-map reports/r4m_materials/material_texture_map.json --texture-manifest reports/r4m_textures/textures_manifest.json --texture-dir reports/r4m_textures --out reports/r4m_mesh_candidates
           python3 tools/extract_r4s_audio.py 11_01.r4s --out reports/r4s_audio
       - name: Upload inspection reports and metadata blocks
         uses: actions/upload-artifact@v4
