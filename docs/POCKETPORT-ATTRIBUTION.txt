@@ -1,0 +1,14 @@
+PocketPort Anything PPMG reader layout
+----------------------------------------
+
+The PPMG v1 mesh container layout and bounded-reader design in
+3ds-test/source/poe_mesh.c and poe_mesh.h are adapted from the public
+Alexispher/pocketport-anything project, which is distributed under the MIT
+License, Copyright (c) 2026 Hcvll.
+
+The original project license is available at:
+https://github.com/Alexispher/pocketport-anything/blob/main/LICENSE
+
+The OBJ-to-PPMG converter and Ben 10 game integration in this repository are
+independent additions. No PocketPort game assets or proprietary game data are
+included.
