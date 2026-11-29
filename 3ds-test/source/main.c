@@ -198,7 +198,28 @@ int main(void) {
         float dt = (float)((double)(now - previous) / (double)SYSCLOCK_ARM11);
         previous = now;
         if (dt > 0.05f) dt = 0.05f;
-        update_game(dt, held, down);
+        switch (game_state) {
+            case STATE_TITLE: if (down & KEY_A) game_state = STATE_LEVELS; break;
+            case STATE_LEVELS:
+                if (down & KEY_UP) selected_stage = (selected_stage + 2) % 3;
+                if (down & KEY_DOWN) selected_stage = (selected_stage + 1) % 3;
+                if (down & KEY_B) game_state = STATE_TITLE;
+                if ((down & KEY_A) && selected_stage <= unlocked_stage) {
+                    enemy_hp = 5; enemy_x = 2.2f; enemy_z = -1.5f;
+                    player_x = 0.0f; player_z = 0.0f; game_state = STATE_PLAYING;
+                }
+                break;
+            case STATE_PLAYING:
+                if (down & KEY_B) game_state = STATE_PAUSED;
+                update_game(dt, held, down);
+                if (enemy_hp <= 0) game_state = STATE_STAGE_CLEAR;
+                break;
+            case STATE_PAUSED:
+                if (down & KEY_A) game_state = STATE_PLAYING;
+                if (down & KEY_B) game_state = STATE_LEVELS;
+                break;
+            case STATE_STAGE_CLEAR: if (down & KEY_A) game_state = STATE_LEVELS; break;
+        }
 
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
         C3D_RenderTargetClear(target, C3D_CLEAR_ALL, CLEAR_COLOR, 0);
@@ -213,19 +234,27 @@ int main(void) {
             fps_start = now;
             consoleSelect(&bottom_console);
             consoleClear();
-            printf("BEN 10 | 3DS GAMEPLAY PROTOTYPE\n");
-            printf("GPU: Citro3D / PICA200\n\n");
-            printf("Circle Pad / D-Pad: mover\n");
-            printf("A: atacar (perto do inimigo)\n");
-            printf("X: reiniciar inimigo\n");
-            printf("START: sair\n\n");
-            printf("Vida do inimigo: %d / 5\n", enemy_hp);
-            printf("FPS aprox.: %.0f\n\n", fps_estimate);
-            printf("Personagem e arena sao\n");
-            printf("placeholders 3D procedurais.\n");
-            printf("Malha PPMG SD: %s\n", player_mesh_loaded ? "carregada" : "ausente");
-            printf("Conversao R4S/R4M pendente.\n");
-            if (enemy_hp <= 0) printf("\nINIMIGO DERROTADO!\n");
+            printf("BEN 10: PROTECTOR OF EARTH | 3DS\\n");
+            printf("Citro3D / PICA200 | FPS: %.0f\\n\\n", fps_estimate);
+            if (game_state == STATE_TITLE) {
+                printf("========== MENU PRINCIPAL =========\\n\\n");
+                printf("          BEN 10\\n     PROTECTOR OF EARTH\\n\\n");
+                printf("       [ A ] INICIAR\\nSTART: sair\\n");
+            } else if (game_state == STATE_LEVELS) {
+                printf("========== SELECAO DE FASES =========\\n\\n");
+                for (int i = 0; i < 3; ++i)
+                    printf("%s %d. %s\\n   %s\\n", i == selected_stage ? ">" : " ", i + 1, stage_names[i], stage_status[i]);
+                printf("\\nD-Pad: escolher | A: entrar\\nB: voltar\\n");
+            } else if (game_state == STATE_PAUSED) {
+                printf("================ PAUSA ================\\n\\nA: continuar\\nB: selecao de fases\\n");
+            } else if (game_state == STATE_STAGE_CLEAR) {
+                printf("============= FASE CONCLUIDA ===========\\n\\nCANYON LOOKOUT\\nINIMIGO DERROTADO!\\nA: voltar a selecao\\n");
+            } else {
+                printf("FASE 1: CANYON LOOKOUT\\nCircle Pad/D-Pad: mover\\nA: atacar | X: reiniciar inimigo\\nB: pausar | START: sair\\n");
+                printf("Vida do inimigo: %d / 5\\n", enemy_hp);
+                printf("Malha PPMG SD: %s\\n", player_mesh_loaded ? "carregada" : "ausente");
+                printf("Cenario/personagens ainda provisorios.\\n");
+            }
         }
         gspWaitForVBlank();
     }
