@@ -34,27 +34,26 @@ def analyze_psp_relocations(entries: list[dict]) -> dict:
     pairs = []
     unpaired_hi16 = []
     lo_candidates = type_counts.get(6, 0)
-    for index, entry in enumerate(entries):
+    next_low = None
+    for entry in reversed(entries):
+        if entry["type"] in (1, 6):
+            next_low = entry
+            continue
         if entry["type"] != 5:
             continue
-        candidate = None
-        for later in entries[index + 1:]:
-            if later["type"] == 5:
-                continue
-            if later["type"] in (1, 6):
-                candidate = later
-                break
-        if candidate is None:
+        if next_low is None:
             unpaired_hi16.append(entry["index"])
             continue
         pairs.append({
-            "hi16_index": entry["index"], "lo16_index": candidate["index"],
-            "lo16_type": PSP_RELOCATION_NAMES.get(candidate["type"], "UNKNOWN"),
+            "hi16_index": entry["index"], "lo16_index": next_low["index"],
+            "lo16_type": PSP_RELOCATION_NAMES.get(next_low["type"], "UNKNOWN"),
             "segment_fields_match": (
-                entry["target_segment"] == candidate["target_segment"]
-                and entry["relative_segment"] == candidate["relative_segment"]
+                entry["target_segment"] == next_low["target_segment"]
+                and entry["relative_segment"] == next_low["relative_segment"]
             ),
         })
+    pairs.sort(key=lambda pair: pair["hi16_index"])
+    unpaired_hi16.sort()
     return {
         "type_name_counts": {
             PSP_RELOCATION_NAMES.get(kind, f"R_MIPS_UNKNOWN_{kind}"): count
