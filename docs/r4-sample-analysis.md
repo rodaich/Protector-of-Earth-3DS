@@ -69,11 +69,17 @@ Os três campos imediatamente anteriores ao ponteiro parecem valores de coordena
 
 ### R4M: buffers de vértices candidatos
 
-A cadeia de ponteiros dos objetos expõe um cabeçalho de malha recorrente. Em 101 das 124 instâncias, o campo mesh_header+0x3C aponta para um buffer dentro do file-info e mesh_header+0x40 fornece uma contagem entre 1 e 4.096. O tamanho e os valores são compatíveis com registros de **20 bytes**: 4 bytes opacos, 4 bytes com aparência de RGBA e três float32 para posição. A leitura de 101 buffers produziu **14.381 posições candidatas finitas**.
+A cadeia de ponteiros dos objetos expõe um cabeçalho de malha recorrente. Em 108 das 124 instâncias, o campo mesh_header+0x3C aponta para um buffer dentro do file-info e mesh_header+0x40 fornece uma contagem entre 1 e 4.096. O tamanho e os valores são compatíveis com registros de **20 bytes**: 4 bytes opacos, 4 bytes com aparência de RGBA e três float32 para posição. A leitura de 101 buffers produziu **14.670 posições candidatas finitas**.
 
 O novo tools/extract_r4m_vertices.py exporta essas posições em r4m_scene_points.ply, com cores candidatas e ID de objeto. O arquivo é uma nuvem de pontos, não uma malha: **não contém faces nem índices**. Os quatro primeiros bytes de cada registro permanecem opacos. Isso permite inspecionar distribuição e coordenadas dos objetos sem inventar conectividade.
 
 O campo 0x19E aparece repetidamente no cabeçalho de alguns objetos, mas ainda não foi identificado como formato, contagem ou estado de renderização. A reconstrução de triângulos exige localizar a tabela de índices e entender como cada submesh referencia materiais e buffers.
+
+### R4M: associação entre objetos, materiais e texturas
+
+O cabeçalho de cada objeto aponta para um registro de material. O primeiro campo desse registro é preservado como referência; o campo em +0x08 coincide com os offsets das texturas identificadas pelos relocations 0x80000001. O cruzamento encontrou **114 das 124 instâncias ligadas a texturas**, com 16 registros de material distintos e 14 texturas únicas associadas. Dez instâncias apontam para um destino que não corresponde a uma das texturas registradas, incluindo o alvo 0x117A0 usado por objetos de céu/sombra.
+
+O novo tools/extract_r4m_materials.py publica o mapa por instância e por material. Os outros campos do material permanecem brutos; ainda não atribuímos significado a blend modes, shader, UV transforms ou estados de renderização.
 
 ## Ferramentas no repositório
 
@@ -95,7 +101,8 @@ python3 tools/extract_r4s_audio.py 11_01.r4s --out r4s_audio
 2. Identificar o codec real de `0x0600` por evidência do formato/decoder do jogo, depois validar um decodificador independente.
 3. Localizar a tabela de índices e confirmar o formato de vértice de 20 bytes; os buffers de posições já são exportados como nuvem de pontos, ainda sem faces.
 4. Decodificar as relocations em uma representação simbólica, sem aplicá-las até que os tipos e bases sejam confirmados.
-5. Decodificar os descritores `PlaneXX` e as cadeias de ponteiros para obter buffers de vértices/índices.\n6. Comparar amostras de outras fases para distinguir estruturas globais de estruturas específicas do nível.
+5. Decodificar os descritores `PlaneXX` e as cadeias de ponteiros para obter buffers de vértices/índices.\n6. Decodificar o formato de conectividade/índices e os estados de material para reconstruir submeshes texturizados.
+7. Comparar amostras de outras fases para distinguir estruturas globais de estruturas específicas do nível.
 
 ## Limites desta etapa
 
