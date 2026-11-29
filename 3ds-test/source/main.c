@@ -40,6 +40,13 @@ static float player_x = 0.0f, player_z = 0.0f;
 static float enemy_x = 2.2f, enemy_z = -1.5f;
 static int enemy_hp = 5;
 static float fps_estimate = 0.0f;
+typedef enum { STATE_TITLE, STATE_LEVELS, STATE_PLAYING, STATE_PAUSED, STATE_STAGE_CLEAR } GameState;
+static GameState game_state = STATE_TITLE;
+static int selected_stage = 0;
+static int unlocked_stage = 0;
+static const char *stage_names[] = {"Canyon Lookout", "City on Edge", "Null Void"};
+static const char *stage_status[] = {"DISPONIVEL (amostra R4M)", "BLOQUEADA (assets pendentes)", "BLOQUEADA (assets pendentes)"};
+
 
 static void draw_box(float x, float y, float z, float sx, float sy, float sz,
                      float r, float g, float b) {
