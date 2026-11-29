@@ -1,0 +1,30 @@
+name: Inspect uploaded R4 samples
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '11_01.r4m'
+      - '11_01.r4s'
+      - 'tools/inspect_r4_archive.py'
+      - '.github/workflows/inspect-main-r4.yml'
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out uploaded samples
+        uses: actions/checkout@v4
+      - name: Inspect R4M and R4S containers
+        run: |
+          mkdir -p reports/r4m_blocks reports/r4s_blocks
+          python3 tools/inspect_r4_archive.py 11_01.r4m -o reports/11_01.r4m.json --extract-dir reports/r4m_blocks
+          python3 tools/inspect_r4_archive.py 11_01.r4s -o reports/11_01.r4s.json --extract-dir reports/r4s_blocks
+      - name: Upload inspection reports and metadata blocks
+        uses: actions/upload-artifact@v4
+        with:
+          name: ben10-r4-sample-inspection
+          path: reports/
+          if-no-files-found: error
+          retention-days: 30
