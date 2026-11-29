@@ -85,9 +85,17 @@ Referências adicionais:
 - [Status NID de scePower](https://pspdev.github.io/psplibdoc/modules/power.prx_scePower.html)
 - [Status NID de scePower em power_04g](https://pspdev.github.io/psplibdoc/modules/power_04g.prx_scePower.html)
 
-## Relocations
+## Relocations PSP
 
-Foram contabilizadas 38.312 entradas de relocation no ELF. Esse total ainda não equivale a relocations aplicadas: o analisador apenas registra seções, contagens, tipos e amostras. A interpretação semântica e a aplicação correta das relocations PSP ainda precisam ser implementadas antes de reconstruir endereços e fluxo de execução.
+O pipeline foi ampliado para decodificar o nibble de tipo MIPS e os campos de segmento de `r_info`, além de fazer uma varredura linear de candidatos HI16/LO16. No `BOOT.BIN` real, o resultado foi:
+
+- **38.312 entradas** em 10 tabelas PSP de relocation.
+- Na `.rel.text`: **31.053 entradas**, divididas em 9.497 `R_MIPS_26`, 9.903 `R_MIPS_HI16` e 11.653 `R_MIPS_LO16`.
+- Os 9.903 registros `HI16` encontraram um candidato `LO16` posterior.
+- **0 pares candidatos com divergência** nos campos de segmento e **0 HI16 sem candidato posterior**.
+- A seção `.rel.text` aponta para segmento-alvo 0; os campos de segmento relativo observados foram 0 (25.304 entradas) e 1 (5.749 entradas).
+
+Os pares são candidatos estruturais, não prova final de equivalência semântica. O pipeline ainda não lê as instruções apontadas para calcular os valores corrigidos, não carrega segmentos em uma imagem de memória e não grava relocations no ELF. Portanto, **38.312 é o total inventariado, não o total aplicado**. A próxima etapa é validar os endereços de destino e as bases de segmento, implementar as fórmulas MIPS (incluindo o arredondamento de HI16 com LO16 assinado) e comparar resultados com um carregador PSP de referência antes de qualquer execução.
 
 ## Comparação BOOT.BIN / EBOOT.BIN
 
@@ -102,7 +110,7 @@ Os arquivos são diferentes desde o primeiro byte e diferem em 340 bytes de tama
 ## Próximos passos
 
 1. Corrigir e validar o filtro de seções para que apenas `.lib.stub` e `.lib.ent` sejam interpretadas como tabelas, nunca `.rel.lib.stub` ou `.rel.lib.ent`.
-2. Implementar interpretação das relocations PSP usando `sh_info` e o layout específico das entradas.
+2. Validar e aplicar as relocations PSP em uma imagem de memória temporária, com testes de HI16/LO16, R_MIPS_26 e R_MIPS_32.
 3. Validar os 194 nomes candidatos por biblioteca/firmware e investigar o NID scePower ainda desconhecido.
 4. Desassemblar o código MIPS/Allegrex, começando pelo entry point e pelas rotinas chamadas no boot.
 5. Repetir o pipeline nos módulos PRX do jogo depois de identificar quais estão descriptografados e em formato ELF analisável.
