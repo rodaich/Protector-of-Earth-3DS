@@ -26,7 +26,8 @@ Projeto independente de pesquisa e desenvolvimento para estudar a adaptação de
 - [x] Resolver 194 dos 195 NIDs importados no BOOT.BIN com catálogo PSP versionado; um NID permanece sem identificação.
 - [ ] Validar semanticamente os tipos de relocation PSP.
 - [ ] Desassemblagem MIPS/Allegrex e mapa de funções.
-- [ ] Especificação dos formatos R4S/R4M.\n- [x] Pipeline intermediário OBJ → PPMG v1 para alimentar o runtime 3D com malhas estáticas externas.
+- [x] Investigação inicial do contêiner BIGB/HVS Quantum3 para R4S/R4M, ainda pendente de validação nos binários originais.
+- [x] Pipeline intermediário OBJ → PPMG v1 para alimentar o runtime 3D com malhas estáticas externas.
 
 ### Como usar o analisador PSP
 
@@ -50,6 +51,16 @@ python3 tools/psp_prx_inspect.py /caminho/BOOT.BIN --compare /caminho/BOOT.BIN /
 
 O relatório inclui SHA-256, cabeçalho ELF, segmentos, seções, contagens de símbolos/relocations, imports .lib.stub, exports .lib.ent, NIDs e endereços brutos quando os ponteiros resolvem sem ambiguidade para seções ELF. O parser não descriptografa PRX, não converte NIDs em nomes, não resolve nomes de NIDs, não aplica relocations e não desassembla código. A leitura dos imports foi testada com fixtures sintéticas; ainda precisa ser validada no BOOT.BIN original.
 
+### Inspeção inicial dos arquivos R4S/R4M
+
+A pesquisa identificou uma estrutura candidata HVS Quantum3 com magic `BIGB`, cabeçalho de `0x198` bytes, metadados comprimidos e tabela de relocations. O inspetor ainda precisa ser validado contra os payloads do Ben 10:
+
+```sh
+python3 tools/inspect_r4_archive.py USRDIR/05_05.r4s -o 05_05.report.json --extract-dir 05_05.blocks
+```
+
+O relatório separa file-info, relocations, memory stream e blocos de áudio. Não aplica relocations e ainda não extrai modelos/texturas prontos. Detalhes e limites: [investigação R4S/R4M](docs/r4-asset-investigation.md).
+
 Execute os testes:
 
 ```sh
@@ -67,7 +78,8 @@ python3 -m unittest discover -s tests -v
 - [x] GitHub Actions está configurada para compilar e publicar o executável 3DSX e ELF; a última execução ainda está em validação.
 - [ ] Validar a inicialização e controles no Azahar.
 - [ ] Validar em New Nintendo 3DS físico.
-- [x] Leitor PPMG v1 opcional no 3DS, com fallback procedural.\n- [ ] Decodificar R4S/R4M e converter modelos originais do PSP para PPMG.
+- [x] Leitor PPMG v1 opcional no 3DS, com fallback procedural.
+- [ ] Validar o parser BIGB com os arquivos R4S/R4M originais e converter os primeiros recursos para PPMG.
 
 O protótipo usa Citro3D/PICA200 para renderização 3D real. Personagem, inimigo e arena são formas procedurais temporárias, não modelos extraídos do jogo. O loop ainda é uma prova inicial de gameplay, não o port completo.
 
