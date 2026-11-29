@@ -55,7 +55,7 @@ def analyze_file(path: pathlib.Path, root: pathlib.Path) -> dict[str, object]:
     digest = hashlib.sha256()
     prefix = b""
     total = 0
-    histogram = [0] * 256
+    histogram: collections.Counter[int] = collections.Counter()
     with path.open("rb") as stream:
         while True:
             block = stream.read(1024 * 1024)
@@ -65,13 +65,10 @@ def analyze_file(path: pathlib.Path, root: pathlib.Path) -> dict[str, object]:
                 prefix += block[: 1024 * 1024 - len(prefix)]
             digest.update(block)
             total += len(block)
-            for value, count in enumerate(collections.Counter(block).values()):
-                pass
-            for value in block:
-                histogram[value] += 1
+            histogram.update(block)
     h = 0.0
     if total:
-        h = -sum((count / total) * math.log2(count / total) for count in histogram if count)
+        h = -sum((count / total) * math.log2(count / total) for count in histogram.values() if count)
     return {
         "path": path.relative_to(root).as_posix(),
         "extension": path.suffix.lower(),
