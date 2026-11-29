@@ -9,7 +9,7 @@ class R4MVertexTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root=pathlib.Path(tmp); fi=bytearray(0x300)
             node,obj,mesh,vdesc,vertex_data=0x20,0x100,0x130,0x180,0x1a0
-            struct.pack_into("<12I",fi,node,*([0]*8+[0x140,0x180,0x180,0x20]))
+            struct.pack_into("<12I",fi,node,*([0]*8+[100,0xfffffff0,200,obj]))
             struct.pack_into("<12I",fi,obj,*([0]*8+[mesh,vdesc,vdesc,0x20]))
             fi[obj+0x10:obj+0x17]=b"TestObj"
             struct.pack_into("<I",fi,mesh+0x3c,vertex_data)
