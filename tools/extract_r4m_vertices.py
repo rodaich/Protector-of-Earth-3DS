@@ -21,7 +21,7 @@ def extract(fi_path: pathlib.Path, rel_path: pathlib.Path, out_dir: pathlib.Path
         if node+0x30>len(fi): skipped.append({"relocation":i,"reason":"node out of bounds"}); continue
         obj=struct.unpack_from("<12I",fi,node)[11]
         if obj+0x30>len(fi): skipped.append({"relocation":i,"reason":"object out of bounds"}); continue
-        name=fi[obj+0x10:obj+0x20].split(b"\\0",1)[0].decode("ascii","replace")
+        name=fi[obj+0x10:obj+0x20].split(b"\0",1)[0].decode("ascii","replace")
         mesh=struct.unpack_from("<I",fi,obj+0x20)[0]
         if mesh+0x44>len(fi): skipped.append({"relocation":i,"name":name,"reason":"mesh header out of bounds"}); continue
         vertex_ptr,vertex_count=struct.unpack_from("<2I",fi,mesh+0x3c)
