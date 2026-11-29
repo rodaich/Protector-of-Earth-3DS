@@ -1,102 +1,66 @@
-# Protector-of-Earth-3DS
-Independent research and development project focused on porting Ben 10: Protector of Earth (PSP) to Nintendo 3DS.
 # Protector of Earth 3DS
 
-**Projeto de pesquisa e desenvolvimento de um port de _Ben 10: Protector of Earth_ (versão PSP) para Nintendo 3DS.**
+Projeto independente de pesquisa e desenvolvimento para estudar a adaptação de **Ben 10: Protector of Earth (PSP)** ao Nintendo 3DS.
 
-> Projeto comunitário e experimental, ainda em fase de engenharia reversa e levantamento de formatos. Não é um port jogável neste momento e não inclui arquivos comerciais do jogo.
+> **Estado real:** há um protótipo nativo 3DS de teste e ferramentas que já leem partes dos contêineres originais. Ainda não existe uma recompilação jogável completa do jogo. O protótipo atual não executa a lógica PSP nem reconstrói uma fase original.
 
-## Objetivo
+## Progresso confirmado
 
-Investigar a estrutura da versão PSP, documentar executáveis, módulos, níveis e recursos, e desenvolver ferramentas que ajudem a avaliar uma implementação compatível com o Nintendo 3DS.
+- [x] Inventário dos arquivos PSP e análise preliminar de BOOT.BIN/EBOOT.BIN.
+- [x] Inspeção BIGB das amostras reais 11_01.r4m e 11_01.r4s.
+- [x] Extração de 38 payloads WAVE do R4S, totalizando 258.768 bytes brutos. O codec ainda não foi confirmado.
+- [x] Identificação e extração de 22 texturas CLUT4/CLUT8 do R4M, com paletas e des-swizzle PSP.
+- [x] Inventário de 124 instâncias de cena e 43 nomes de objeto.
+- [x] Associação de 124/124 instâncias a texturas, incluindo 10 referências resolvidas por wrapper 0x0062387C.
+- [x] Extração de 108 buffers candidatos, com 14.670 vértices.
+- [x] Exportação de um OBJ/MTL candidato com 5.743 triângulos gerados sob a hipótese de triangle strip. A topologia ainda não foi validada.
+- [x] Runtime de teste nativo com libctru/Citro3D, leitor PPMG v1 e conversor OBJ para PPMG.
+- [x] Build 3DSX/ELF e testes automatizados passando no GitHub Actions.
 
-O objetivo final é uma adaptação nativa para o hardware do 3DS. Binários PSP (MIPS/Allegrex) não são executáveis diretamente no 3DS (ARM); será necessário reimplementar sistemas do jogo, traduzir componentes ou desenvolver camadas de compatibilidade, além de adaptar renderização, áudio, controles e gerenciamento de memória.
+## Builds e análises
 
-## Estado atual
+- [Build Nintendo 3DS no GitHub Actions](https://github.com/rodaich/Protector-of-Earth-3DS/actions/workflows/build-3ds-test.yml)
+- [Inspeção dos arquivos R4M/R4S](https://github.com/rodaich/Protector-of-Earth-3DS/actions/workflows/inspect-main-r4.yml)
+- [Relatório técnico das amostras](docs/r4-sample-analysis.md)
 
-- [x] Scanner inicial de arquivos e assinaturas.
-- [x] Inventário de arquivos, extensões, tamanhos e hashes SHA-256.
-- [x] Leitura preliminar de cabeçalhos ELF32 little-endian e segmentos/seções.
-- [x] Identificação preliminar de vídeos PSMF e módulos PRX por assinatura.
-- [x] Registro de configurações e catálogo de níveis fornecidos durante a análise.
-- [x] Builder de relatórios com agrupamento de arquivos `.r4s`/`.r4m` por nome-base.
-- [x] Validar a estrutura externa BIGB e descomprimir blocos de amostras reais R4S/R4M.\n- [ ] Decodificar relocations e recursos internos de R4M/R4S.
-- [ ] Investigar tabelas de recursos, texturas, modelos, animações e áudio.
-- [ ] Mapear chamadas e dependências relevantes do executável PSP.
-- [ ] Definir arquitetura de gameplay, renderização e áudio para o 3DS.
-- [ ] Implementar protótipo nativo para Nintendo 3DS.
+O executável gerado é um **harness de gameplay/renderização**, não o jogo completo. Ele permite validar entrada, renderização 3D e carregamento opcional de uma malha PPMG. Para converter um OBJ:
 
-## Inventário de referência
-
-O levantamento inicial fornecido para a pasta do jogo encontrou **487 arquivos**, totalizando aproximadamente **731,4 MB**. Entre as extensões mais frequentes:
-
-| Extensão | Quantidade | Observação |
-|---|---:|---|
-| `.r4s` | 177 | Dados proprietários ainda não identificados |
-| `.r4m` | 175 | Dados proprietários ainda não identificados |
-| `.pmf` | 77 | Candidatos a vídeo PSP; assinatura PSMF reconhecida |
-| `.prx` | 41 | Módulos PSP |
-| `.png` | 6 | Imagens PNG |
-| `.bin` | 4 | Binários variados |
-
-Os nomes-base coincidentes entre arquivos `.r4s` e `.r4m` foram agrupados pelo builder para facilitar a investigação. **Isso não prova que os dois formatos sejam um par funcional nem revela seu conteúdo.**
-
-O relatório ELF de referência identificou `SYSDIR/BOOT.BIN` como ELF32 little-endian, máquina MIPS. O `EBOOT.BIN` principal foi reconhecido pela assinatura `PSP_SCE_PRX`; isso não significa que esteja descriptografado ou pronto para análise estática comum.
-
-## Investigação dos formatos R4M/R4S\n\nAs amostras reais `11_01.r4m` e `11_01.r4s` já foram analisadas via GitHub Actions. O R4S contém 38 registros WAVE com 258.768 bytes de payload de áudio extraídos sem conversão destrutiva; o codec ainda está em investigação. O R4M identifica a fase Canyon Lookout, mas sua geometria e tabela de recursos ainda não foram decodificadas. Consulte [o relatório técnico das amostras](docs/r4-sample-analysis.md) e a [execução reproduzível do workflow](https://github.com/rodaich/Protector-of-Earth-3DS/actions/runs/46320914558).\n\n## Ferramenta: POE3DS Builder
-
-O builder usa somente a biblioteca padrão do Python e não altera os arquivos de origem.
-
-### Requisitos
-
-- Python 3.9 ou superior.
-- Cópia local dos arquivos do jogo extraídos de uma mídia que você possui.
-
-### Uso
-
-```bash
-python poe3ds_builder.py "/caminho/para/PSP_GAME" --out poe3ds_report
+```sh
+python3 tools/obj_to_ppmg.py personagem.obj personagem.ppmg --scale 1.0
 ```
 
-Para pular o cálculo dos hashes e acelerar o inventário:
+O arquivo pode ser colocado no cartão SD em `/3ds/ben10/player.ppmg` para o harness carregar a malha.
 
-```bash
-python poe3ds_builder.py "/caminho/para/PSP_GAME" --out poe3ds_report --no-hash
-```
+## Pipeline atual de recursos
 
-### Relatórios gerados
+| Ferramenta | Responsabilidade |
+|---|---|
+| `tools/inspect_r4_archive.py` | Valida o cabeçalho BIGB e descomprime file-info/relocations |
+| `tools/extract_r4s_audio.py` | Extrai payloads de áudio brutos do R4S |
+| `tools/extract_r4m_textures.py` | Extrai CLUT4/CLUT8, paletas e variantes linear/swizzled |
+| `tools/extract_r4m_scene.py` | Lista instâncias e nomes dos objetos |
+| `tools/extract_r4m_vertices.py` | Exporta uma nuvem de pontos PLY com atributos candidatos |
+| `tools/extract_r4m_materials.py` | Relaciona objetos, materiais, wrappers e texturas |
+| `tools/extract_r4m_mesh_candidates.py` | Gera OBJ/MTL com hipótese de triangle strip, sem declarar a malha validada |
 
-- `game_manifest.json` — resumo geral e inventário de arquivos.
-- `asset_summary.json` — contagens por extensão/assinatura e candidatos a recursos.
-- `executable_report.json` — análise preliminar de ELF e reconhecimento de executáveis.
-- `r4_pair_report.json` — agrupamento de `.r4s` e `.r4m` por nome-base.
-- `text_file_report.json` — estatísticas básicas de arquivos `.txt`.
-- `scan_errors.json` — arquivos que não puderam ser lidos.
+## O que falta para uma recompilação funcional
 
-## Estrutura sugerida do repositório
+1. Confirmar o formato de vértice (UV, cor, posição) e a topologia real dos submeshes contra o loader/renderizador original.
+2. Localizar e decodificar índices, normais, transformações, materiais, blend modes e iluminação.
+3. Reconstruir colisões, skeletons, animações, câmera, partículas e scripts de fase.
+4. Identificar e decodificar o codec de áudio e relacionar os efeitos às chamadas do jogo.
+5. Mapear a lógica de gameplay, física, IA, combate, progressão e interface.
+6. Implementar os sistemas equivalentes no 3DS, otimizar memória/GPU e validar no Azahar e em hardware New 3DS/Old 3DS.
 
-```text
-Protector-of-Earth-3DS/
-├── README.md
-├── poe3ds_builder.py
-├── docs/
-│   ├── research-notes.md
-│   ├── file-formats.md
-│   └── porting-roadmap.md
-├── tools/
-└── .gitignore
-```
+A simples criação de um 3DSX não comprova a recompilação do jogo. Cada etapa acima precisa ser validada antes de marcar o port como funcional.
 
-Não publique dumps, ISOs, executáveis originais, vídeos, músicas, texturas ou outros recursos protegidos por direitos autorais. Publique ferramentas próprias, documentação, metadados não sensíveis e código original. Cada colaborador deve obter legalmente sua própria cópia do jogo.
+## Desenvolvimento
 
-## Direção técnica
+- Nintendo 3DS: devkitARM, libctru e Citro3D.
+- Ferramentas de análise: Python 3.9+ e biblioteca padrão.
+- Testes: `python3 -m unittest discover -s tests -v`.
+- Build: GitHub Actions, com artefatos 3DSX e ELF.
 
-1. **Formato dos dados:** documentar os contêineres `.r4s` e `.r4m` antes de tentar extrair ou converter recursos.
-2. **Executáveis e APIs:** mapear o fluxo de inicialização e as dependências PSP sem assumir que o binário PSP possa ser reutilizado diretamente.
-3. **Recursos:** identificar modelos, texturas, animações, áudio, vídeos e dados de fase; criar conversores apenas quando os formatos forem compreendidos.
-4. **Nintendo 3DS:** planejar renderização via citro3d/libctru, entrada, áudio, memória, salvamento e interface.
-5. **Protótipo:** começar por uma cena pequena e isolada antes de tentar portar uma fase completa.
+Não publique ISOs, executáveis originais, dumps completos, vídeos, músicas ou recursos protegidos. O repositório deve conter código original, documentação e metadados necessários à engenharia reversa. Cada colaborador deve obter legalmente sua própria cópia do jogo.
 
-## Aviso
-
-Este repositório é um projeto independente, sem afiliação ou endosso da Nintendo, da desenvolvedora ou da publicadora de _Ben 10: Protector of Earth_. Marcas e direitos sobre o jogo permanecem com seus respectivos titulares.
+Este projeto não é afiliado nem endossado pela Nintendo, pela desenvolvedora ou pela publicadora de _Ben 10: Protector of Earth_. Todos os direitos do jogo permanecem com seus titulares.
