@@ -10,15 +10,23 @@ on:
   workflow_dispatch:
 
 jobs:
+  test-tools:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Run Python tool tests
+        run: python3 -m unittest discover -s tests -v
+
   build:
     runs-on: ubuntu-latest
     container:
       image: devkitpro/devkitarm:latest
     steps:
-      - name: Install Nintendo 3DS development libraries
-        run: dkp-pacman -S --noconfirm 3ds-dev
       - name: Check out repository
         uses: actions/checkout@v4
+      - name: Install Nintendo 3DS development libraries
+        run: dkp-pacman -S --noconfirm 3ds-dev
       - name: Compile 3DSX and ELF
         run: make -C 3ds-test clean all
       - name: Upload test executables
