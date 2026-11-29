@@ -14,6 +14,62 @@ ELF_MAGIC = b"\x7fELF"
 SHT_SYMTAB, SHT_DYNSYM, SHT_REL, SHT_RELA, SHT_NOBITS = 2, 11, 9, 4, 8
 SHT_PSP_REL = 0x700000A0
 MACHINE_NAMES = {8: "MIPS", 40: "ARM", 183: "AArch64"}
+
+PSP_RELOCATION_NAMES = {
+    0: "R_MIPS_NONE", 1: "R_MIPS_16", 2: "R_MIPS_32",
+    4: "R_MIPS_26", 5: "R_MIPS_HI16", 6: "R_MIPS_LO16",
+    7: "R_MIPS_GPREL16", 13: "R_MIPS_X_HI16", 14: "R_MIPS_X_LO16",
+}
+
+
+def analyze_psp_relocations(entries: list[dict]) -> dict:
+    """Summarize PSP segment fields and conservative HI16/LO16 pairing candidates.
+
+    This is inventory only: no instruction words or addresses are modified.
+    The scan looks beyond intervening HI16 records for a later LO16 or R_MIPS_16.
+    """
+    type_counts = Counter(entry["type"] for entry in entries)
+    target_segments = Counter(entry["target_segment"] for entry in entries)
+    relative_segments = Counter(entry["relative_segment"] for entry in entries)
+    pairs = []
+    unpaired_hi16 = []
+    lo_candidates = type_counts.get(6, 0)
+    for index, entry in enumerate(entries):
+        if entry["type"] != 5:
+            continue
+        candidate = None
+        for later in entries[index + 1:]:
+            if later["type"] == 5:
+                continue
+            if later["type"] in (1, 6):
+                candidate = later
+                break
+        if candidate is None:
+            unpaired_hi16.append(entry["index"])
+            continue
+        pairs.append({
+            "hi16_index": entry["index"], "lo16_index": candidate["index"],
+            "lo16_type": PSP_RELOCATION_NAMES.get(candidate["type"], "UNKNOWN"),
+            "segment_fields_match": (
+                entry["target_segment"] == candidate["target_segment"]
+                and entry["relative_segment"] == candidate["relative_segment"]
+            ),
+        })
+    return {
+        "type_name_counts": {
+            PSP_RELOCATION_NAMES.get(kind, f"R_MIPS_UNKNOWN_{kind}"): count
+            for kind, count in sorted(type_counts.items())
+        },
+        "target_segment_counts": dict(sorted(target_segments.items())),
+        "relative_segment_counts": dict(sorted(relative_segments.items())),
+        "hi16_count": type_counts.get(5, 0),
+        "lo16_count": lo_candidates,
+        "hi16_pair_candidate_count": len(pairs),
+        "hi16_without_later_lo16_count": len(unpaired_hi16),
+        "hi16_pair_samples": pairs[:12],
+        "unpaired_hi16_index_samples": unpaired_hi16[:12],
+        "application_performed": False,
+    }
 SECTION_TYPE_NAMES = {
     0: "NULL", 1: "PROGBITS", 2: "SYMTAB", 3: "STRTAB", 4: "RELA",
     5: "HASH", 6: "DYNAMIC", 7: "NOTE", 8: "NOBITS", 9: "REL", 11: "DYNSYM",
@@ -255,6 +311,7 @@ def inspect_elf(data: bytes) -> dict:
                 raise ParseError(f"tabela de relocation {name or index} tem tamanho inconsistente")
             counts, samples = Counter(), []
             raw = checked_slice(data, offset, size, f"relocations {name or index}")
+            psp_entries = []
             for pos in range(0, size, stride):
                 if stype == SHT_RELA:
                     r_offset, r_info, addend = struct.unpack_from(endian + "IIi", raw, pos)
@@ -263,26 +320,37 @@ def inspect_elf(data: bytes) -> dict:
                     r_offset, r_info = struct.unpack_from(endian + "II", raw, pos)
                     addend = None
                     if stype == SHT_PSP_REL:
-                        # PSP SHT_PSP_REL stores the MIPS relocation type in
-                        # the low byte; the remaining r_info bits are not an
-                        # ELF symbol index.
-                        r_type, sym_index = r_info & 0xFF, None
+                        # Low nibble is the MIPS type; upper bytes carry segment fields.
+                        r_type, sym_index = r_info & 0x0F, None
+                        psp_entries.append({
+                            "index": pos // stride, "offset": r_offset, "raw_info": r_info,
+                            "type": r_type, "target_segment": (r_info >> 8) & 0xFF,
+                            "relative_segment": (r_info >> 16) & 0xFF,
+                            "reserved": (r_info >> 24) & 0xFF,
+                        })
                     else:
                         r_type, sym_index = r_info & 0xFF, r_info >> 8
                 counts[str(r_type)] += 1
                 if len(samples) < 8:
                     sample = {"offset": hex(r_offset), "type": r_type, "addend": addend,
                               "raw_info": hex(r_info)}
+                    if stype == SHT_PSP_REL:
+                        sample.update({"type_name": PSP_RELOCATION_NAMES.get(r_type, "UNKNOWN"),
+                                       "target_segment": (r_info >> 8) & 0xFF,
+                                       "relative_segment": (r_info >> 16) & 0xFF})
                     if sym_index is not None:
                         sample["symbol_index"] = sym_index
                     samples.append(sample)
-            relocations.append({"section": name, "kind": "PSP_REL" if stype == SHT_PSP_REL else ("REL" if stype == SHT_REL else "RELA"),
-                "format_assumption": ("PSP PRX relocation: 8-byte offset/type pair; low byte of r_info is the MIPS relocation type."
+            table = {"section": name, "kind": "PSP_REL" if stype == SHT_PSP_REL else ("REL" if stype == SHT_REL else "RELA"),
+                "format_assumption": ("PSP PRX SHT_PSP_REL: 8-byte r_offset/r_info records; low nibble is the MIPS type, bits 8..15 and 16..23 are segment fields when present."
                                       if stype == SHT_PSP_REL else "ELF32 REL/RELA encoding."),
                 "target_section_index": info, "symbol_table_section_index": link,
                 "entry_count": size // stride,
                 "relocation_type_counts": dict(sorted(counts.items(), key=lambda item: int(item[0]))),
-                "samples": samples})
+                "samples": samples}
+            if stype == SHT_PSP_REL:
+                table["psp_relocation_analysis"] = analyze_psp_relocations(psp_entries)
+            relocations.append(table)
 
         if "lib.stub" in name.lower() or "lib.ent" in name.lower():
             blob = checked_slice(data, offset, size, f"import/export candidate {name}")
@@ -306,8 +374,8 @@ def inspect_elf(data: bytes) -> dict:
         "limitations": [
             "Não descriptografa EBOOT.BIN ou módulos PRX.",
             "Não resolve NIDs para nomes; as tabelas .lib.stub/.lib.ent foram exercitadas no BOOT.BIN fornecido, mas a semântica das relocations ainda não é aplicada.",
-            "Não aplica relocations nem desassembla instruções.",
-            "Tipos de relocation específicos do PSP são reportados numericamente, sem interpretação semântica.",
+            "Relocations PSP são inventariadas por tipo e campos de segmento; pares HI16/LO16 são candidatos estruturais, não uma aplicação.",
+            "Não aplica relocations nem desassembla instruções; os bytes originais permanecem intactos.",
         ]}
 
 
