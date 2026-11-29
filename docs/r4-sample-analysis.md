@@ -34,7 +34,7 @@ O bloco file-info contém 38 registros RIFF/WAVE e 22 registros AMPC. Os nomes e
 
 Cada registro WAVE contém um chunk `strm` com offset e tamanho no bloco de áudio separado. Os 38 intervalos cobrem exatamente 258.768 bytes, sem lacunas nem sobreposição. O extrator salva cada payload como arquivo binário bruto e registra os metadados em `audio_manifest.json`.
 
-Os registros reportam `format_tag=0x0600`, mono, 4 bits por amostra e taxas de amostragem variáveis. **O codec não foi identificado com segurança.** Os arquivos extraídos são payloads brutos, não WAVs reproduzíveis. Não foi criado um cabeçalho WAV artificial nem foi feita conversão de áudio.
+Os registros reportam `format_tag=0x0600`, mono, 4 bits por amostra e taxas de amostragem variáveis. **O codec não foi identificado com segurança.** A [referência pública de HVS](https://gist.github.com/barncastle/c418ab984e7588f43a453eeb10a038f0) descreve os chunks WAVE/AMPC e o bloco de áudio separado, além de classificar tipos de relocation de áudio e parâmetros AMPC. Os arquivos extraídos são payloads brutos, não WAVs reproduzíveis. Não foi criado um cabeçalho WAV artificial nem foi feita conversão de áudio.
 
 ### R4M: dados de fase ainda não decodificados
 
@@ -44,7 +44,7 @@ O cabeçalho identifica a descrição `Canyon Lookout`. O campo de build registr
 -nodefaultmaplights Maps\\11_01.amf
 ```
 
-O bloco file-info contém dados binários com padrões numéricos e nomes imprimíveis, incluindo `ABox03` e `ABox02_new`. Não há ocorrências dos FourCC conhecidos pelo inspetor atual. Isso ainda não permite classificar os dados como malha, colisão ou iluminação. O bloco foi extraído integralmente para análise posterior; nenhuma relocation foi aplicada.
+O bloco file-info contém dados binários com padrões numéricos e nomes imprimíveis, incluindo `ABox03` e `ABox02_new`. Não há ocorrências dos FourCC conhecidos pelo inspetor atual. O bloco de relocations, porém, contém os tipos especiais `0x8000010A`, `0x8000010B` e `0x8000010C`, além de `0x80000001` e outros tipos ainda sem classificação. Uma implementação pública de HVS associa os primeiros a ajuste de nó de árvore, objeto de colisão e ponteiro para Map, e associa `0x80000001` a textura. Essas associações são pistas de engenharia reversa de outro jogo da mesma família, não prova suficiente para aplicar relocations no Ben 10. O relatório inclui cada tipo especial, seu índice e a palavra seguinte como argumento candidato. Isso ainda não permite classificar os dados como malha, colisão ou iluminação. O bloco foi extraído integralmente para análise posterior; nenhuma relocation foi aplicada.
 
 ## Ferramentas no repositório
 
