@@ -1,70 +1,38 @@
 # Roadmap de port para Nintendo 3DS
 
-## Estado de referência
+## Prioridade atual
 
-A branch `prototype/native-3ds-test-harness` contém um homebrew nativo mínimo em C com libctru e uma workflow GitHub Actions. A CI já produziu artefatos `.3dsx` e `.elf` em execuções anteriores. O teste em Azahar e em hardware físico ainda precisa ser registrado separadamente.
+A prioridade mudou de ferramentas de diagnóstico para obter o primeiro protótipo 3D controlável. O plano detalhado e os critérios de aceite estão em [vertical-slice-plan.md](vertical-slice-plan.md).
 
-O harness atual é diagnóstico textual em duas telas. Não é ainda uma cena gráfica 2D/3D, não carrega recursos do jogo e não executa código PSP.
+### Estado comprovado
+- [x] Homebrew C/libctru compila em CI.
+- [x] Benchmark nativo de CPU, RAM, framebuffer por CPU e VBlank.
+- [x] Scanner de inventário e hashes.
+- [x] Análise estrutural de ELF/PRX, imports e NIDs do BOOT.BIN.
+- [ ] Renderização 3D real com Citro3D.
+- [ ] Personagem placeholder controlável.
+- [ ] Câmera, chão e colisão.
+- [ ] Primeiro loop de combate.
+- [ ] Carregar uma malha/textura original convertida.
+- [ ] Vertical slice reconhecível e jogável.
 
-## Fase 0: base nativa 3DS
+## Estratégia técnica
 
-- [x] Criar projeto C/libctru em `3ds-test/`.
-- [x] Ler Circle Pad, D-Pad, botões e touchscreen.
-- [x] Exibir estado e controles nas telas superior/inferior.
-- [x] Compilar `.3dsx` e `.elf` em CI.
-- [ ] Registrar teste de inicialização no Azahar.
-- [ ] Registrar teste de inicialização em New Nintendo 3DS.
-- [ ] Medir FPS, memória e estabilidade em execução prolongada.
+Não executar o binário MIPS PSP diretamente como se fosse ARM. A rota rápida é reimplementar o loop de jogo em C nativo sobre libctru/Citro3D e converter os recursos originais progressivamente. Placeholders procedurais liberam o trabalho de câmera, controles, colisão e gameplay enquanto os formatos R4S/R4M são investigados em paralelo.
 
-## Fase 1: pipeline de análise
+## Fases
 
-- [x] Scanner de inventário e hashes SHA-256 no `poe3ds_builder.py`.
-- [x] Reconhecimento inicial de assinaturas comuns.
-- [x] Leitura preliminar de cabeçalhos ELF32.
-- [ ] Parser robusto de PRX e imports PSP/NIDs.
-- [ ] Parser de relocations e símbolos.
-- [ ] Comparador EBOOT.BIN/BOOT.BIN.
-- [ ] Desassemblagem e mapa de funções.
+1. **Cena 3D nativa:** shader PICA200, VBO, depth buffer, chão, personagem placeholder, câmera em perspectiva e controle por Circle Pad.
+2. **Gameplay mínimo:** inimigo, ataque, dano, colisão, HUD, vitória/derrota e reinício.
+3. **Assets originais:** identificar e converter uma malha e textura reais, depois skeleton/animações.
+4. **Vertical slice:** substituir placeholders, incluir cenário reconhecível e combate completo.
+5. **Expansão:** áudio, demais inimigos, fases, salvamento e otimização.
 
-## Fase 2: recursos
-
-- [ ] Confirmar extração completa e integridade de SYSDIR/USRDIR.
-- [ ] Identificar estrutura R4S/R4M com amostras pequenas.
-- [ ] Identificar modelos, texturas, animações, mapas e áudio.
-- [ ] Criar conversores independentes e testes automatizados.
-- [ ] Implementar carregador de recursos convertido no 3DS.
-
-## Fase 3: runtime e engine
-
-- [ ] Escolher arquitetura: reimplementação do engine ou tradução seletiva.
-- [ ] Definir modelo de memória, threads e sincronização.
-- [ ] Mapear filesystem e save data.
-- [ ] Implementar input PSP sobre HID 3DS.
-- [ ] Implementar áudio sobre serviço de áudio do 3DS.
-- [ ] Implementar renderer usando citro3d (e citro2d para UI quando adequado).
-- [ ] Definir limites de memória e streaming para o New 3DS e Old 3DS.
-
-## Fase 4: vertical slice
-
-- [ ] Carregar uma cena pequena e recursos convertidos.
-- [ ] Implementar câmera, colisão e animação.
-- [ ] Implementar um personagem e um inimigo.
-- [ ] Implementar áudio e controles completos da cena.
-- [ ] Validar no Azahar e em hardware real.
-
-## Fase 5: expansão
-
-- [ ] Completar sistemas de gameplay.
-- [ ] Otimizar CPU, GPU, memória e I/O.
-- [ ] Implementar progresso e salvamento.
-- [ ] Testar fases, transições e estabilidade.
-- [ ] Definir critérios de conclusão para uma versão jogável.
-
-## Critérios de evidência
+## Evidência e qualidade
 
 | Nível | Significado |
 |---|---|
-| L0 | Arquivo ou sistema identificado |
+| L0 | Arquivo/sistema identificado |
 | L1 | Análise técnica documentada |
 | L2 | Código compila |
 | L3 | Aplicativo inicializa |
@@ -73,4 +41,4 @@ O harness atual é diagnóstico textual em duas telas. Não é ainda uma cena gr
 | L6 | Validado em hardware |
 | L7 | Jogo completo validado |
 
-Nunca marcar L3/L4/L5/L6 com base apenas em sucesso de compilação.
+Não marcar L3/L4/L5/L6 com base apenas em sucesso de compilação. A build atual ainda é benchmark/harness, não um port jogável.
