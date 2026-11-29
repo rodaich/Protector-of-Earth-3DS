@@ -121,7 +121,7 @@ static int load_external_player_mesh(void) {
     player_mesh_loaded = 1;
     return 1;
 }
-\nstatic void draw_scene(void) {
+static void draw_scene(void) {
     C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, u_projection, &projection);
     // A simple arena floor and boundary markers.
     draw_box(0.0f, -0.65f, -1.0f, 9.0f, 0.25f, 9.0f, 0.20f, 0.25f, 0.29f);
