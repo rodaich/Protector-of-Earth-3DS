@@ -245,7 +245,7 @@ def inspect_elf(data: bytes) -> dict:
         "psp_import_library_count": len(psp_imports),
         "limitations": [
             "Não descriptografa EBOOT.BIN ou módulos PRX.",
-            "Não resolve NIDs nem decodifica tabelas de importação PSP.",
+            "Não resolve NIDs para nomes nem decodifica completamente as tabelas de exportação .lib.ent.",
             "Não aplica relocations nem desassembla instruções.",
             "Tipos de relocation específicos do PSP são reportados numericamente, sem interpretação semântica.",
         ]}
