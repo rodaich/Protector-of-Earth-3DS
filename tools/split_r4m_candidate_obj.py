@@ -75,7 +75,7 @@ def split_and_convert(source: pathlib.Path, out_dir: pathlib.Path, scale: float=
                 f.write("f "+" ".join(tokens)+"\n")
         ppmg_path=out_dir/(stem+".ppmg")
         try:
-            stats=convert_obj(obj_path,ppmg_path,scale=scale,center=not False)
+            stats=convert_obj(obj_path,ppmg_path,scale=scale,center=True)
         except ObjError as exc:
             records.append({"name":item["name"],"source_obj":str(obj_path),"status":"skipped","reason":str(exc)})
             continue
