@@ -120,6 +120,63 @@ def decode_psp_imports(data: bytes, sections: list[tuple], section_names: bytes)
     return imports
 
 
+
+def decode_psp_exports(data: bytes, sections: list[tuple], section_names: bytes) -> list[dict]:
+    """Decode 16-byte and extended SceLibraryEntryTable records in .lib.ent."""
+    exports = []
+    for section_index, section in enumerate(sections):
+        name_off, stype, _flags, _addr, offset, size, _link, _info, _align, _entsize = section
+        name = c_string(section_names, name_off)
+        if "lib.ent" not in name.lower() or stype == SHT_NOBITS:
+            continue
+        blob = checked_slice(data, offset, size, f"tabela {name}")
+        cursor = 0
+        while cursor + 16 <= len(blob):
+            record = blob[cursor:cursor + 16]
+            libname_ptr = struct.unpack_from("<I", record, 0)[0]
+            version = [record[4], record[5]]
+            attribute = struct.unpack_from("<H", record, 6)[0]
+            length_words, variable_count, function_count = struct.unpack_from("<BBH", record, 8)
+            if length_words < 4:
+                exports.append({"section": name, "record_offset": hex(offset + cursor),
+                    "warning": f"comprimento de export inválido: {length_words} palavras"})
+                break
+            record_size = length_words * 4
+            if record_size > len(blob) - cursor:
+                exports.append({"section": name, "record_offset": hex(offset + cursor),
+                    "warning": "registro ultrapassa os limites da seção .lib.ent"})
+                break
+            entry_ptr = struct.unpack_from("<I", record, 12)[0]
+            total = function_count + variable_count
+            name_location = resolve_section_pointer(libname_ptr, 1, sections, data)
+            entry_location = resolve_section_pointer(entry_ptr, total * 8, sections, data) if total else None
+            library_name = None
+            if name_location:
+                name_data = data[name_location["file_offset"]:]
+                name_end = name_data.find(b"\0")
+                if name_end >= 0:
+                    library_name = name_data[:name_end].decode("utf-8", "replace")
+            entries = []
+            if entry_location:
+                values = struct.unpack_from("<" + "I" * (total * 2), data, entry_location["file_offset"])
+                nids, addresses = values[:total], values[total:]
+                for index, (nid, address) in enumerate(zip(nids, addresses)):
+                    entries.append({"kind": "function" if index < function_count else "variable",
+                        "nid": hex(nid), "address": hex(address)})
+            exports.append({
+                "section": name, "record_offset": hex(offset + cursor), "record_size": record_size,
+                "library_name": library_name, "library_name_pointer": hex(libname_ptr),
+                "version": version, "attribute": hex(attribute),
+                "function_count": function_count, "variable_count": variable_count,
+                "entry_table_pointer": hex(entry_ptr), "entries": entries,
+                "pointers_resolved": {"library_name": name_location is not None,
+                    "entry_table": entry_location is not None},
+                "note": "NIDs e endereços exportados são valores brutos; nomes exigem catálogo PSP."
+            })
+            cursor += record_size
+    return exports
+
+
 def inspect_elf(data: bytes) -> dict:
     if len(data) < 16 or data[:4] != ELF_MAGIC:
         raise ParseError("assinatura ELF ausente")
@@ -230,9 +287,10 @@ def inspect_elf(data: bytes) -> dict:
         if "lib.stub" in name.lower() or "lib.ent" in name.lower():
             blob = checked_slice(data, offset, size, f"import/export candidate {name}")
             import_candidates.append({"section": name, "size": size, "preview_hex": blob[:96].hex(),
-                "note": "Bytes preservados para análise; layout de stubs/NIDs PSP ainda não decodificado."})
+                "note": "Bytes preservados; .lib.stub e .lib.ent também são analisados estruturalmente."})
 
     psp_imports = decode_psp_imports(data, raw_sections, names)
+    psp_exports = decode_psp_exports(data, raw_sections, names)
     return {"format": "ELF32", "supported": True,
         "endianness": "little" if encoding == 1 else "big", "type": hex(etype),
         "machine_id": machine, "machine_name": MACHINE_NAMES.get(machine, "unknown"),
@@ -243,9 +301,11 @@ def inspect_elf(data: bytes) -> dict:
         "psp_import_export_candidates": import_candidates,
         "psp_imports": psp_imports,
         "psp_import_library_count": len(psp_imports),
+        "psp_exports": psp_exports,
+        "psp_export_library_count": len(psp_exports),
         "limitations": [
             "Não descriptografa EBOOT.BIN ou módulos PRX.",
-            "Não resolve NIDs para nomes nem decodifica completamente as tabelas de exportação .lib.ent.",
+            "Não resolve NIDs para nomes; .lib.ent é decodificado estruturalmente, sem validação no BOOT.BIN original.",
             "Não aplica relocations nem desassembla instruções.",
             "Tipos de relocation específicos do PSP são reportados numericamente, sem interpretação semântica.",
         ]}
