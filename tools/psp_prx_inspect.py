@@ -66,7 +66,7 @@ def decode_psp_imports(data: bytes, sections: list[tuple], section_names: bytes)
     for section_index, section in enumerate(sections):
         name_off, stype, _flags, _addr, offset, size, _link, _info, _align, _entsize = section
         name = c_string(section_names, name_off)
-        if "lib.stub" not in name.lower() or stype == SHT_NOBITS:
+        if name.lower() != ".lib.stub" or stype == SHT_NOBITS:
             continue
         blob = checked_slice(data, offset, size, f"tabela {name}")
         cursor = 0
@@ -127,7 +127,7 @@ def decode_psp_exports(data: bytes, sections: list[tuple], section_names: bytes)
     for section_index, section in enumerate(sections):
         name_off, stype, _flags, _addr, offset, size, _link, _info, _align, _entsize = section
         name = c_string(section_names, name_off)
-        if "lib.ent" not in name.lower() or stype == SHT_NOBITS:
+        if name.lower() != ".lib.ent" or stype == SHT_NOBITS:
             continue
         blob = checked_slice(data, offset, size, f"tabela {name}")
         cursor = 0
@@ -305,7 +305,7 @@ def inspect_elf(data: bytes) -> dict:
         "psp_export_library_count": len(psp_exports),
         "limitations": [
             "Não descriptografa EBOOT.BIN ou módulos PRX.",
-            "Não resolve NIDs para nomes; .lib.ent é decodificado estruturalmente, sem validação no BOOT.BIN original.",
+            "Não resolve NIDs para nomes; as tabelas .lib.stub/.lib.ent foram exercitadas no BOOT.BIN fornecido, mas a semântica das relocations ainda não é aplicada.",
             "Não aplica relocations nem desassembla instruções.",
             "Tipos de relocation específicos do PSP são reportados numericamente, sem interpretação semântica.",
         ]}
