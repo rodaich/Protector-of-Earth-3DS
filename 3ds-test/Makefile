@@ -44,6 +44,10 @@ else
 .PHONY: all
 all: $(OUTPUT).3dsx
 $(OUTPUT).3dsx: $(OUTPUT).elf
+%.shbin: %.v.pica
+	picasso -o $@ $<
+%.shbin.o %_shbin.h: %.shbin
+	$(bin2o)
 $(OFILES_SOURCES): $(HFILES)
 $(OUTPUT).elf: $(OFILES)
 endif
