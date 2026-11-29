@@ -1,102 +1,139 @@
 # Protector-of-Earth-3DS
-Independent research and development project focused on porting Ben 10: Protector of Earth (PSP) to Nintendo 3DS.
-# Protector of Earth 3DS
 
-**Projeto de pesquisa e desenvolvimento de um port de _Ben 10: Protector of Earth_ (versão PSP) para Nintendo 3DS.**
+Projeto independente de pesquisa e desenvolvimento para estudar a adaptação de **Ben 10: Protector of Earth (PSP)** ao Nintendo 3DS.
 
-> Projeto comunitário e experimental, ainda em fase de engenharia reversa e levantamento de formatos. Não é um port jogável neste momento e não inclui arquivos comerciais do jogo.
+> Estado experimental. O repositório contém ferramentas próprias de inventário, documentação técnica e um homebrew nativo de teste. **Ainda não é um port jogável do jogo PSP.** Não inclui executáveis, mídia ou recursos comerciais do jogo.
 
-## Objetivo
+## Objetivos
 
-Investigar a estrutura da versão PSP, documentar executáveis, módulos, níveis e recursos, e desenvolver ferramentas que ajudem a avaliar uma implementação compatível com o Nintendo 3DS.
-
-O objetivo final é uma adaptação nativa para o hardware do 3DS. Binários PSP (MIPS/Allegrex) não são executáveis diretamente no 3DS (ARM); será necessário reimplementar sistemas do jogo, traduzir componentes ou desenvolver camadas de compatibilidade, além de adaptar renderização, áudio, controles e gerenciamento de memória.
+1. Documentar a estrutura da versão PSP e seus formatos.
+2. Analisar executáveis PRX/ELF, dependências e serviços PSP.
+3. Identificar e converter recursos para formatos adequados ao 3DS.
+4. Construir um runtime/engine nativo usando devkitPro, libctru e citro3d.
+5. Validar progressivamente no Azahar e em hardware 3DS.
 
 ## Estado atual
 
-- [x] Scanner inicial de arquivos e assinaturas.
-- [x] Inventário de arquivos, extensões, tamanhos e hashes SHA-256.
-- [x] Leitura preliminar de cabeçalhos ELF32 little-endian e segmentos/seções.
+### Ferramentas de análise
+
+- [x] Scanner de arquivos, extensões, assinaturas e hashes SHA-256.
+- [x] Leitura preliminar de cabeçalhos ELF32 little-endian.
 - [x] Identificação preliminar de vídeos PSMF e módulos PRX por assinatura.
-- [x] Registro de configurações e catálogo de níveis fornecidos durante a análise.
-- [x] Builder de relatórios com agrupamento de arquivos `.r4s`/`.r4m` por nome-base.
-- [ ] Confirmar a estrutura interna dos formatos `.r4s` e `.r4m`.
-- [ ] Investigar tabelas de recursos, texturas, modelos, animações e áudio.
-- [ ] Mapear chamadas e dependências relevantes do executável PSP.
-- [ ] Definir arquitetura de gameplay, renderização e áudio para o 3DS.
-- [ ] Implementar protótipo nativo para Nintendo 3DS.
+- [x] Relatórios JSON de inventário, executáveis, recursos candidatos, arquivos de texto e agrupamentos R4.
+- [ ] Parser completo de imports/NIDs e relocations PSP.
+- [ ] Desassemblagem e mapa de funções.
+- [ ] Especificação dos formatos R4S/R4M.
 
-## Inventário de referência
+### Homebrew nativo de teste
 
-O levantamento inicial fornecido para a pasta do jogo encontrou **487 arquivos**, totalizando aproximadamente **731,4 MB**. Entre as extensões mais frequentes:
+- [x] Projeto C usando libctru em `3ds-test/`.
+- [x] Diagnóstico textual nas telas superior e inferior.
+- [x] Entrada via D-Pad, Circle Pad, botões e touchscreen.
+- [x] Makefile para produzir `.3dsx` e `.elf`.
+- [x] GitHub Actions para compilar e publicar os binários como artifact.
+- [ ] Teste de inicialização no Azahar.
+- [ ] Teste no New Nintendo 3DS físico.
+- [ ] Renderer gráfico, carregamento de recursos e cena de jogo.
 
-| Extensão | Quantidade | Observação |
-|---|---:|---|
-| `.r4s` | 177 | Dados proprietários ainda não identificados |
-| `.r4m` | 175 | Dados proprietários ainda não identificados |
-| `.pmf` | 77 | Candidatos a vídeo PSP; assinatura PSMF reconhecida |
-| `.prx` | 41 | Módulos PSP |
-| `.png` | 6 | Imagens PNG |
-| `.bin` | 4 | Binários variados |
+**A CI confirmou compilação bem-sucedida** em 29/11/2026. Isso comprova que o código do harness compila no ambiente devkitPro configurado. Não comprova inicialização no emulador ou console. O harness atual é uma tela de diagnóstico, não uma arena gráfica nem o jogo PSP.
 
-Os nomes-base coincidentes entre arquivos `.r4s` e `.r4m` foram agrupados pelo builder para facilitar a investigação. **Isso não prova que os dois formatos sejam um par funcional nem revela seu conteúdo.**
+### Executáveis PSP examinados
 
-O relatório ELF de referência identificou `SYSDIR/BOOT.BIN` como ELF32 little-endian, máquina MIPS. O `EBOOT.BIN` principal foi reconhecido pela assinatura `PSP_SCE_PRX`; isso não significa que esteja descriptografado ou pronto para análise estática comum.
+- `BOOT.BIN`: ELF32 little-endian, `e_machine=8 (EM_MIPS)`, `e_type=0xFFA0`, entry point `0x000954D4`, 2 program headers e 53 section headers.
+- `EBOOT.BIN`: cabeçalho `~PSP`, tamanho observado de 1.419.872 bytes.
+- O `BOOT.BIN` observado tem 1.419.532 bytes. A diferença de 340 bytes entre os arquivos ainda não foi explicada.
+- Imports de bibliotecas PSP foram identificados nominalmente, mas NIDs, stubs, relocations e funções ainda não foram mapeados por completo.
 
-## Ferramenta: POE3DS Builder
+Mais detalhes: [notas de pesquisa](docs/research-notes.md).
 
-O builder usa somente a biblioteca padrão do Python e não altera os arquivos de origem.
+## Build do homebrew 3DS
 
-### Requisitos
+### Requisitos locais
 
-- Python 3.9 ou superior.
-- Cópia local dos arquivos do jogo extraídos de uma mídia que você possui.
+- devkitPro/devkitARM com pacote `3ds-dev`.
+- GNU Make.
+- Variáveis de ambiente `DEVKITPRO` e `DEVKITARM` configuradas pelo devkitPro.
 
-### Uso
+### Compilar
 
-```bash
+Linux/macOS/WSL com ambiente devkitPro:
+
+```sh
+cd 3ds-test
+make clean
+make
+```
+
+Saídas esperadas:
+- `3ds-test/ben10_3ds_test.3dsx`
+- `3ds-test/ben10_3ds_test.elf`
+
+### Baixar build da CI
+
+1. Abra [Actions: Build Nintendo 3DS test harness](https://github.com/rodaich/Protector-of-Earth-3DS/actions/workflows/build-3ds-test.yml).
+2. Selecione uma execução concluída com sucesso.
+3. Baixe o artifact `ben10-3ds-native-test`.
+4. Extraia o ZIP e copie `ben10_3ds_test.3dsx` para `/3ds/` no SD.
+5. Inicie pelo Homebrew Launcher.
+
+Artifacts do GitHub Actions expiram conforme a retenção configurada na workflow. Se um artifact antigo expirou, baixe o de uma execução mais recente.
+
+### Controles atuais
+
+| Entrada | Ação |
+|---|---|
+| D-Pad / Circle Pad | Mover o objeto textual de teste |
+| Touchscreen | Posicionar o objeto |
+| A | Selecionar HeatBlast |
+| B | Selecionar forma humana |
+| X | Selecionar Quatro Braços |
+| START | Sair |
+
+## Pesquisa e referências de portabilidade
+
+- [PocketPort Anything](https://github.com/Alexispher/pocketport-anything): referência para organização de workflow e tarefas de portabilidade. Não converte automaticamente executáveis PSP/MIPS para ARM11.
+- [nnsdk-lite](https://github.com/DaniElectra/nnsdk-lite): referência comunitária parcial sobre estruturas e comportamento do SDK 3DS. Não fornece emulação PSP.
+- [devkitPro 3DS Examples](https://github.com/devkitPro/3ds-examples)
+- [libctru](https://github.com/devkitPro/libctru)
+- [citro3d](https://github.com/devkitPro/citro3d)
+- [citro2d](https://github.com/devkitPro/citro2d)
+
+Veja [arquitetura](docs/architecture.md), [formatos](docs/file-formats.md) e [roadmap](docs/porting-roadmap.md).
+
+## Inventário histórico de referência
+
+Um levantamento anterior registrado pelo projeto encontrou 487 arquivos, totalizando aproximadamente 731,4 MB: 177 `.r4s`, 175 `.r4m`, 77 `.pmf`, 41 `.prx`, 6 `.png` e outros. Esses números são referência do inventário anterior e devem ser regenerados com `poe3ds_builder.py` para qualquer análise nova.
+
+Execute o scanner em uma cópia local extraída:
+
+```sh
 python poe3ds_builder.py "/caminho/para/PSP_GAME" --out poe3ds_report
 ```
 
-Para pular o cálculo dos hashes e acelerar o inventário:
+Use `--no-hash` para acelerar uma varredura exploratória. O scanner não descriptografa, não extrai ISO/CSO e não converte recursos proprietários.
 
-```bash
-python poe3ds_builder.py "/caminho/para/PSP_GAME" --out poe3ds_report --no-hash
-```
+## Documentação
 
-### Relatórios gerados
+- [Notas de pesquisa](docs/research-notes.md)
+- [Formatos de arquivo](docs/file-formats.md)
+- [Arquitetura](docs/architecture.md)
+- [Roadmap](docs/porting-roadmap.md)
 
-- `game_manifest.json` — resumo geral e inventário de arquivos.
-- `asset_summary.json` — contagens por extensão/assinatura e candidatos a recursos.
-- `executable_report.json` — análise preliminar de ELF e reconhecimento de executáveis.
-- `r4_pair_report.json` — agrupamento de `.r4s` e `.r4m` por nome-base.
-- `text_file_report.json` — estatísticas básicas de arquivos `.txt`.
-- `scan_errors.json` — arquivos que não puderam ser lidos.
-
-## Estrutura sugerida do repositório
+## Organização de arquivos
 
 ```text
-Protector-of-Earth-3DS/
-├── README.md
-├── poe3ds_builder.py
+.
 ├── docs/
-│   ├── research-notes.md
-│   ├── file-formats.md
-│   └── porting-roadmap.md
-├── tools/
-└── .gitignore
+├── 3ds-test/
+│   ├── source/main.c
+│   ├── romfs/
+│   └── Makefile
+├── .github/workflows/
+└── poe3ds_builder.py
 ```
 
-Não publique dumps, ISOs, executáveis originais, vídeos, músicas, texturas ou outros recursos protegidos por direitos autorais. Publique ferramentas próprias, documentação, metadados não sensíveis e código original. Cada colaborador deve obter legalmente sua própria cópia do jogo.
-
-## Direção técnica
-
-1. **Formato dos dados:** documentar os contêineres `.r4s` e `.r4m` antes de tentar extrair ou converter recursos.
-2. **Executáveis e APIs:** mapear o fluxo de inicialização e as dependências PSP sem assumir que o binário PSP possa ser reutilizado diretamente.
-3. **Recursos:** identificar modelos, texturas, animações, áudio, vídeos e dados de fase; criar conversores apenas quando os formatos forem compreendidos.
-4. **Nintendo 3DS:** planejar renderização via citro3d/libctru, entrada, áudio, memória, salvamento e interface.
-5. **Protótipo:** começar por uma cena pequena e isolada antes de tentar portar uma fase completa.
+Arquivos originais do jogo devem permanecer em armazenamento local privado e fora do Git. Não publique ISO/CSO, dumps de executáveis, vídeos, músicas, texturas, modelos ou outros materiais protegidos por direitos autorais.
 
 ## Aviso
 
-Este repositório é um projeto independente, sem afiliação ou endosso da Nintendo, da desenvolvedora ou da publicadora de _Ben 10: Protector of Earth_. Marcas e direitos sobre o jogo permanecem com seus respectivos titulares.
+Projeto independente, sem afiliação ou endosso da Nintendo, da desenvolvedora ou da publicadora de Ben 10: Protector of Earth. Marcas e direitos do jogo pertencem aos respectivos titulares.
