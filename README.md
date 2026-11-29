@@ -14,7 +14,7 @@ Projeto independente de pesquisa e desenvolvimento para estudar a adaptação de
 - [x] Associação de 124/124 instâncias a texturas, incluindo 10 referências resolvidas por wrapper 0x0062387C.
 - [x] Extração de 108 buffers candidatos, com 14.670 vértices.
 - [x] Exportação de OBJ/MTL candidato com 5.743 triângulos sob a hipótese de triangle strip. A topologia ainda não foi validada.
-- [x] Separação dos objetos e conversão dos candidatos compatíveis para PPMG v1, para teste isolado no runtime 3DS.
+- [x] Separação e conversão de **108/108 objetos candidatos para PPMG v1**, sem falhas, para teste isolado no runtime 3DS. A topologia de entrada ainda é hipotética.
 - [x] Runtime de teste nativo com libctru/Citro3D, leitor PPMG v1 e conversor OBJ para PPMG.
 - [x] Build 3DSX/ELF e testes automatizados passando no GitHub Actions.
 
