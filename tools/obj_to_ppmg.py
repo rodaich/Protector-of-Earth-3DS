@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from __future__ import annotations
 """Convert a static Wavefront OBJ mesh into the bounded PPMG v1 runtime format.
 
 PPMG is an intermediate mesh contract compatible with the public
