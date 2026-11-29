@@ -64,6 +64,9 @@ def analyze_psp_relocations(entries: list[dict]) -> dict:
         "hi16_count": type_counts.get(5, 0),
         "lo16_count": lo_candidates,
         "hi16_pair_candidate_count": len(pairs),
+        "hi16_pair_segment_mismatch_count": sum(
+            1 for pair in pairs if not pair["segment_fields_match"]
+        ),
         "hi16_without_later_lo16_count": len(unpaired_hi16),
         "hi16_pair_samples": pairs[:12],
         "unpaired_hi16_index_samples": unpaired_hi16[:12],
