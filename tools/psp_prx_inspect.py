@@ -12,6 +12,7 @@ from pathlib import Path
 
 ELF_MAGIC = b"\x7fELF"
 SHT_SYMTAB, SHT_DYNSYM, SHT_REL, SHT_RELA, SHT_NOBITS = 2, 11, 9, 4, 8
+SHT_PSP_REL = 0x700000A0
 MACHINE_NAMES = {8: "MIPS", 40: "ARM", 183: "AArch64"}
 SECTION_TYPE_NAMES = {
     0: "NULL", 1: "PROGBITS", 2: "SYMTAB", 3: "STRTAB", 4: "RELA",
@@ -109,8 +110,8 @@ def inspect_elf(data: bytes) -> dict:
             symbol_tables.append({"section": name, "count": size // stride, "entry_size": stride,
                                   "linked_string_table_section": link})
 
-        if stype in (SHT_REL, SHT_RELA):
-            minimum = 8 if stype == SHT_REL else 12
+        if stype in (SHT_REL, SHT_RELA, SHT_PSP_REL):
+            minimum = 12 if stype == SHT_RELA else 8
             if entsize and entsize < minimum:
                 raise ParseError(f"entry_size de relocation inválido na seção {name or index}")
             stride = entsize or minimum
@@ -119,7 +120,7 @@ def inspect_elf(data: bytes) -> dict:
             counts, samples = Counter(), []
             raw = checked_slice(data, offset, size, f"relocations {name or index}")
             for pos in range(0, size, stride):
-                if stype == SHT_REL:
+                if stype != SHT_RELA:
                     r_offset, r_info = struct.unpack_from(endian + "II", raw, pos)
                     addend = None
                 else:
@@ -129,7 +130,8 @@ def inspect_elf(data: bytes) -> dict:
                 if len(samples) < 8:
                     samples.append({"offset": hex(r_offset), "symbol_index": sym_index,
                                     "type": r_type, "addend": addend})
-            relocations.append({"section": name, "kind": "REL" if stype == SHT_REL else "RELA",
+            relocations.append({"section": name, "kind": "PSP_REL" if stype == SHT_PSP_REL else ("REL" if stype == SHT_REL else "RELA"),
+                "format_assumption": "Entrada interpretada provisoriamente como Elf32_Rel de 8 bytes; validar contra o formato PRX/PSP.",
                 "target_section_index": info, "symbol_table_section_index": link,
                 "entry_count": size // stride,
                 "relocation_type_counts": dict(sorted(counts.items(), key=lambda item: int(item[0]))),
