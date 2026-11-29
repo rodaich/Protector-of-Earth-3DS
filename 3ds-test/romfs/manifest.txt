@@ -1,0 +1,5 @@
+Protector of Earth 3DS native test harness
+Target: Nintendo 3DS homebrew (.3dsx)
+Runtime: native ARM11 / libctru
+This file reserves the ROMFS metadata location for future resource tests.
+No commercial game assets are included.
