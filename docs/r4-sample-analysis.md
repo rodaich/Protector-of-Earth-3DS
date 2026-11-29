@@ -1,0 +1,73 @@
+# Análise das amostras reais 11_01.r4m / 11_01.r4s
+
+Data da análise: 2026-11-29  
+Branch de entrada: `main`  
+Commit com os arquivos do usuário: `a053165512bf13fb7cbb28c4dea8d1b833a70b94`
+
+## Resultado reproduzível
+
+O workflow [Inspect uploaded R4 samples](https://github.com/rodaich/Protector-of-Earth-3DS/actions/runs/46320914558) terminou com sucesso e publicou o artefato `ben10-r4-sample-inspection`. O job leu os dois binários do checkout da branch `main`, validou os cabeçalhos BIGB e descomprimiu os blocos file-info e relocations sem bytes residuais.
+
+| Campo | `11_01.r4m` | `11_01.r4s` |
+|---|---:|---:|
+| Tamanho do arquivo | 557.056 B | 1.343.488 B |
+| SHA-256 | `a8ca3255c65955f265808afe7a988dfea0ae507c6b6011c12688e5a50503a7f6` | `f6e654a99ad8fa4739e912f8e47958d11dbc6a7b671544e18f985d77179c3412` |
+| Magic / versão | BIGB / `0xA3` | BIGB / `0xA3` |
+| Flag/plataforma | `1` | `1` |
+| Descrição | `Canyon Lookout` | `<Strat Wad>` |
+| File-info descomprimido | 883.648 B | 2.372.448 B |
+| Entradas de relocation | 1.355 | 4.965 |
+| Memory stream | 0 B | 0 B |
+| Audio stream | 0 B | 258.768 B |
+
+Os blocos comprimidos foram consumidos integralmente. Não houve bytes residuais nos dois fluxos de compressão.
+
+## Identificação de conteúdo
+
+### R4S: registros de áudio identificados
+
+O bloco file-info contém 38 registros RIFF/WAVE e 22 registros AMPC. Os nomes encontrados incluem:
+
+- Interface: `Select.wav`, `Change.wav`, `gotomapf.wav`, `instructwindow.wav`, `optionszoom.wav`, `clickselect.wav`.
+- Efeitos: `explosion2.wav`, `fencebreak2.wav`, `stonetrash.wav`, `dronelaser.wav`, `hit2.wav`, `swipe2.wav`, `fire.wav`.
+- Outros: `RVhit1.wav`, `vdronehit1.wav`, `enemyexplode2ST.wav`, `droneFALL2.wav`.
+
+Cada registro WAVE contém um chunk `strm` com offset e tamanho no bloco de áudio separado. Os 38 intervalos cobrem exatamente 258.768 bytes, sem lacunas nem sobreposição. O extrator salva cada payload como arquivo binário bruto e registra os metadados em `audio_manifest.json`.
+
+Os registros reportam `format_tag=0x0600`, mono, 4 bits por amostra e taxas de amostragem variáveis. **O codec não foi identificado com segurança.** Os arquivos extraídos são payloads brutos, não WAVs reproduzíveis. Não foi criado um cabeçalho WAV artificial nem foi feita conversão de áudio.
+
+### R4M: dados de fase ainda não decodificados
+
+O cabeçalho identifica a descrição `Canyon Lookout`. O campo de build registra:
+
+```
+-nodefaultmaplights Maps\\11_01.amf
+```
+
+O bloco file-info contém dados binários com padrões numéricos e nomes imprimíveis, incluindo `ABox03` e `ABox02_new`. Não há ocorrências dos FourCC conhecidos pelo inspetor atual. Isso ainda não permite classificar os dados como malha, colisão ou iluminação. O bloco foi extraído integralmente para análise posterior; nenhuma relocation foi aplicada.
+
+## Ferramentas no repositório
+
+- `tools/inspect_r4_archive.py`: valida cabeçalho BIGB, descomprime file-info e relocations e extrai os blocos de memória/áudio sem modificá-los.
+- `tools/extract_r4s_audio.py`: percorre registros RIFF/WAVE e extrai os intervalos referenciados no audio stream como payloads brutos.
+- `.github/workflows/inspect-main-r4.yml`: executa os dois analisadores para as amostras da branch `main` e publica os relatórios e blocos extraídos como artefato do Actions.
+
+Para reproduzir localmente:
+
+```sh
+python3 tools/inspect_r4_archive.py 11_01.r4m -o 11_01.r4m.json --extract-dir r4m_blocks
+python3 tools/inspect_r4_archive.py 11_01.r4s -o 11_01.r4s.json --extract-dir r4s_blocks
+python3 tools/extract_r4s_audio.py 11_01.r4s --out r4s_audio
+```
+
+## Próximos passos técnicos
+
+1. Interpretar os 22 registros AMPC e a relação entre `amc`, `amm` e `ams`.
+2. Identificar o codec real de `0x0600` por evidência do formato/decoder do jogo, depois validar um decodificador independente.
+3. Modelar a tabela de recursos do R4M e mapear os offsets/references para identificar buffers de vértices, índices, materiais e colisão.
+4. Decodificar as relocations em uma representação simbólica, sem aplicá-las até que os tipos e bases sejam confirmados.
+5. Comparar amostras de outras fases para distinguir estruturas globais de estruturas específicas do nível.
+
+## Limites desta etapa
+
+A inspeção confirma a estrutura externa BIGB e a extração dos blocos. Ela não equivale a um loader completo do jogo: não aplica relocations, não reconstrói objetos de cena, não decodifica malhas ou texturas e não executa a fase no Nintendo 3DS. O protótipo 3DS permanece separado desse pipeline de engenharia reversa.
