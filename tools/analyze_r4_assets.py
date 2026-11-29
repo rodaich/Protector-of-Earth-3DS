@@ -120,10 +120,29 @@ def scan(root: pathlib.Path) -> dict[str, object]:
         inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
         counts = inventory.get("extension_counts", {})
         r4_counts = {ext: count for ext, count in counts.items() if ext.lower() in {".r4s", ".r4m"}}
+        manifest_path = root / "game_manifest.json"
+        manifest_files = []
+        if manifest_path.is_file():
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest_files = [
+                item for item in manifest.get("files", [])
+                if str(item.get("extension", pathlib.Path(str(item.get("relative_path", ""))).suffix)).lower() in {".r4s", ".r4m"}
+            ]
+        by_extension = {}
+        for ext in (".r4s", ".r4m"):
+            entries = [item for item in manifest_files if str(item.get("extension", pathlib.Path(str(item.get("relative_path", ""))).suffix)).lower() == ext]
+            by_extension[ext] = {
+                "count": len(entries),
+                "total_bytes": sum(int(item.get("size_bytes", 0)) for item in entries),
+                "largest": sorted(entries, key=lambda item: int(item.get("size_bytes", 0)), reverse=True)[:20],
+            }
         report["metadata_inventory"] = {
-            "source": "asset_summary.json",
+            "source": "asset_summary.json + game_manifest.json",
             "raw_files_present": 0,
             "expected_r4_counts": r4_counts,
+            "metadata_file_counts": {ext: value["count"] for ext, value in by_extension.items()},
+            "metadata_total_bytes": {ext: value["total_bytes"] for ext, value in by_extension.items()},
+            "largest_files_by_extension": {ext: value["largest"] for ext, value in by_extension.items()},
             "metadata_only": True,
             "asset_candidates": [
                 item for item in inventory.get("asset_candidates", [])
@@ -131,7 +150,7 @@ def scan(root: pathlib.Path) -> dict[str, object]:
             ],
         }
         report["notes"].append(
-            "Raw R4S/R4M payloads were not present in this checkout; counts come from metadata only."
+            "Raw R4S/R4M payloads were not present in this checkout; names, sizes and hashes come from game_manifest.json only."
         )
     return report
 
