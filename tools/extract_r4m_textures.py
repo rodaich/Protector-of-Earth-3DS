@@ -49,8 +49,8 @@ def expand_indices(indices: bytes, width: int, height: int, bpp: int,
 def write_png(path: pathlib.Path, width: int, height: int, rgba: bytes) -> None:
     def chunk(tag: bytes, payload: bytes) -> bytes:
         return struct.pack(">I", len(payload)) + tag + payload + struct.pack(">I", zlib.crc32(tag + payload) & 0xFFFFFFFF)
-    rows = b"".join(b"\\0" + rgba[y * width * 4:(y + 1) * width * 4] for y in range(height))
-    png = (b"\\x89PNG\\r\\n\\x1a\\n" +
+    rows = b"".join(b"\0" + rgba[y * width * 4:(y + 1) * width * 4] for y in range(height))
+    png = (b"\x89PNG\r\n\x1a\n" +
            chunk(b"IHDR", struct.pack(">2I5B", width, height, 8, 6, 0, 0, 0)) +
            chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
     path.write_bytes(png)
