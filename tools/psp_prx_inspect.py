@@ -95,7 +95,7 @@ def decode_psp_imports(data: bytes, sections: list[tuple], section_names: bytes)
             library_name = None
             if name_location:
                 name_data = data[name_location["file_offset"]:]
-                name_end = name_data.find(b"\\0")
+                name_end = name_data.find(b"\0")
                 if name_end >= 0:
                     library_name = name_data[:name_end].decode("utf-8", "replace")
             nids = []
