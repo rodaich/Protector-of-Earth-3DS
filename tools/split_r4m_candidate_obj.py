@@ -47,8 +47,8 @@ def split_and_convert(source: pathlib.Path, out_dir: pathlib.Path, scale: float=
             for token in vals:
                 fields=token.split("/")
                 vi=int(fields[0]); ti=int(fields[1]) if len(fields)>1 and fields[1] else None
-                local_v=vi-current["v_start"]
-                local_t=ti-current["vt_start"] if ti is not None else None
+                local_v=vi-1-current["v_start"]
+                local_t=ti-1-current["vt_start"] if ti is not None else None
                 if local_v<0 or local_v>=len(positions)-current["v_start"]:
                     raise ValueError(f"line {line_no}: vertex index crosses object boundary")
                 if local_t is not None and (local_t<0 or local_t>=len(uvs)-current["vt_start"]):
