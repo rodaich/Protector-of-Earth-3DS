@@ -13,7 +13,7 @@ class R4MSceneTests(unittest.TestCase):
             # Node record stores candidate signed-16 XYZ and object pointer at +0x2c.
             struct.pack_into("<12I",fi,node,*([0]*8+[100,0xfffffff0,200,obj]))
             struct.pack_into("<12I",fi,obj,*([0]*4+[0]*4+[0x120,0x140,0x160,0x20]))
-            fi[obj+0x10:obj+0x18]=b"Plane44\\0"
+            fi[obj+0x10:obj+0x18]=b"Plane44\0"
             (root/"fi.bin").write_bytes(fi)
             (root/"rel.bin").write_bytes(struct.pack("<2I",0x80000008,node))
             report=extract(root/"fi.bin",root/"rel.bin",root/"out")
