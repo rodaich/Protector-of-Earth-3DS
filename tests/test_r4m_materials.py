@@ -33,7 +33,7 @@ class R4MMaterialTests(unittest.TestCase):
             node,obj,mesh,material,wrapper,texture=0x20,0x80,0x120,0x160,0x1c0,0x200
             struct.pack_into("<12I",fi,node,*([0]*8+[1,2,3,obj]))
             struct.pack_into("<12I",fi,obj,*([0]*8+[mesh,0,0,0]))
-            fi[obj+0x10:obj+0x17]=b"SkyObj\\0"
+            fi[obj+0x10:obj+0x17]=b"SkyObj\0"
             struct.pack_into("<I",fi,mesh,material)
             struct.pack_into("<8I",fi,material,0xffffffff,0,wrapper,0x01080003,0,0xbfbfbfbf,0x3f400000,0x3e800000)
             struct.pack_into("<I",fi,wrapper,0x0062387c)
