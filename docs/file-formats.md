@@ -7,7 +7,7 @@ Este documento registra apenas assinaturas e metadados observados. Não represen
 | ELF32 | Cabeçalho ELF, classe 32-bit, little/big-endian, segmentos e seções | Parser inicial implementado |
 | PSP PRX / `~PSP` | Assinatura no EBOOT.BIN | Contêiner identificado, não descriptografado |
 | `SHT_PSP_REL` | Tipo de seção `0x700000A0` em `.rel.text`; formato de 8 bytes corroborado por PPSSPP/PSPSDK | Parser reconhece par offset/tipo; sem aplicação de relocations |
-| `.lib.stub` / `.lib.ent` | Seções PSP identificadas | Preview hexadecimal; NIDs ainda não decodificados |
+| `.lib.stub` / `.lib.ent` | Estrutura base `SceLibraryStubTable` documentada no PSPSDK | Imports e NIDs brutos decodificados quando os ponteiros resolvem para seções; exports ainda pendentes |
 | `.r4s` / `.r4m` | Extensões e nomes-base no inventário | Desconhecido |
 | `.pmf` | Assinatura PSMF reconhecida pelo scanner | Vídeo PSP candidato; decodificação pendente |
 | `.prx` | Extensão de módulos PSP no inventário | Analisar cabeçalhos e imports individualmente |
@@ -27,7 +27,7 @@ A seção `.rel.text` foi observada com `sh_type=0x700000A0`, tipo específico d
 
 ## Imports e exports
 
-O analisador lista seções cujo nome contém `.lib.stub` ou `.lib.ent` e registra um pequeno preview hexadecimal. O formato de `SceLibraryStubTable`, ponteiros, NIDs e contagens de funções/variáveis ainda precisa ser decodificado e validado em amostras reais.
+O analisador decodifica registros base de `SceLibraryStubTable` em `.lib.stub`: nome da biblioteca, versão, atributos, contagens de funções/variáveis, ponteiros e NIDs brutos. Os ponteiros são resolvidos apenas quando correspondem sem ambiguidade a uma seção ELF com endereço virtual não nulo. Se não resolverem, os valores brutos são preservados e a lista de NIDs fica vazia. Nomes de funções não são inferidos: exigem catálogo de NIDs. `.lib.ent` ainda recebe apenas preview hexadecimal.
 
 ## Política para novos formatos
 
