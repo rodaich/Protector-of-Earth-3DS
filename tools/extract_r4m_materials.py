@@ -32,20 +32,34 @@ def extract(fi_path:pathlib.Path,rel_path:pathlib.Path,out_dir:pathlib.Path)->di
             rows.append({"name":name,"instance_offset":node,"object_offset":obj,"mesh_header_offset":mesh,"material_offset":material,"status":"material pointer out of bounds"})
             continue
         fields=struct.unpack_from("<8I",fi,material)
-        texture=fields[2]
-        is_texture=texture in texture_offsets and texture+0x30<=len(fi)
+        material_target=fields[2]
+        texture=material_target
+        wrapper_offset=None
+        is_texture=False
         width=height=storage=None
-        if is_texture:
+        if texture in texture_offsets and texture+0x30<=len(fi):
             magic,width,height,_,_,_,storage,_,_=struct.unpack_from("<9I",fi,texture)
-            if magic!=TEXTURE_MAGIC: is_texture=False
+            is_texture=(magic==TEXTURE_MAGIC)
+        elif material_target+0x34<=len(fi):
+            wrapper_magic=struct.unpack_from("<I",fi,material_target)[0]
+            if wrapper_magic==0x0062387C:
+                wrapper_offset=material_target
+                candidate=struct.unpack_from("<I",fi,material_target+0x30)[0]
+                if candidate in texture_offsets and candidate+0x30<=len(fi):
+                    magic,width,height,_,_,_,storage,_,_=struct.unpack_from("<9I",fi,candidate)
+                    if magic==TEXTURE_MAGIC:
+                        texture=candidate
+                        is_texture=True
         row={"name":name,"instance_offset":node,"object_offset":obj,"mesh_header_offset":mesh,
              "material_offset":material,"material_words":[f"0x{v:08X}" for v in fields],
-             "texture_offset":texture,"texture_linked":is_texture,
+             "material_target":material_target,"texture_wrapper_offset":wrapper_offset,
+             "texture_offset":texture if is_texture else None,"texture_linked":is_texture,
              "texture_width":width if is_texture else None,"texture_height":height if is_texture else None,
              "texture_storage_code":storage if is_texture else None,
-             "status":"linked to R4M texture relocation" if is_texture else "unresolved/non-texture material target"}
+             "status":"linked through texture wrapper" if is_texture and wrapper_offset is not None else "linked to R4M texture relocation" if is_texture else "unresolved/non-texture material target"}
         rows.append(row)
-        materials.setdefault(material,{"texture_offset":texture,"texture_linked":is_texture,"object_names":[],"instance_count":0})
+        materials.setdefault(material,{"material_target":material_target,"texture_wrapper_offset":wrapper_offset,
+            "texture_offset":texture if is_texture else None,"texture_linked":is_texture,"object_names":[],"instance_count":0})
         materials[material]["instance_count"]+=1
         materials[material]["object_names"].append(name)
     out_dir.mkdir(parents=True,exist_ok=True)
