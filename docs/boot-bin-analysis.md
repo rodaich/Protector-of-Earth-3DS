@@ -109,16 +109,16 @@ Os arquivos são diferentes desde o primeiro byte e diferem em 340 bytes de tama
 
 ## Próximos passos
 
-1. Corrigir e validar o filtro de seções para que apenas `.lib.stub` e `.lib.ent` sejam interpretadas como tabelas, nunca `.rel.lib.stub` ou `.rel.lib.ent`.
-2. Validar e aplicar as relocations PSP em uma imagem de memória temporária, com testes de HI16/LO16, R_MIPS_26 e R_MIPS_32.
-3. Validar os 194 nomes candidatos por biblioteca/firmware e investigar o NID scePower ainda desconhecido.
-4. Desassemblar o código MIPS/Allegrex, começando pelo entry point e pelas rotinas chamadas no boot.
+1. Validar os endereços de destino e as bases de segmento das 38.312 relocations em uma imagem de memória temporária.
+2. Implementar e testar a aplicação de `R_MIPS_32`, `R_MIPS_26` e pares `R_MIPS_HI16`/`R_MIPS_LO16`, preservando o BOOT.BIN original.
+3. Desassemblar o código MIPS/Allegrex após a relocação simulada, começando pelo entry point e pelas rotinas de boot.
+4. Validar os 194 nomes candidatos por biblioteca/firmware e investigar o NID `scePower` ainda desconhecido.
 5. Repetir o pipeline nos módulos PRX do jogo depois de identificar quais estão descriptografados e em formato ELF analisável.
 
 ## Limitações
 
 - A arquitetura MIPS está confirmada pelo cabeçalho ELF; isso, isoladamente, não identifica todas as extensões de instrução Allegrex usadas.
-- NIDs ainda não foram convertidos em nomes de funções.
+- Os 194 nomes candidatos de NID ainda não foram validados por biblioteca/firmware nem transformados em bindings de execução.
 - Não houve descriptografia de `EBOOT.BIN`.
 - Não houve execução do jogo em PSP, emulador ou 3DS.
 - Os dados desta análise são metadados estruturais e não constituem um port jogável.
