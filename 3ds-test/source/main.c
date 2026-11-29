@@ -30,6 +30,7 @@ typedef struct {
     u16 top_height;
     u16 bottom_width;
     u16 bottom_height;
+    bool csv_saved;
 } BenchmarkResults;
 
 static double ticks_to_ms(u64 ticks, bool boost_enabled) {
@@ -120,9 +121,9 @@ static void run_frame_pacing_test(BenchmarkResults *result) {
         : 0.0;
 }
 
-static void save_results_csv(const BenchmarkResults *r) {
+static bool save_results_csv(const BenchmarkResults *r) {
     FILE *file = fopen("sdmc:/3ds/ben10_3ds_benchmark.csv", "a");
-    if (!file) return;
+    if (!file) return false;
 
     fseek(file, 0, SEEK_END);
     if (ftell(file) == 0) {
@@ -135,6 +136,7 @@ static void save_results_csv(const BenchmarkResults *r) {
             r->pacing_ms, r->average_frame_ms, r->measured_fps,
             r->top_width, r->top_height, r->bottom_width, r->bottom_height);
     fclose(file);
+    return true;
 }
 
 static BenchmarkResults run_benchmarks(bool boost_enabled) {
@@ -148,12 +150,12 @@ static BenchmarkResults run_benchmarks(bool boost_enabled) {
     run_memory_test(&result);
     run_framebuffer_test(&result);
     run_frame_pacing_test(&result);
-    save_results_csv(&result);
+    result.csv_saved = save_results_csv(&result);
     return result;
 }
 
-static void draw_results(const BenchmarkResults *r, bool saved) {
-    consoleSelect(NULL);
+static void draw_results(PrintConsole *top, const BenchmarkResults *r) {
+    consoleSelect(top);
     consoleClear();
     printf("BEN 10 | 3DS HARDWARE BENCHMARK\n");
     printf("========================================\n");
@@ -173,22 +175,20 @@ static void draw_results(const BenchmarkResults *r, bool saved) {
            r->top_width, r->top_height, r->bottom_width, r->bottom_height);
     printf("\nBoost requested: %s\n", r->boost_enabled ? "ON (New 3DS mode)" : "OFF (base mode)");
     printf("CSV: sdmc:/3ds/ben10_3ds_benchmark.csv\n");
-    printf("CSV saved: %s\n", saved ? "YES" : "NO (check SD path)");
+    printf("CSV saved: %s\n", r->csv_saved ? "YES" : "NO (check SD path)");
 }
 
 int main(void) {
     gfxInitDefault();
-    consoleInit(GFX_TOP, NULL);
+    PrintConsole *top = consoleInit(GFX_TOP, NULL);
     PrintConsole bottom;
     consoleInit(GFX_BOTTOM, &bottom);
 
     bool boost_enabled = true;
-    bool saved = true;
     BenchmarkResults results = run_benchmarks(boost_enabled);
 
     while (aptMainLoop()) {
-        consoleSelect(NULL);
-        draw_results(&results, saved);
+        draw_results(top, &results);
 
         consoleSelect(&bottom);
         consoleClear();
@@ -209,12 +209,10 @@ int main(void) {
         u32 down = hidKeysDown();
         if (down & KEY_START) break;
         if (down & KEY_X) {
-            save_results_csv(&results);
-            saved = true;
+            results.csv_saved = save_results_csv(&results);
         }
         if (down & KEY_A) {
             results = run_benchmarks(boost_enabled);
-            saved = true;
         }
         if (down & KEY_Y) {
             boost_enabled = !boost_enabled;
