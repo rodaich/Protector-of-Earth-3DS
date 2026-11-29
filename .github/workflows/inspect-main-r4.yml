@@ -9,6 +9,8 @@ on:
       - 'tools/inspect_r4_archive.py'
       - 'tools/extract_r4s_audio.py'
       - 'tools/extract_r4m_textures.py'
+      - 'tools/extract_r4m_scene.py'
+      - 'tests/test_r4m_scene.py'
       - 'tests/test_r4m_textures.py'
       - 'docs/r4-sample-analysis.md'
       - '.github/workflows/inspect-main-r4.yml'
@@ -22,12 +24,15 @@ jobs:
         uses: actions/checkout@v4
       - name: Test R4M texture parser
         run: python3 -m unittest discover -s tests -p 'test_r4m_textures.py' -v
+      - name: Test R4M scene parser
+        run: python3 -m unittest discover -s tests -p 'test_r4m_scene.py' -v
       - name: Inspect R4M and R4S containers
         run: |
           mkdir -p reports/r4m_blocks reports/r4s_blocks
           python3 tools/inspect_r4_archive.py 11_01.r4m -o reports/11_01.r4m.json --extract-dir reports/r4m_blocks
           python3 tools/inspect_r4_archive.py 11_01.r4s -o reports/11_01.r4s.json --extract-dir reports/r4s_blocks
           python3 tools/extract_r4m_textures.py --file-info reports/r4m_blocks/file_info.bin --relocations reports/r4m_blocks/relocations.bin --out reports/r4m_textures
+          python3 tools/extract_r4m_scene.py --file-info reports/r4m_blocks/file_info.bin --relocations reports/r4m_blocks/relocations.bin --out reports/r4m_scene
           python3 tools/extract_r4s_audio.py 11_01.r4s --out reports/r4s_audio
       - name: Upload inspection reports and metadata blocks
         uses: actions/upload-artifact@v4
