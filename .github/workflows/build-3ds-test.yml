@@ -1,0 +1,32 @@
+name: Build Nintendo 3DS test harness
+
+on:
+  push:
+    branches:
+      - prototype/native-3ds-test-harness
+  pull_request:
+    branches:
+      - prototype/native-3ds-test-harness
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:latest
+    steps:
+      - name: Install Nintendo 3DS development libraries
+        run: dkp-pacman -S --noconfirm 3ds-dev
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Compile 3DSX and ELF
+        run: make -C 3ds-test clean all
+      - name: Upload test executables
+        uses: actions/upload-artifact@v4
+        with:
+          name: ben10-3ds-native-test
+          path: |
+            3ds-test/ben10_3ds_test.3dsx
+            3ds-test/ben10_3ds_test.elf
+          if-no-files-found: error
+          retention-days: 14
