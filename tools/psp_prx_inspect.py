@@ -47,7 +47,9 @@ def inspect_elf(data: bytes) -> dict:
     if len(data) < 16 or data[:4] != ELF_MAGIC:
         raise ParseError("assinatura ELF ausente")
     elf_class, encoding = data[4], data[5]
-    if elf_class != 1:
+    if elf_class not in (1, 2):
+        raise ParseError(f"classe ELF inválida: {elf_class}")
+    if elf_class == 2:
         return {"format": "ELF", "class": elf_class, "endianness_id": encoding,
                 "supported": False, "reason": "Este analisador inicial suporta somente ELF32."}
     if encoding not in (1, 2):
