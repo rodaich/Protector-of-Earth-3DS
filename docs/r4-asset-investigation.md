@@ -35,3 +35,45 @@ python3 -m unittest discover -s tests -p 'test_r4_asset_fingerprint.py' -v
 ## Saída de relatório
 
 O relatório diferencia explicitamente `files` (binários realmente lidos) de `metadata_inventory` (metadados sem payload), para não confundir contagem do inventário com fingerprints de arquivos reais.
+
+## Novo caminho: contêiner BIGB / HVS Quantum3
+
+Fontes públicas apontam que os arquivos `.r4m` e `.r4s` usados por Ben 10: Protector of Earth pertencem à família HVS Quantum3 e que os arquivos PSP/PS2 dessa família usam cabeçalho `BIGB`. Uma implementação independente publicada para um título PSP da mesma família descreve um cabeçalho fixo de `0x198` bytes, versão `0xA3`, blocos de metadados e relocations, seguido por blocos de memória/áudio. Isso é uma hipótese de compatibilidade para este jogo, ainda não validada nos payloads originais.
+
+Referências de pesquisa:
+
+- [Implementação pública R4S.cs (Family Guy PSP)](https://gist.github.com/barncastle/c418ab984e7588f43a453eeb10a038f0): descreve os campos do cabeçalho, algoritmo de descompressão e tags RIFF conhecidas.
+- [HCS64, lista de formatos HVS Quantum3](https://www.hcs64.com/mboard/forum.php?showpage=345&showthread=): relaciona `.r4m/.r4s` e cita explicitamente Ben 10: Protector of Earth entre os jogos que precisam de suporte.
+- [ResHax, tópico Ben 10 PSP](https://reshax.com/forum/6-audio-file-formats/): relata cabeçalho `BIGB` nos arquivos `.r4m/.r4s` do PSP e `.psm/.pss` do PS2.
+
+### Layout candidato do cabeçalho
+
+| Offset | Campo |
+|---:|---|
+| `0x00` | Magic `BIGB` |
+| `0x04` | Offset dos dados |
+| `0x08` | Versão (referência: `0xA3`) |
+| `0x0C` | Flag/plataforma (referência: `1`) |
+| `0x10` | Descrição, 0x40 bytes |
+| `0x50` | Autor, 0x2C bytes |
+| `0x7C` | Tamanho do bloco de áudio stream |
+| `0x80` | Tamanho do bloco de arquivos de áudio |
+| `0x84` | File-info descomprimido |
+| `0x88` | Relocations descomprimido |
+| `0x8C` | File-info comprimido |
+| `0x90` | Relocations comprimido |
+| `0x94` | Argumentos de build, 0x104 bytes |
+
+Em `data_offset`, a implementação de referência lê quatro `uint32`: dois campos ainda não identificados, tamanho do memory stream e fim da região comprimida em unidades de `0x800` bytes. Em seguida aparecem os blocos file-info e relocation. O memory stream começa em `compressed_block_end << 11`; blocos de memória e áudio seguintes são alinhados em `0x800` bytes.
+
+### Descompressão candidata
+
+O bloco comprimido usa comandos de literal, repetição de byte e back-reference. O inspetor implementado reproduz a semântica de cópia snapshot observada na implementação pública e impõe limites de tamanho e leitura. Back-references que exigem cópia sobreposta são rejeitadas até que um binário do Ben 10 confirme a semântica exata.
+
+### Ferramenta adicionada
+
+```sh
+python3 tools/inspect_r4_archive.py USRDIR/05_05.r4s -o 05_05.report.json --extract-dir 05_05.blocks
+```
+
+O relatório inclui campos do cabeçalho, hashes dos blocos, contagem de relocations, tipos especiais e ocorrências de FourCC conhecidos (`geom`, `WAVE`, `data`, entre outros). Ele não aplica relocations nem converte modelos/texturas. Os testes usam um arquivo sintético e validam os comandos de descompressão; isso valida o parser, não a compatibilidade com os arquivos reais do jogo.
