@@ -241,26 +241,26 @@ int main(void) {
             fps_start = now;
             consoleSelect(&bottom_console);
             consoleClear();
-            printf("BEN 10: PROTECTOR OF EARTH | 3DS\\n");
-            printf("Citro3D / PICA200 | FPS: %.0f\\n\\n", fps_estimate);
+            printf("BEN 10: PROTECTOR OF EARTH | 3DS\n");
+            printf("Citro3D / PICA200 | FPS: %.0f\n\n", fps_estimate);
             if (game_state == STATE_TITLE) {
-                printf("========== MENU PRINCIPAL =========\\n\\n");
-                printf("          BEN 10\\n     PROTECTOR OF EARTH\\n\\n");
-                printf("       [ A ] INICIAR\\nSTART: sair\\n");
+                printf("========== MENU PRINCIPAL =========\n\n");
+                printf("          BEN 10\n     PROTECTOR OF EARTH\n\n");
+                printf("       [ A ] INICIAR\nSTART: sair\n");
             } else if (game_state == STATE_LEVELS) {
-                printf("========== SELECAO DE FASES =========\\n\\n");
+                printf("========== SELECAO DE FASES =========\n\n");
                 for (int i = 0; i < 3; ++i)
-                    printf("%s %d. %s\\n   %s\\n", i == selected_stage ? ">" : " ", i + 1, stage_names[i], stage_status[i]);
-                printf("\\nD-Pad: escolher | A: entrar\\nB: voltar\\n");
+                    printf("%s %d. %s\n   %s\n", i == selected_stage ? ">" : " ", i + 1, stage_names[i], stage_status[i]);
+                printf("\nD-Pad: escolher | A: entrar\nB: voltar\n");
             } else if (game_state == STATE_PAUSED) {
-                printf("================ PAUSA ================\\n\\nA: continuar\\nB: selecao de fases\\n");
+                printf("================ PAUSA ================\n\nA: continuar\nB: selecao de fases\n");
             } else if (game_state == STATE_STAGE_CLEAR) {
-                printf("============= FASE CONCLUIDA ===========\\n\\nCANYON LOOKOUT\\nINIMIGO DERROTADO!\\nA: voltar a selecao\\n");
+                printf("============= FASE CONCLUIDA ===========\n\nCANYON LOOKOUT\nINIMIGO DERROTADO!\nA: voltar a selecao\n");
             } else {
-                printf("FASE 1: CANYON LOOKOUT\\nCircle Pad/D-Pad: mover\\nA: atacar | X: reiniciar inimigo\\nB: pausar | START: sair\\n");
-                printf("Vida do inimigo: %d / 5\\n", enemy_hp);
-                printf("Malha PPMG SD: %s\\n", player_mesh_loaded ? "carregada" : "ausente");
-                printf("Cenario/personagens ainda provisorios.\\n");
+                printf("FASE 1: CANYON LOOKOUT\nCircle Pad/D-Pad: mover\nA: atacar | X: reiniciar inimigo\nB: pausar | START: sair\n");
+                printf("Vida do inimigo: %d / 5\n", enemy_hp);
+                printf("Malha PPMG SD: %s\n", player_mesh_loaded ? "carregada" : "ausente");
+                printf("Cenario/personagens ainda provisorios.\n");
             }
         }
         gspWaitForVBlank();
