@@ -77,6 +77,8 @@ O campo 0x19E aparece repetidamente no cabeçalho de alguns objetos, mas ainda n
 
 O pipeline também divide o OBJ por objeto e converte os candidatos que cabem no contrato PPMG v1. Cada arquivo PPMG pode ser usado isoladamente no harness 3DS como `player.ppmg`, mas isso testa a leitura e a apresentação de um objeto candidato, não prova que a topologia triangle-strip esteja correta nem que a fase inteira esteja reconstruída.
 
+Na execução [reproduzível do pipeline R4M](https://github.com/rodaich/Protector-of-Earth-3DS/actions/runs/46322718617), os **108 objetos candidatos foram convertidos para 108 arquivos PPMG v1, sem objetos ignorados**. A build 3DSX/ELF do harness também passou em [seu workflow](https://github.com/rodaich/Protector-of-Earth-3DS/actions/runs/46322718647). Um objeto de teste foi separado para o cartão SD, mas ainda depende de validação visual no Azahar ou em hardware.
+
 Os dois primeiros uint16 têm distribuição compatível com coordenadas UV; o exportador os preserva junto com RGBA8 e XYZ float32. O exportador OBJ gera **5.743 triângulos candidatos** sob a hipótese de triangle strip, alternando a orientação e removendo triângulos degenerados. Ele associa MTL/PNG a partir do mapa de materiais, mas não deve ser tratado como geometria final até validar o modo primitivo, a escala UV e as transformações.
 
 ### R4M: associação entre objetos, materiais e texturas
