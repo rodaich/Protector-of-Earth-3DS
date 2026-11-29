@@ -6,8 +6,8 @@ from pathlib import Path
 from tools.psp_prx_inspect import ParseError, inspect_elf, inspect_file
 
 
-def make_minimal_elf32(machine=8):
-    names = b"\0.shstrtab\0.text\0"
+def make_minimal_elf32(machine=8, with_psp_rel=False):
+    names = b"\0.shstrtab\0.text\0.rel.text\0" if with_psp_rel else b"\0.shstrtab\0.text\0"
     phoff, phentsize, phnum = 52, 32, 1
     text_off = 0x100
     rel_off = text_off + 4
