@@ -45,7 +45,10 @@ class InspectorTests(unittest.TestCase):
         result = inspect_elf(make_minimal_elf32(with_psp_rel=True))
         self.assertEqual(result["relocation_total"], 1)
         self.assertEqual(result["relocation_tables"][0]["kind"], "PSP_REL")
-        sample = result["relocation_tables"][0]["samples"][0]\n        self.assertEqual(sample["type"], 2)\n        self.assertEqual(sample["raw_info"], "0x2")\n        self.assertNotIn("symbol_index", sample)
+        sample = result["relocation_tables"][0]["samples"][0]
+        self.assertEqual(sample["type"], 2)
+        self.assertEqual(sample["raw_info"], "0x2")
+        self.assertNotIn("symbol_index", sample)
 
     def test_reads_other_machine(self):
         result = inspect_elf(make_minimal_elf32(machine=40))
