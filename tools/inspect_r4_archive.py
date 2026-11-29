@@ -101,10 +101,8 @@ def decode_block(stored, compressed_size, decompressed_size, label):
         }
     if len(stored) < compressed_size:
         raise R4FormatError(label + " compressed block is truncated")
-    return decompress_hvs_lz(stored[:compressed_size], decompressed_size)[0], {
-        "mode": "hvs-lz",
-        **decompress_hvs_lz(stored[:compressed_size], decompressed_size)[1],
-    }
+    decoded, stats = decompress_hvs_lz(stored[:compressed_size], decompressed_size)
+    return decoded, {"mode": "hvs-lz", **stats}
 
 
 def inspect(path, extract_dir=None):
