@@ -34,7 +34,6 @@ static PrintConsole bottom_console;
 static float player_x = 0.0f, player_z = 0.0f;
 static float enemy_x = 2.2f, enemy_z = -1.5f;
 static int enemy_hp = 5;
-static unsigned int frame_count = 0;
 static float fps_estimate = 0.0f;
 
 static void draw_box(float x, float y, float z, float sx, float sy, float sz,
@@ -50,7 +49,7 @@ static void draw_box(float x, float y, float z, float sx, float sy, float sz,
 }
 
 static void init_scene(void) {
-    shader_dvlb = DVLB_ParseFile((u32*)ben10_vshader_shbin, ben10_vshader_shbin_size);
+    shader_dvlb = DVLB_ParseFile((u32*)ben10_shbin, ben10_shbin_size);
     shaderProgramInit(&shader_program);
     shaderProgramSetVsh(&shader_program, &shader_dvlb->DVLE[0]);
     C3D_BindProgram(&shader_program);
