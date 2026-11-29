@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse, csv, hashlib, json, pathlib, struct
 
 def clean_name(data: bytes) -> str:
-    raw = data.split(b"\\0", 1)[0]
+    raw = data.split(b"\0", 1)[0]
     return raw.decode("ascii", "replace") if raw and all(32 <= x < 127 for x in raw) else ""
 
 def extract(file_info_path: pathlib.Path, relocation_path: pathlib.Path, out_dir: pathlib.Path) -> dict:
