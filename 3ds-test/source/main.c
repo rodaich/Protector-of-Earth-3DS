@@ -38,7 +38,7 @@ static double ticks_to_ms(u64 ticks, bool boost_enabled) {
 }
 
 static void run_cpu_test(BenchmarkResults *result) {
-    u32 value = 0xBen100u;
+    u32 value = 0xBE1100u;
     u64 start = svcGetSystemTick();
 
     for (u32 i = 0; i < CPU_ITERATIONS; ++i) {
