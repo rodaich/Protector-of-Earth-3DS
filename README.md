@@ -20,7 +20,7 @@ O objetivo final é uma adaptação nativa para o hardware do 3DS. Binários PSP
 - [x] Identificação preliminar de vídeos PSMF e módulos PRX por assinatura.
 - [x] Registro de configurações e catálogo de níveis fornecidos durante a análise.
 - [x] Builder de relatórios com agrupamento de arquivos `.r4s`/`.r4m` por nome-base.
-- [ ] Confirmar a estrutura interna dos formatos `.r4s` e `.r4m`.
+- [x] Validar a estrutura externa BIGB e descomprimir blocos de amostras reais R4S/R4M.\n- [ ] Decodificar relocations e recursos internos de R4M/R4S.
 - [ ] Investigar tabelas de recursos, texturas, modelos, animações e áudio.
 - [ ] Mapear chamadas e dependências relevantes do executável PSP.
 - [ ] Definir arquitetura de gameplay, renderização e áudio para o 3DS.
@@ -43,7 +43,7 @@ Os nomes-base coincidentes entre arquivos `.r4s` e `.r4m` foram agrupados pelo b
 
 O relatório ELF de referência identificou `SYSDIR/BOOT.BIN` como ELF32 little-endian, máquina MIPS. O `EBOOT.BIN` principal foi reconhecido pela assinatura `PSP_SCE_PRX`; isso não significa que esteja descriptografado ou pronto para análise estática comum.
 
-## Ferramenta: POE3DS Builder
+## Investigação dos formatos R4M/R4S\n\nAs amostras reais `11_01.r4m` e `11_01.r4s` já foram analisadas via GitHub Actions. O R4S contém 38 registros WAVE com 258.768 bytes de payload de áudio extraídos sem conversão destrutiva; o codec ainda está em investigação. O R4M identifica a fase Canyon Lookout, mas sua geometria e tabela de recursos ainda não foram decodificadas. Consulte [o relatório técnico das amostras](docs/r4-sample-analysis.md) e a [execução reproduzível do workflow](https://github.com/rodaich/Protector-of-Earth-3DS/actions/runs/46320914558).\n\n## Ferramenta: POE3DS Builder
 
 O builder usa somente a biblioteca padrão do Python e não altera os arquivos de origem.
 
