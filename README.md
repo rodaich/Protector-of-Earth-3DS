@@ -47,7 +47,7 @@ Para comparar os dois arquivos byte a byte:
 python3 tools/psp_prx_inspect.py /caminho/BOOT.BIN --compare /caminho/BOOT.BIN /caminho/EBOOT.BIN --json boot-eboot-compare.json
 ```
 
-O relatório inclui SHA-256, cabeçalho ELF, segmentos, seções, contagens de símbolos/relocations, imports .lib.stub e NIDs brutos quando os ponteiros resolvem sem ambiguidade para seções ELF. O parser não descriptografa PRX, não converte NIDs em nomes, não decodifica completamente exports .lib.ent, não aplica relocations e não desassembla código. A leitura dos imports foi testada com fixtures sintéticas; ainda precisa ser validada no BOOT.BIN original.
+O relatório inclui SHA-256, cabeçalho ELF, segmentos, seções, contagens de símbolos/relocations, imports .lib.stub, exports .lib.ent, NIDs e endereços brutos quando os ponteiros resolvem sem ambiguidade para seções ELF. O parser não descriptografa PRX, não converte NIDs em nomes, não resolve nomes de NIDs, não aplica relocations e não desassembla código. A leitura dos imports foi testada com fixtures sintéticas; ainda precisa ser validada no BOOT.BIN original.
 
 Execute os testes:
 
@@ -76,7 +76,7 @@ A CI confirmou compilações anteriores do harness. Isso comprova compilação n
 - `BOOT.BIN`: tamanho observado de 1.419.532 bytes. A diferença de 340 bytes ainda não foi explicada.
 - Bibliotecas PSP foram identificadas nominalmente, mas NIDs, stubs e funções ainda não foram mapeados por completo.
 
-Mais detalhes: [notas de pesquisa](docs/research-notes.md), [formato das tabelas de importação PSP](docs/psp-imports.md).
+Mais detalhes: [notas de pesquisa](docs/research-notes.md), [formato das tabelas PSP](docs/psp-imports.md).
 
 ## Build do homebrew 3DS
 
@@ -141,7 +141,7 @@ Não publique ISO/CSO, dumps de executáveis, vídeos, músicas, texturas, model
 ## Documentação
 
 - [Notas de pesquisa](docs/research-notes.md)
-- [Formatos de arquivo](docs/file-formats.md)\n- [Tabelas de importação PSP e NIDs](docs/psp-imports.md)
+- [Formatos de arquivo](docs/file-formats.md)\n- [Tabelas PSP: imports, exports e NIDs](docs/psp-imports.md)
 - [Arquitetura](docs/architecture.md)
 - [Roadmap](docs/porting-roadmap.md)
 
