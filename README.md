@@ -56,30 +56,30 @@ Execute os testes:
 python3 -m unittest discover -s tests -v
 ```
 
-### Homebrew nativo de benchmark
+### Protótipo nativo 3D de gameplay
 
-- [x] Aplicativo nativo em C com libctru, duas telas e controles.
-- [x] Benchmark de carga inteira na CPU ARM11 com temporização por `svcGetSystemTick()`.
-- [x] Benchmark de cópia de memória RAM com checksum para impedir eliminação do trabalho.
-- [x] Teste de preenchimento dos framebuffers superior/inferior e apresentação sincronizada.
-- [x] Medição da cadência de VBlank, tempo médio por quadro e FPS estimado.
-- [x] Alternância do boost New 3DS por `osSetSpeedupEnable()`.
-- [x] Exportação de resultados CSV para `sdmc:/3ds/ben10_3ds_benchmark.csv`.
-- [x] GitHub Actions compila e publica o `.3dsx` e o `.elf`.
-- [ ] Validar os números em hardware New 3DS físico e Azahar.
-- [ ] Adicionar benchmark de draw calls e fill-rate real com Citro3D.
+- [x] Aplicativo nativo em C com libctru e Citro3D.
+- [x] Shader PICA200 para transformação de vértices e cor.
+- [x] Geometria 3D procedural renderizada pela GPU, com depth buffer.
+- [x] Arena, personagem placeholder e inimigo placeholder.
+- [x] Movimento por D-Pad, ataque por A e reinício do inimigo por X.
+- [x] Inimigo persegue o personagem; ataque reduz a vida quando está próximo.
+- [x] GitHub Actions compila o executável 3DSX e ELF.
+- [ ] Validar a inicialização e controles no Azahar.
+- [ ] Validar em New Nintendo 3DS físico.
+- [ ] Substituir placeholders por malhas/texturas originais convertidas.
 
-O benchmark mede CPU, cópia de RAM, preenchimento de framebuffer por CPU e sincronização de tela. Ele **não** executa código PSP, não mede a GPU 3D por Citro3D e não representa ainda o desempenho do jogo final. O boost é solicitado pela API do sistema. A conversão dos ticks permanece em `SYSCLOCK_ARM11`, pois essa é a frequência documentada de `svcGetSystemTick()`; não se deve converter os ticks usando o clock de CPU acelerado.
+O protótipo usa Citro3D/PICA200 para renderização 3D real. Personagem, inimigo e arena são formas procedurais temporárias, não modelos extraídos do jogo. O loop ainda é uma prova inicial de gameplay, não o port completo.
 
-### Como testar no console
+### Como testar o protótipo
 
 1. Abra [Actions: Build Nintendo 3DS test harness](https://github.com/rodaich/Protector-of-Earth-3DS/actions/workflows/build-3ds-test.yml).
-2. Baixe o artifact `ben10-3ds-native-test` de uma execução concluída com sucesso.
-3. Extraia `ben10_3ds_test.3dsx` e copie para `/3ds/` no cartão SD.
-4. Inicie pelo Homebrew Launcher. O benchmark roda automaticamente.
-5. Pressione `Y` para alternar boost New 3DS e repetir, `A` para repetir e `X` para salvar novamente o CSV. `START` encerra.
+2. Baixe o artifact da execução concluída com sucesso.
+3. Extraia `ben10_3ds_game.3dsx` e copie para `/3ds/` no cartão SD.
+4. Inicie pelo Homebrew Launcher.
+5. Use D-Pad para mover, A para atacar quando estiver perto do inimigo, X para reiniciar o inimigo e START para sair.
 
-O CSV fica em `/3ds/ben10_3ds_benchmark.csv` e permite comparar medições entre execuções.
+A build da CI comprova compilação. A inicialização em Azahar e em hardware físico ainda precisa ser verificada separadamente.
 
 ### Executáveis PSP examinados
 
@@ -139,7 +139,7 @@ Saídas esperadas:
 - [citro3d](https://github.com/devkitPro/citro3d)
 - [citro2d](https://github.com/devkitPro/citro2d)
 
-Veja [arquitetura](docs/architecture.md), [formatos](docs/file-formats.md) e [roadmap](docs/porting-roadmap.md).
+Veja o [plano da primeira fatia 3D jogável](docs/vertical-slice-plan.md), [arquitetura](docs/architecture.md), [formatos](docs/file-formats.md) e [roadmap](docs/porting-roadmap.md).
 
 ## Inventário histórico de referência
 
