@@ -36,6 +36,14 @@ Cada registro WAVE contém um chunk `strm` com offset e tamanho no bloco de áud
 
 Os registros reportam `format_tag=0x0600`, mono, 4 bits por amostra e taxas de amostragem variáveis. **O codec não foi identificado com segurança.** A [referência pública de HVS](https://gist.github.com/barncastle/c418ab984e7588f43a453eeb10a038f0) descreve os chunks WAVE/AMPC e o bloco de áudio separado, além de classificar tipos de relocation de áudio e parâmetros AMPC. Os arquivos extraídos são payloads brutos, não WAVs reproduzíveis. Não foi criado um cabeçalho WAV artificial nem foi feita conversão de áudio.
 
+### R4M: texturas CLUT4/CLUT8 extraídas
+
+A análise dos 22 registros `0x80000001` encontrou um cabeçalho de textura repetível com magic `0x00623800`, largura/altura, ponteiro da paleta, código de armazenamento e ponteiro dos índices. Os códigos observados são `4` e `5`. O PSPSDK documenta esses valores como `GU_PSM_T4` (CLUT4) e `GU_PSM_T8` (CLUT8), respectivamente: [tabela de comandos de textura do PSP](https://github.com/pspdev/pspsdk/blob/master/src/gu/doc/commands.txt) e [documentação de formatos de imagem PPSSPP](https://www.ppsspp.org/docs/psp-hardware/gpu/image-formats/).
+
+O tamanho das paletas também bate com 16 entradas RGBA para T4 e 256 entradas RGBA para T8. O extrator `tools/extract_r4m_textures.py` usa essa estrutura para separar paletas e índices, desfazer o swizzle PSP em blocos de 16 bytes por 8 linhas e gerar PNGs de inspeção. Para CLUT4, exporta as duas ordens de nibble porque a ordem correta ainda precisa ser confirmada por comparação com uma referência renderizada.
+
+**Resultado:** 22 registros extraídos, incluindo texturas de 64×64, 128×64, 128×128 e 256×256. A identificação T4/T8 é sustentada pelos códigos oficiais do PSP SDK; a interpretação dos campos de ponteiro/paleta foi inferida dos registros reais de Ben 10 e validada pelos tamanhos e limites de todos os payloads. O pipeline não afirma ainda que a renderização de cada textura esteja 100% fiel.
+
 ### R4M: dados de fase ainda não decodificados
 
 O cabeçalho identifica a descrição `Canyon Lookout`. O campo de build registra:
@@ -64,10 +72,10 @@ python3 tools/extract_r4s_audio.py 11_01.r4s --out r4s_audio
 
 1. Interpretar os 22 registros AMPC e a relação entre `amc`, `amm` e `ams`.
 2. Identificar o codec real de `0x0600` por evidência do formato/decoder do jogo, depois validar um decodificador independente.
-3. Modelar a tabela de recursos do R4M e mapear os offsets/references para identificar buffers de vértices, índices, materiais e colisão.
+3. Decodificar a estrutura dos 124 registros `0x80000008` e a cadeia de ponteiros para objetos `PlaneXX`, para identificar buffers de vértices, índices, materiais e colisão.
 4. Decodificar as relocations em uma representação simbólica, sem aplicá-las até que os tipos e bases sejam confirmados.
 5. Comparar amostras de outras fases para distinguir estruturas globais de estruturas específicas do nível.
 
 ## Limites desta etapa
 
-A inspeção confirma a estrutura externa BIGB e a extração dos blocos. Ela não equivale a um loader completo do jogo: não aplica relocations, não reconstrói objetos de cena, não decodifica malhas ou texturas e não executa a fase no Nintendo 3DS. O protótipo 3DS permanece separado desse pipeline de engenharia reversa.
+A inspeção confirma a estrutura externa BIGB e a extração dos blocos. Ela não equivale a um loader completo do jogo: não aplica relocations, não reconstrói objetos de cena, não reconstrói a malha completa nem executa a fase no Nintendo 3DS. A extração CLUT4/CLUT8 já gera texturas de inspeção, mas ainda falta validar a apresentação final e associá-las aos materiais da geometria. O protótipo 3DS permanece separado desse pipeline de engenharia reversa.
