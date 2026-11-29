@@ -86,14 +86,25 @@ O novo tools/extract_r4m_materials.py publica o mapa por instância e por materi
 ## Ferramentas no repositório
 
 - `tools/inspect_r4_archive.py`: valida cabeçalho BIGB, descomprime file-info e relocations e extrai os blocos de memória/áudio sem modificá-los.
-- `tools/extract_r4s_audio.py`: extrai payloads WAVE brutos do R4S.\n- `tools/extract_r4m_textures.py`: extrai paletas e texturas CLUT4/CLUT8, incluindo des-swizzle PSP.\n- `tools/extract_r4m_scene.py`: lista instâncias e nomes de objeto.\n- `tools/extract_r4m_vertices.py`: exporta os buffers candidatos em PLY, preservando UV, cor e posição.\n- `tools/extract_r4m_materials.py`: resolve materiais, wrappers e referências de textura.\n- `tools/extract_r4m_mesh_candidates.py`: gera OBJ/MTL com topologia triangle-strip hipotética.\n- `.github/workflows/inspect-main-r4.yml`: executa os testes e a extração das amostras na branch `main`.
+- `tools/extract_r4s_audio.py`: extrai payloads WAVE brutos do R4S.
+- `tools/extract_r4m_textures.py`: extrai paletas e texturas CLUT4/CLUT8, incluindo des-swizzle PSP.
+- `tools/extract_r4m_scene.py`: lista instâncias e nomes de objeto.
+- `tools/extract_r4m_vertices.py`: exporta os buffers candidatos em PLY, preservando UV, cor e posição.
+- `tools/extract_r4m_materials.py`: resolve materiais, wrappers e referências de textura.
+- `tools/extract_r4m_mesh_candidates.py`: gera OBJ/MTL com topologia triangle-strip hipotética.
+- `.github/workflows/inspect-main-r4.yml`: executa os testes e a extração das amostras na branch `main`.
 
 Para reproduzir localmente:
 
 ```sh
 python3 tools/inspect_r4_archive.py 11_01.r4m -o 11_01.r4m.json --extract-dir r4m_blocks
 python3 tools/inspect_r4_archive.py 11_01.r4s -o 11_01.r4s.json --extract-dir r4s_blocks
-python3 tools/extract_r4s_audio.py 11_01.r4s --out r4s_audio\npython3 tools/extract_r4m_textures.py --file-info r4m_blocks/file_info.bin --relocations r4m_blocks/relocations.bin --out r4m_textures\npython3 tools/extract_r4m_scene.py --file-info r4m_blocks/file_info.bin --relocations r4m_blocks/relocations.bin --out r4m_scene\npython3 tools/extract_r4m_vertices.py --file-info r4m_blocks/file_info.bin --relocations r4m_blocks/relocations.bin --out r4m_vertices\npython3 tools/extract_r4m_materials.py --file-info r4m_blocks/file_info.bin --relocations r4m_blocks/relocations.bin --out r4m_materials\npython3 tools/extract_r4m_mesh_candidates.py --file-info r4m_blocks/file_info.bin --relocations r4m_blocks/relocations.bin --material-map r4m_materials/material_texture_map.json --texture-manifest r4m_textures/textures_manifest.json --texture-dir r4m_textures --out r4m_mesh_candidates
+python3 tools/extract_r4s_audio.py 11_01.r4s --out r4s_audio
+python3 tools/extract_r4m_textures.py --file-info r4m_blocks/file_info.bin --relocations r4m_blocks/relocations.bin --out r4m_textures
+python3 tools/extract_r4m_scene.py --file-info r4m_blocks/file_info.bin --relocations r4m_blocks/relocations.bin --out r4m_scene
+python3 tools/extract_r4m_vertices.py --file-info r4m_blocks/file_info.bin --relocations r4m_blocks/relocations.bin --out r4m_vertices
+python3 tools/extract_r4m_materials.py --file-info r4m_blocks/file_info.bin --relocations r4m_blocks/relocations.bin --out r4m_materials
+python3 tools/extract_r4m_mesh_candidates.py --file-info r4m_blocks/file_info.bin --relocations r4m_blocks/relocations.bin --material-map r4m_materials/material_texture_map.json --texture-manifest r4m_textures/textures_manifest.json --texture-dir r4m_textures --out r4m_mesh_candidates
 ```
 
 ## Próximos passos técnicos
@@ -102,7 +113,8 @@ python3 tools/extract_r4s_audio.py 11_01.r4s --out r4s_audio\npython3 tools/extr
 2. Identificar o codec real de `0x0600` por evidência do formato/decoder do jogo, depois validar um decodificador independente.
 3. Validar se os registros de 20 bytes são UV16 + RGBA8 + XYZ float32 e confirmar o modo de desenho triangle strip contra o loader original/uma captura do PSP.
 4. Decodificar as relocations em uma representação simbólica, sem aplicá-las até que os tipos e bases sejam confirmados.
-5. Decodificar os descritores `PlaneXX` e as cadeias de ponteiros para obter buffers de vértices/índices.\n6. Decodificar o formato de conectividade/índices e os estados de material para reconstruir submeshes texturizados.
+5. Confirmar a hipótese triangle strip e descobrir a conectividade real dos submeshes.
+6. Identificar transformações, normais, estados de material e parâmetros de renderização.
 7. Comparar amostras de outras fases para distinguir estruturas globais de estruturas específicas do nível.
 
 ## Limites desta etapa
