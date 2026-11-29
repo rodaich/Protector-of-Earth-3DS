@@ -100,7 +100,7 @@ def scan(root: pathlib.Path) -> dict[str, object]:
             "signature_hits": sum(len(item["signatures"]) for item in items),
             "entropy_mean": round(statistics.mean(float(item["entropy"]) for item in items), 4),
         }
-    return {
+    report: dict[str, object] = {
         "format": "r4-asset-fingerprint-v1",
         "root": str(root),
         "file_count": len(records),
@@ -112,6 +112,28 @@ def scan(root: pathlib.Path) -> dict[str, object]:
             "Embedded signatures are reported only in the first MiB of each file.",
         ],
     }
+    # Some repository snapshots contain the scanner's inventory but omit the
+    # copyrighted game payload itself. Preserve that evidence without pretending
+    # that metadata is equivalent to raw binary fingerprints.
+    inventory_path = root / "asset_summary.json"
+    if not records and inventory_path.is_file():
+        inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
+        counts = inventory.get("extension_counts", {})
+        r4_counts = {ext: count for ext, count in counts.items() if ext.lower() in {".r4s", ".r4m"}}
+        report["metadata_inventory"] = {
+            "source": "asset_summary.json",
+            "raw_files_present": 0,
+            "expected_r4_counts": r4_counts,
+            "metadata_only": True,
+            "asset_candidates": [
+                item for item in inventory.get("asset_candidates", [])
+                if str(item.get("extension", "")).lower() in {".r4s", ".r4m"}
+            ],
+        }
+        report["notes"].append(
+            "Raw R4S/R4M payloads were not present in this checkout; counts come from metadata only."
+        )
+    return report
 
 
 def main(argv: Iterable[str] | None = None) -> int:
