@@ -1,0 +1,22 @@
+# Local game dumps and copyrighted assets
+/game-input/
+/game-originals/
+/PSP_GAME/
+/SYSDIR/
+/USRDIR/
+/*.iso
+/*.cso
+/*.rar
+/*.7z
+/*.zip
+
+# Build outputs
+/3ds-test/build/
+/3ds-test/*.elf
+/3ds-test/*.3dsx
+/3ds-test/*.smdh
+
+# Local reports
+/poe3ds_report/
+__pycache__/
+*.py[cod]
