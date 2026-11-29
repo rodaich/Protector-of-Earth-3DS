@@ -122,18 +122,29 @@ def inspect_elf(data: bytes) -> dict:
             counts, samples = Counter(), []
             raw = checked_slice(data, offset, size, f"relocations {name or index}")
             for pos in range(0, size, stride):
-                if stype != SHT_RELA:
+                if stype == SHT_RELA:
+                    r_offset, r_info, addend = struct.unpack_from(endian + "IIi", raw, pos)
+                    r_type, sym_index = r_info & 0xFF, r_info >> 8
+                else:
                     r_offset, r_info = struct.unpack_from(endian + "II", raw, pos)
                     addend = None
-                else:
-                    r_offset, r_info, addend = struct.unpack_from(endian + "IIi", raw, pos)
-                r_type, sym_index = r_info & 0xFF, r_info >> 8
+                    if stype == SHT_PSP_REL:
+                        # PSP SHT_PSP_REL stores the MIPS relocation type in
+                        # the low byte; the remaining r_info bits are not an
+                        # ELF symbol index.
+                        r_type, sym_index = r_info & 0xFF, None
+                    else:
+                        r_type, sym_index = r_info & 0xFF, r_info >> 8
                 counts[str(r_type)] += 1
                 if len(samples) < 8:
-                    samples.append({"offset": hex(r_offset), "symbol_index": sym_index,
-                                    "type": r_type, "addend": addend})
+                    sample = {"offset": hex(r_offset), "type": r_type, "addend": addend,
+                              "raw_info": hex(r_info)}
+                    if sym_index is not None:
+                        sample["symbol_index"] = sym_index
+                    samples.append(sample)
             relocations.append({"section": name, "kind": "PSP_REL" if stype == SHT_PSP_REL else ("REL" if stype == SHT_REL else "RELA"),
-                "format_assumption": "Entrada interpretada provisoriamente como Elf32_Rel de 8 bytes; validar contra o formato PRX/PSP.",
+                "format_assumption": ("PSP PRX relocation: 8-byte offset/type pair; low byte of r_info is the MIPS relocation type."
+                                      if stype == SHT_PSP_REL else "ELF32 REL/RELA encoding."),
                 "target_section_index": info, "symbol_table_section_index": link,
                 "entry_count": size // stride,
                 "relocation_type_counts": dict(sorted(counts.items(), key=lambda item: int(item[0]))),
