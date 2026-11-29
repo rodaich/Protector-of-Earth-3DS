@@ -75,6 +75,8 @@ O novo tools/extract_r4m_vertices.py exporta essas posições em r4m_scene_point
 
 O campo 0x19E aparece repetidamente no cabeçalho de alguns objetos, mas ainda não foi identificado como formato, contagem ou estado de renderização. A reconstrução de triângulos exige localizar a tabela de índices e entender como cada submesh referencia materiais e buffers.
 
+O pipeline também divide o OBJ por objeto e converte os candidatos que cabem no contrato PPMG v1. Cada arquivo PPMG pode ser usado isoladamente no harness 3DS como `player.ppmg`, mas isso testa a leitura e a apresentação de um objeto candidato, não prova que a topologia triangle-strip esteja correta nem que a fase inteira esteja reconstruída.
+
 Os dois primeiros uint16 têm distribuição compatível com coordenadas UV; o exportador os preserva junto com RGBA8 e XYZ float32. O exportador OBJ gera **5.743 triângulos candidatos** sob a hipótese de triangle strip, alternando a orientação e removendo triângulos degenerados. Ele associa MTL/PNG a partir do mapa de materiais, mas não deve ser tratado como geometria final até validar o modo primitivo, a escala UV e as transformações.
 
 ### R4M: associação entre objetos, materiais e texturas
@@ -92,6 +94,7 @@ O novo tools/extract_r4m_materials.py publica o mapa por instância e por materi
 - `tools/extract_r4m_vertices.py`: exporta os buffers candidatos em PLY, preservando UV, cor e posição.
 - `tools/extract_r4m_materials.py`: resolve materiais, wrappers e referências de textura.
 - `tools/extract_r4m_mesh_candidates.py`: gera OBJ/MTL com topologia triangle-strip hipotética.
+- `tools/split_r4m_candidate_obj.py`: separa os objetos do OBJ e converte cada candidato para PPMG v1, respeitando os limites do leitor 3DS.
 - `.github/workflows/inspect-main-r4.yml`: executa os testes e a extração das amostras na branch `main`.
 
 Para reproduzir localmente:
@@ -105,6 +108,7 @@ python3 tools/extract_r4m_scene.py --file-info r4m_blocks/file_info.bin --reloca
 python3 tools/extract_r4m_vertices.py --file-info r4m_blocks/file_info.bin --relocations r4m_blocks/relocations.bin --out r4m_vertices
 python3 tools/extract_r4m_materials.py --file-info r4m_blocks/file_info.bin --relocations r4m_blocks/relocations.bin --out r4m_materials
 python3 tools/extract_r4m_mesh_candidates.py --file-info r4m_blocks/file_info.bin --relocations r4m_blocks/relocations.bin --material-map r4m_materials/material_texture_map.json --texture-manifest r4m_textures/textures_manifest.json --texture-dir r4m_textures --out r4m_mesh_candidates
+python3 tools/split_r4m_candidate_obj.py r4m_mesh_candidates/scene_candidate.obj --out r4m_ppmg
 ```
 
 ## Próximos passos técnicos
