@@ -56,18 +56,30 @@ Execute os testes:
 python3 -m unittest discover -s tests -v
 ```
 
-### Homebrew nativo de teste
+### Homebrew nativo de benchmark
 
-- [x] Projeto C usando libctru em `3ds-test/`.
-- [x] Diagnóstico textual nas telas superior e inferior.
-- [x] Entrada via D-Pad, Circle Pad, botões e touchscreen.
-- [x] Makefile para produzir `.3dsx` e `.elf`.
-- [x] GitHub Actions para publicar os binários como artifact.
-- [ ] Teste de inicialização no Azahar.
-- [ ] Teste no New Nintendo 3DS físico.
-- [ ] Renderer gráfico, carregamento de recursos e cena de jogo.
+- [x] Aplicativo nativo em C com libctru, duas telas e controles.
+- [x] Benchmark de carga inteira na CPU ARM11 com temporização por `svcGetSystemTick()`.
+- [x] Benchmark de cópia de memória RAM com checksum para impedir eliminação do trabalho.
+- [x] Teste de preenchimento dos framebuffers superior/inferior e apresentação sincronizada.
+- [x] Medição da cadência de VBlank, tempo médio por quadro e FPS estimado.
+- [x] Alternância do boost New 3DS por `osSetSpeedupEnable()`.
+- [x] Exportação de resultados CSV para `sdmc:/3ds/ben10_3ds_benchmark.csv`.
+- [x] GitHub Actions compila e publica o `.3dsx` e o `.elf`.
+- [ ] Validar os números em hardware New 3DS físico e Azahar.
+- [ ] Adicionar benchmark de draw calls e fill-rate real com Citro3D.
 
-A CI confirmou compilações anteriores do harness. Isso comprova compilação no ambiente devkitPro, não inicialização no emulador ou console. O harness atual é uma tela de diagnóstico, não uma arena gráfica nem o jogo PSP.
+O benchmark mede CPU, cópia de RAM, preenchimento de framebuffer por CPU e sincronização de tela. Ele **não** executa código PSP, não mede a GPU 3D por Citro3D e não representa ainda o desempenho do jogo final. O boost é solicitado pela API do sistema; para interpretar os ticks como 804 MHz, execute em New 3DS com boost habilitado. No modo base, a conversão usa o clock ARM11 padrão.
+
+### Como testar no console
+
+1. Abra [Actions: Build Nintendo 3DS test harness](https://github.com/rodaich/Protector-of-Earth-3DS/actions/workflows/build-3ds-test.yml).
+2. Baixe o artifact `ben10-3ds-native-test` de uma execução concluída com sucesso.
+3. Extraia `ben10_3ds_test.3dsx` e copie para `/3ds/` no cartão SD.
+4. Inicie pelo Homebrew Launcher. O benchmark roda automaticamente.
+5. Pressione `Y` para alternar boost New 3DS e repetir, `A` para repetir e `X` para salvar novamente o CSV. `START` encerra.
+
+O CSV fica em `/3ds/ben10_3ds_benchmark.csv` e permite comparar medições entre execuções.
 
 ### Executáveis PSP examinados
 
