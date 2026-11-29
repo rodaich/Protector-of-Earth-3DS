@@ -43,6 +43,83 @@ def c_string(table: bytes, offset: int) -> str:
     return table[offset:end].decode("utf-8", "replace")
 
 
+def resolve_section_pointer(pointer: int, size: int, sections: list[tuple], data: bytes):
+    """Resolve a PSP pointer only when exactly one nonzero-address section contains it."""
+    if pointer == 0:
+        return None
+    matches = []
+    for index, section in enumerate(sections):
+        _name, stype, _flags, addr, offset, section_size, _link, _info, _align, _entsize = section
+        if addr and addr <= pointer <= addr + section_size and size <= addr + section_size - pointer:
+            if stype != SHT_NOBITS:
+                matches.append((index, offset + pointer - addr))
+    if len(matches) != 1:
+        return None
+    index, file_offset = matches[0]
+    checked_slice(data, file_offset, size, "ponteiro PSP")
+    return {"section_index": index, "file_offset": file_offset}
+
+
+def decode_psp_imports(data: bytes, sections: list[tuple], section_names: bytes) -> list[dict]:
+    """Decode the 20-byte base SceLibraryStubTable records in .lib.stub."""
+    imports = []
+    for section_index, section in enumerate(sections):
+        name_off, stype, _flags, _addr, offset, size, _link, _info, _align, _entsize = section
+        name = c_string(section_names, name_off)
+        if "lib.stub" not in name.lower() or stype == SHT_NOBITS:
+            continue
+        blob = checked_slice(data, offset, size, f"tabela {name}")
+        cursor = 0
+        while cursor + 20 <= len(blob):
+            record = blob[cursor:cursor + 20]
+            libname_ptr = struct.unpack_from("<I", record, 0)[0]
+            version = [record[4], record[5]]
+            attribute = struct.unpack_from("<H", record, 6)[0]
+            length_words, variable_count, function_count = struct.unpack_from("<BBH", record, 8)
+            if length_words < 5:
+                imports.append({"section": name, "record_offset": hex(offset + cursor),
+                    "warning": f"comprimento de stub inválido: {length_words} palavras"})
+                break
+            record_size = length_words * 4
+            if record_size > len(blob) - cursor:
+                imports.append({"section": name, "record_offset": hex(offset + cursor),
+                    "warning": "registro ultrapassa os limites da seção .lib.stub"})
+                break
+            nid_ptr, stub_ptr = struct.unpack_from("<II", record, 12)
+            vstub_ptr = struct.unpack_from("<I", record, 20)[0] if record_size >= 24 else 0
+            total_nids = function_count + variable_count
+            name_location = resolve_section_pointer(libname_ptr, 1, sections, data)
+            nid_location = resolve_section_pointer(nid_ptr, total_nids * 4, sections, data) if total_nids else None
+            stub_location = resolve_section_pointer(stub_ptr, function_count * 8, sections, data) if function_count else None
+            vstub_location = resolve_section_pointer(vstub_ptr, variable_count * 8, sections, data) if variable_count and vstub_ptr else None
+            library_name = None
+            if name_location:
+                name_data = data[name_location["file_offset"]:]
+                name_end = name_data.find(b"\\0")
+                if name_end >= 0:
+                    library_name = name_data[:name_end].decode("utf-8", "replace")
+            nids = []
+            if nid_location:
+                values = struct.unpack_from("<" + "I" * total_nids, data, nid_location["file_offset"])
+                for index, nid in enumerate(values):
+                    nids.append({"kind": "function" if index < function_count else "variable", "nid": hex(nid)})
+            imports.append({
+                "section": name, "record_offset": hex(offset + cursor), "record_size": record_size,
+                "library_name": library_name, "library_name_pointer": hex(libname_ptr),
+                "version": version, "attribute": hex(attribute),
+                "function_count": function_count, "variable_count": variable_count,
+                "nid_table_pointer": hex(nid_ptr), "stub_table_pointer": hex(stub_ptr),
+                "variable_stub_table_pointer": hex(vstub_ptr), "nids": nids,
+                "pointers_resolved": {"library_name": name_location is not None,
+                    "nid_table": nid_location is not None,
+                    "function_stub_table": stub_location is not None,
+                    "variable_stub_table": vstub_location is not None if variable_count else None},
+                "note": "NIDs são valores brutos; resolução para nomes requer catálogo de NIDs."
+            })
+            cursor += record_size
+    return imports
+
+
 def inspect_elf(data: bytes) -> dict:
     if len(data) < 16 or data[:4] != ELF_MAGIC:
         raise ParseError("assinatura ELF ausente")
@@ -163,6 +240,8 @@ def inspect_elf(data: bytes) -> dict:
         "sections": sections, "symbol_tables": symbol_tables, "relocation_tables": relocations,
         "relocation_total": sum(x["entry_count"] for x in relocations),
         "psp_import_export_candidates": import_candidates,
+        "psp_imports": decode_psp_imports(data, raw_sections, names),
+        "psp_import_library_count": len(decode_psp_imports(data, raw_sections, names)),
         "limitations": [
             "Não descriptografa EBOOT.BIN ou módulos PRX.",
             "Não resolve NIDs nem decodifica tabelas de importação PSP.",
