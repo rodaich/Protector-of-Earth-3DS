@@ -59,6 +59,7 @@ if(BEN10_BUILD_REUSABLE_PSP_HLE)
         ${P3P3DS_CORE_SOURCES}
         runtime/ben10/ben10_hle_modules.cpp
     )
+    target_compile_features(ben10_psp_hle_core PUBLIC cxx_std_20)
     target_include_directories(ben10_psp_hle_core PUBLIC
         "${BEN10_P3P3DS_ROOT}/core/include"
         "${BEN10_P3P3DS_ROOT}/recomp/PSPRecomp/include"
