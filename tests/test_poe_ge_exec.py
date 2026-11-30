@@ -12,7 +12,7 @@ class PoeGeExecTests(unittest.TestCase):
                 "gcc", "-std=c11", "-Wall", "-Wextra", "-Werror",
                 "-I", str(root / "3ds-test" / "source"),
                 str(root / "tests" / "poe_ge_exec_test.c"),
-                str(root / "3ds-test" / "source" / "poe_ge_exec.c"),
+                str(root / "3ds-test" / "source" / "poe_ge_exec.c"),\n                str(root / "3ds-test" / "source" / "poe_ge_address.c"),
                 "-o", str(exe)
             ], check=True)
             subprocess.run([str(exe)], check=True)
