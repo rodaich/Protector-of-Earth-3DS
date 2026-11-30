@@ -107,6 +107,26 @@ Fault step(Cpu &c, const Bus &b) {
         default: return fail(c, Fault::ReservedInstruction, pc, ins);
         }
         break;
+    case 16: { // COP0: MFC0, MTC0 and ERET subset
+        const unsigned cop_rs = rs;
+        if (cop_rs == 0u) { // MFC0 rt, rd
+            if (rt != 0u) c.gpr[rt] = c.cp0[rd];
+        } else if (cop_rs == 4u) { // MTC0 rd, rt
+            c.cp0[rd] = v;
+        } else if (cop_rs == 16u && fn == 0x18u) { // ERET
+            // ERET is privileged; the current core has no guest privilege model.
+            // Restore EPC and clear Status.EXL (bit 1).
+            c.pc = c.cp0[14];
+            c.cp0[12] &= ~(1u << 1);
+            c.delay_pending = false;
+            c.gpr[0] = 0;
+            ++c.instructions;
+            return Fault::None;
+        } else {
+            return fail(c, Fault::ReservedInstruction, pc, ins);
+        }
+        break;
+    }
     case 1: { // REGIMM
         bool take;
         switch (rt) { case 0: take = static_cast<std::int32_t>(a) < 0; break; case 1: take = static_cast<std::int32_t>(a) >= 0; break; default: return fail(c, Fault::ReservedInstruction, pc, ins); }
