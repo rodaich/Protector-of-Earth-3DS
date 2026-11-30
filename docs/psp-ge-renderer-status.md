@@ -12,6 +12,8 @@
 - VTYPE layout calculation and bounded decoding for UV, color (5650/5551/4444/8888), normals and positions, including signed 8/16-bit and float components.
 - 8-bit and 16-bit indexed streams plus non-indexed sequential indices; PSP skinning weights are extracted with caller capacity and bounds checks.
 - GE register state now tracks resolved VADDR/IADDR, VTYPE layout validity and PRIM type/count. The command auditor's PRIM bitfields were corrected to count in bits 0–15 and type in bits 16–18.
+- CPU geometry pipeline connects GE state, indexed/non-indexed vertex reads, attribute decoding, MVP/viewport transformation and triangle emission.
+- Homogeneous Sutherland–Hodgman clipping against all six canonical clip planes; generated vertices interpolate UV/color/normal/weights and are viewport-transformed before triangle fan emission.
 - Vertex stride and each attribute offset are calculated with overflow checks; indexed vertex reads are bounds-checked.
 - Triangle list, strip and fan assembly, with strip winding alternation and complete index validation before callbacks.
 - MVP transform to clip/NDC coordinates, homogeneous divide, clip-code generation and explicit viewport mapping; non-finite values and near-zero W are rejected.
@@ -20,7 +22,7 @@ The executor now applies BASE, OFFSETADDR and ORIGIN internally when an address-
 
 ## Not yet a renderer
 
-Primitive assembly and a generic MVP/viewport transform stage are now available. However, GE command registers are not yet decoded into the matrices/viewport state; homogeneous clipping is classified but not polygon-clipped. Texture decoding, PICA200 state mapping, Citro3D submission, and image-equivalence tests remain unimplemented. The integer attribute values are exposed in source numeric units; per-game fixed-point scaling still needs confirmation. The module executes bounded display-list control flow only. No claim of game rendering or visual equivalence is made.
+Primitive assembly, MVP/viewport transformation, and CPU-side homogeneous clipping are implemented as modular stages. However, GE command registers are not yet decoded into the matrices/viewport state, so the pipeline still requires the game/runtime to provide the correct state and PSP memory reader. Texture decoding, PICA200 state mapping, Citro3D submission, and image-equivalence tests remain unimplemented. The integer attribute values are exposed in source numeric units; per-game fixed-point scaling still needs confirmation. The module executes bounded display-list control flow only. No claim of game rendering or visual equivalence is made.
 
 ## Next milestones
 
