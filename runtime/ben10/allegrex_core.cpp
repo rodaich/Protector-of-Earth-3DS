@@ -75,7 +75,13 @@ Fault step(Cpu &c, const Bus &b) {
         case 0x07: result = static_cast<std::uint32_t>(static_cast<std::int32_t>(v) >> (a & 31u)); write_rd = true; break;
         case 0x08: if (was_delay) return fail(c, Fault::BranchInDelaySlot, pc, ins); branch = true; target = a; break; // JR
         case 0x09: if (was_delay) return fail(c, Fault::BranchInDelaySlot, pc, ins); c.gpr[rd ? rd : 31] = pc + 8u; branch = true; target = a; break;
-        case 0x0C: return fail(c, Fault::ReservedInstruction, pc, ins); // syscall: trap not yet wired
+        case 0x0C: { // SYSCALL: delegate to PSP trap/HLE dispatcher
+            const std::uint32_t code = (ins >> 6) & 0xFFFFFu;
+            c.trap_code = code;
+            if (b.syscall && b.syscall(b.user, &c, code)) break;
+            return fail(c, Fault::Syscall, pc, ins);
+        }
+        case 0x0D: return fail(c, Fault::Breakpoint, pc, ins); // BREAK
         case 0x10: result = c.hi; write_rd = true; break;
         case 0x11: c.hi = a; break;
         case 0x12: result = c.lo; write_rd = true; break;
