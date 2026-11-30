@@ -8,7 +8,7 @@ extern "C" {
 
 typedef int (*PoeGeReadWordFn)(void *user, uint32_t address, uint32_t *word);
 typedef int (*PoeGeResolveTargetFn)(void *user, uint32_t opcode, uint32_t payload, uint32_t *address);
-typedef void (*PoeGeCommandFn)(void *user, uint8_t opcode, uint32_t payload);
+typedef void (*PoeGeCommandFn)(void *user, uint8_t opcode, uint32_t payload, uint32_t command_address);
 
 typedef struct {
     PoeGeReadWordFn read_word;
