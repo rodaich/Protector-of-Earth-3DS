@@ -72,6 +72,49 @@ def analyze_ppmg(path: Path) -> dict:
     }
 
 
+
+def write_wireframe_contact_sheet(source: Path, results: list[dict], destination: Path) -> None:
+    """Write a dependency-free SVG overview; this is a diagnostic projection."""
+    cell_w, cell_h, columns = 190, 170, 6
+    rows = max(1, (len(results) + columns - 1) // columns)
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{cell_w*columns}" '
+             f'height="{cell_h*rows}" viewBox="0 0 {cell_w*columns} {cell_h*rows}">',
+             '<rect width="100%" height="100%" fill="#151b24"/>',
+             '<style>text{font-family:monospace;fill:#e8edf2;font-size:10px}'
+             '.wire{fill:none;stroke:#72c8b5;stroke-width:.65;stroke-linejoin:round}</style>']
+    for item_index, item in enumerate(results):
+        raw = (Path(source) / item["file"]).read_bytes()
+        nv, nt = struct.unpack_from("<II", raw, 8)
+        verts = [struct.unpack_from("<8f", raw, 16 + i * 32)[:3] for i in range(nv)]
+        tris_off = 16 + nv * 32
+        projected = [(x-z)*0.70710678, (x+z)*0.40824829-y*0.81649658
+                     for x, y, z in verts]
+        min_x, max_x = min(p[0] for p in projected), max(p[0] for p in projected)
+        min_y, max_y = min(p[1] for p in projected), max(p[1] for p in projected)
+        span = max(max_x-min_x, max_y-min_y, 1e-8)
+        scale = 118.0 / span
+        ox = (cell_w - (max_x-min_x)*scale) * 0.5 - min_x*scale
+        oy = 132 - (cell_h - 30 - (max_y-min_y)*scale) * 0.5 + min_y*scale
+        points = [(ox+x*scale, oy-y*scale) for x, y in projected]
+        step = max(1, math.ceil(nt / 500))
+        paths = []
+        for tri_index in range(0, nt, step):
+            a, b, d = struct.unpack_from("<3H", raw, tris_off + tri_index * 6)
+            pa, pb, pd = points[a], points[b], points[d]
+            paths.append(f'M{pa[0]:.2f},{pa[1]:.2f} L{pb[0]:.2f},{pb[1]:.2f} '
+                         f'L{pd[0]:.2f},{pd[1]:.2f} Z')
+        x0, y0 = (item_index % columns)*cell_w, (item_index // columns)*cell_h
+        parts.append(f'<g transform="translate({x0},{y0})">')
+        parts.append(f'<rect x="3" y="3" width="184" height="164" rx="5" '
+                     f'fill="#202a36" stroke="#39495b"/>')
+        parts.append(f'<path class="wire" d="{" ".join(paths)}"/>')
+        parts.append(f'<text x="8" y="15">{item["file"]}</text>')
+        parts.append(f'<text x="8" y="160">{nv} verts / {nt} tris</text>')
+        parts.append('</g>')
+    parts.append('</svg>')
+    Path(destination).write_text("\\n".join(parts) + "\\n", encoding="utf-8")
+
+
 def analyze_directory(source: Path, output: Path) -> dict:
     files = sorted(Path(source).glob("*.ppmg"), key=lambda p: p.name.lower())
     results, errors = [], []
@@ -89,6 +132,9 @@ def analyze_directory(source: Path, output: Path) -> dict:
     }
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
+    contact_sheet = output / "ppmg_wireframe_contact_sheet.svg"
+    write_wireframe_contact_sheet(source, results, contact_sheet)
+    report["wireframe_contact_sheet"] = contact_sheet.name
     (output / "ppmg_geometry_report.json").write_text(
         json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     fields = ["file", "vertices", "triangles", "extents", "uv_min", "uv_max",
