@@ -50,6 +50,7 @@ Um PPMG convertido de um objeto candidato pode ser colocado no cartão SD em `/3
 | `tools/build_r4m_object_texture_catalog.py` | Gera catálogo JSON e prévia SVG dos vínculos objeto/material/textura/PICA200 |
 | `tools/build_ppmg_material_texture_map.py` | Cruza o ID preservado em cada PPMG com as texturas candidatas do catálogo R4M |
 | `tools/stage_candidate_sd_package.py` | Prepara `sd/3ds/ben10/candidates/` com PPMG/P2TX e `assets.tsv` para inspeção no 3DS |
+| `tools/analyze_ppmg_candidates.py` | Mede bounds, UVs, normais, vértices sem uso e triângulos degenerados; gera relatórios JSON/CSV sem atribuir papel aos objetos |
 | `tools/extract_r4m_mesh_candidates.py` | Gera OBJ/MTL com hipótese de triangle strip, sem declarar a malha validada |
 | `tools/split_r4m_candidate_obj.py` | Divide por objeto e converte candidatos para PPMG v1, para inspeção no 3DS |
 | `tools/rebuild_repository_samples.py` | Executa a cadeia diretamente sobre os R4M/R4S já versionados, sem exigir ISO |
@@ -62,7 +63,7 @@ O repositório já contém as amostras `11_01.r4m` e `11_01.r4s`. Para reconstru
 py -3 tools/rebuild_repository_samples.py --repo-root . --output build/Ben10_Repository_Assets
 ```
 
-O relatório `repository-assets-report.json` e os arquivos exportados serão gravados na pasta de saída. O workflow `Build Nintendo 3DS test harness` também executa essa cadeia automaticamente e publica o resultado como artefato `ben10-repository-asset-candidates`. Isso valida a extração dos arquivos que já estão no GitHub, não a fidelidade visual ou funcional do jogo.
+O relatório `repository-assets-report.json` e os arquivos exportados serão gravados na pasta de saída. Para cada lote PPMG, o rebuild também gera `ppmg_geometry_report.json` e `ppmg_geometry_report.csv` dentro de `decoded/11_01_ppmg_candidates/geometry_diagnostics/`, com limites espaciais, faixa UV, qualidade das normais e contagem de triângulos degenerados. Esses indicadores ajudam a priorizar a inspeção visual, mas não identificam automaticamente o personagem nem validam a hipótese de topologia. O workflow `Build Nintendo 3DS test harness` também executa essa cadeia automaticamente e publica o resultado como artefato `ben10-repository-asset-candidates`. Isso valida a extração dos arquivos que já estão no GitHub, não a fidelidade visual ou funcional do jogo.
 
 ### Exportação experimental para PICA200
 
