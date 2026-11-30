@@ -1,31 +1,55 @@
-# Ben 10 3DS Recompiler (Windows)
+# Ben 10 Native 3DS Builder (Windows)
 
-Primeiro estágio executável: leitura limitada e validada de ISO-9660/PSP UMD, extração local, inventário, hashes e relatório JSON. Também pode reconstruir os recursos R4M/R4S já versionados no próprio repositório, sem exigir ISO. Interface Tkinter e CLI usam apenas a biblioteca padrão do Python.
+O Builder novo é a interface em `builder_gui.py`; a lógica está em `ben10_builder.py`.
+Ele recebe a ISO PSP original do usuário, valida o DISC_ID ULUS10307, extrai os
+arquivos localmente, inspeciona o BOOT.BIN ELF/PRX e pode executar o PSPRecomp
+incluído no SDK 0.3.3 para gerar o corpus C++ AOT exploratório.
 
-## Executar no Windows
-1. Instale Python 3.11+ marcando "Add Python to PATH".
-2. Clone ou baixe o repositório completo, incluindo `11_01.r4m` e `11_01.r4s`.
-3. Abra `windows-recompiler` no terminal.
-4. Execute `python gui.py`.
-5. Para trabalhar sem ISO, clique em **Usar arquivos do repositório**. Para analisar uma imagem PSP local, selecione a ISO e clique em **Analisar ISO**.
-6. A reconstrução sem ISO também pode ser executada pela raiz do projeto:
-   `py -3 tools/rebuild_repository_samples.py --repo-root . --output build/Ben10_Repository_Assets`.
+## Requisitos
 
-O modo sem ISO usa as amostras que já estão no GitHub, decodifica os contêineres BIGB/HVS-LZ e gera texturas, inventários de cena, malhas candidatas, PPMG e payloads de áudio brutos. O relatório `repository-assets-report.json` registra o que foi extraído e o que continua sendo hipótese.
+- Windows 10/11 64-bit
+- Python 3.11+ para executar o código-fonte (ou o EXE empacotado)
+- ISO própria de Ben 10: Protector of Earth (ULUS10307)
+- ZIP P3P3DS-Builder-0.3.3 anexado pelo usuário, se for gerar AOT
+- devkitPro/devkitARM será necessário quando o runtime Ben 10 estiver pronto para compilar
 
-## Gerar EXE
-Execute PowerShell como usuário normal:
-`powershell -ExecutionPolicy Bypass -File .\\build-windows.ps1`
-O script instala PyInstaller e empacota GUI/CLI.
+## Executar
 
-## Formatos e estágios implementados
-- ISO-9660 Primary Volume Descriptor, blocos lógicos de 2048 bytes e validação dos campos little/big-endian.
-- Diretórios multi-setor, entradas com identificadores ;1, limites de volume, rejeição de interleaving e multi-extent não implementados.
-- Detecção de PSP_GAME/PARAM.SFO e PSP_GAME/SYSDIR/EBOOT.BIN.
-- Contêiner BIGB versão 0xA3, descompressão HVS-LZ dos blocos file-info/relocations e extração dos blocos.
-- R4M: extração CLUT4/CLUT8, inventário de cena, buffers de vértices candidatos, mapa de materiais/texturas, exportação OBJ candidata e conversão PPMG v1 com validação de cabeçalho, tamanhos, floats e índices.
-- R4S: extração dos payloads WAVE brutos e manifesto, sem inventar um codec de áudio.
-- Manifesto de arquivos, SHA-256 e relatório JSON.
+Na pasta `windows-recompiler`:
 
-## Limitações explícitas
-Ainda não há parser CSO, decriptação de EBOOT.BIN/PRX, decoder completo de R4 relocations, decoder de áudio confirmado, conversor de malhas validado contra draw calls, nem runtime com gameplay original. O programa **não anuncia nem produz um CIA jogável**. Um CIA é um contêiner de instalação, não um conversor de binários PSP. Esta ferramenta cria um workspace verificável para as etapas seguintes.
+```powershell
+python builder_gui.py
+```
+
+Ou via CLI:
+
+```powershell
+python ben10_builder.py --iso "C:\Jogos\Ben10.iso" --sdk-zip "C:\Downloads\P3P3DS-Builder-0.3.3.zip" --output "C:\Ben10Build"
+```
+
+O programa valida PARAM.SFO, exige ULUS10307, extrai a ISO e inspeciona
+PSP_GAME/SYSDIR/BOOT.BIN. Se o SDK for fornecido, importa apenas o PSPRecomp
+genérico, os headers e as bibliotecas/objetos 3DS necessários. O arquivo
+sdk/patches.txt é intencionalmente excluído porque contém patches com endereços
+específicos de Persona 3 Portable.
+
+O relatório completo fica em `ben10-builder-report.json`; logs de geração AOT
+ficam em `psp-recomp.log` e fontes geradas em `aot-generated/`.
+
+## Build do Builder EXE
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build-windows.ps1
+```
+
+## Limite atual — importante
+
+Esta versão consegue preparar a ISO e gerar código AOT exploratório a partir
+do BOOT.BIN ELF/PRX. Ela **ainda não produz um 3DSX ou CIA jogável**. O runner
+e as bibliotecas do SDK são do projeto Persona 3 Portable; o port Ben 10 ainda
+precisa do seu próprio bootstrap, bindings HLE para os imports, validação do
+load base, input, renderer GE/Citro3D e integração dos recursos. Um CIA é
+apenas o pacote de instalação e não transforma código PSP em ARM11.
+
+O perfil e o alvo CMake de AOT estão em `profiles/ben10/` e na raiz do
+repositório. Veja também `docs/psprecomp-integration.md`.
