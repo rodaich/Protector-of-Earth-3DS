@@ -63,6 +63,20 @@ def validate_ppmg(path: Path) -> dict:
             "triangles": triangle_count, "status": "PPMG_V1_STRUCTURE_VALID"}
 
 
+def stage_r4s_audio_workspace(block_dir: Path, decoded_root: Path) -> Path:
+    """Stage inspector outputs at the exact paths consumed by parse_r4s()."""
+    required = ("file_info.bin", "audio_stream.bin")
+    for name in required:
+        source = block_dir / name
+        if not source.is_file():
+            raise FileNotFoundError(f"R4S inspector output missing: {source}")
+    workspace = decoded_root / "r4s_blocks"
+    workspace.mkdir(parents=True, exist_ok=True)
+    for name in required:
+        shutil.copyfile(block_dir / name, workspace / name)
+    return workspace
+
+
 def run_repository_samples(repo_root: Path, output: Path) -> dict:
     repo_root = Path(repo_root).resolve()
     output = Path(output).resolve()
@@ -133,10 +147,7 @@ def run_repository_samples(repo_root: Path, output: Path) -> dict:
             # parse_r4s currently consumes the inspector's normalized workspace
             # at <output>/r4s_blocks. Keep the archive-specific decode directory
             # intact and stage the exact files it expects.
-            audio_workspace = decoded_root / "r4s_blocks"
-            audio_workspace.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(block_dir / "file_info.bin", audio_workspace / "file_info.bin")
-            shutil.copyfile(block_dir / "audio_stream.bin", audio_workspace / "audio_stream.bin")
+            stage_r4s_audio_workspace(block_dir, decoded_root)
             audio_dir = decoded_root / f"{archive.stem}_audio"
             audio_report = parse_r4s(archive, audio_dir)
             item.update({
