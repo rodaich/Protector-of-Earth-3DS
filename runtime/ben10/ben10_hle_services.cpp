@@ -22,7 +22,8 @@ void store_u16(Memory &memory, std::uint32_t address, std::uint16_t value) {
     memory.store8(address + 1u, static_cast<std::uint8_t>((value >> 8) & 0xFFu));
 }
 
-template <typename Memory>\nvoid store_u64(Memory &memory, std::uint32_t address, std::uint64_t value) {
+template <typename Memory>
+void store_u64(Memory &memory, std::uint32_t address, std::uint64_t value) {
     memory.store32(address, static_cast<std::uint32_t>(value & 0xFFFFFFFFu));
     memory.store32(address + 4u, static_cast<std::uint32_t>(value >> 32));
 }
