@@ -61,6 +61,7 @@ if(BEN10_BUILD_REUSABLE_PSP_HLE)
     add_library(ben10_psp_hle_core STATIC
         ${P3P3DS_CORE_SOURCES}
         runtime/ben10/ben10_hle_modules.cpp
+        runtime/ben10/ben10_hle_services.cpp
     )
     target_compile_features(ben10_psp_hle_core PUBLIC cxx_std_20)
     target_include_directories(ben10_psp_hle_core PUBLIC
