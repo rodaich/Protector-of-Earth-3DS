@@ -29,6 +29,9 @@ REG_LIBRARY = re.compile(
 )
 REG_CALL = re.compile(r'\breg\s*\(\s*(0x[0-9a-fA-F]+)u?\s*[,)]')
 REG_LIST = re.compile(r'for\s*\([^)]*\{([^}]*)\}[^)]*\)\s*\{\s*reg\s*\(\s*nid\b', re.S)
+DIRECT_REG_LIST = re.compile(r'for\s*\([^)]*\{([^}]*)\}[^)]*\)\s*\{\s*runtime\.register_hle\s*\(\s*"([^"]+)"\s*,\s*nid\b', re.S)
+NID_ARRAY = re.compile(r'(?:const\s+)?struct\s*\{[^}]*\bnid\b[^}]*\}\s*(\w+)\[\]\s*=\s*\{(.*?)\};', re.S)
+NID_ARRAY_REGISTER = re.compile(r'register_hle\s*\(\s*"([^"]+)"\s*,\s*(\w+)\.nid\b')
 HEX_NID = re.compile(r'0x[0-9a-fA-F]+')
 
 
@@ -57,6 +60,21 @@ def _read_hle_bindings(p3p3ds_root: Path):
             for match in REG_LIST.finditer(source):
                 for token in HEX_NID.findall(match.group(1)):
                     target.add((library, int(token, 16)))
+                    by_source[path.name] += 1
+
+        for match in DIRECT_REG_LIST.finditer(source):
+            library = match.group(2)
+            for token in HEX_NID.findall(match.group(1)):
+                target.add((library, int(token, 16)))
+                by_source[path.name] += 1
+
+        array_libraries = {array_name: library for library, array_name in NID_ARRAY_REGISTER.findall(source)}
+        for match in NID_ARRAY.finditer(source):
+            array_name, body = match.groups()
+            library = array_libraries.get(array_name)
+            if library:
+                for nid_match in re.finditer(r'\{\s*(0x[0-9a-fA-F]+)u?\s*,', body):
+                    target.add((library, int(nid_match.group(1), 16)))
                     by_source[path.name] += 1
 
     return reusable, profile_specific, dict(sorted(by_source.items()))
