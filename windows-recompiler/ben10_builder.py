@@ -77,29 +77,31 @@ def safe_extract_sdk(archive: Path, destination: Path) -> Path:
     The P3P3DS patch list is intentionally excluded: it contains Persona 3
     addresses and must never be applied to Ben 10.
     """
-    wanted_prefixes = (
-        "sdk/bin/psp_recomp.exe",
-        "sdk/bin/psp_recomp",
-        "sdk/VERSION",
-        "sdk/include/psprecomp/",
-        "sdk/lib/",
-    )
     destination.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(archive) as bundle:
-        members = [m for m in bundle.infolist()
-                   if any(m.filename.endswith(p) if p.startswith("sdk/bin/") or p == "sdk/VERSION"
-                          else m.filename.startswith(p) for p in wanted_prefixes)]
-        if not any(m.filename.endswith("sdk/bin/psp_recomp.exe") or m.filename.endswith("sdk/bin/psp_recomp") for m in members):
-            raise BuilderError("The selected ZIP does not contain sdk/bin/psp_recomp(.exe).")
-        for member in members:
-            normalized = member.filename.replace("\\", "/")
-            if normalized.startswith("/") or ".." in Path(normalized).parts:
-                raise BuilderError(f"Unsafe SDK archive path: {member.filename}")
-            relative = normalized.split("sdk/", 1)[-1]
-            target = destination / relative
-            if member.is_dir():
-                target.mkdir(parents=True, exist_ok=True)
+        selected = []
+        for member in bundle.infolist():
+            normalized = member.filename.replaceAll(chr(92), "/")
+            if "/sdk/" not in normalized:
                 continue
+            relative = normalized.split("/sdk/", 1)[1]
+            if (relative in ("bin/psp_recomp.exe", "bin/psp_recomp", "VERSION")
+                    or relative.startswith("include/psprecomp/")
+                    or relative.startswith("lib/")):
+                selected.append((member, relative))
+        if not any(relative in ("bin/psp_recomp.exe", "bin/psp_recomp")
+                   for _, relative in selected):
+            raise BuilderError("The selected ZIP does not contain sdk/bin/psp_recomp(.exe).")
+        required = {"lib/main.o", "lib/gpu_renderer.o", "lib/ge_shbin.o",
+                    "lib/libp3p3ds_core.a", "lib/libpsprecomp_runtime.a"}
+        found = {relative for _, relative in selected}
+        missing = sorted(required - found)
+        if missing:
+            raise BuilderError("The SDK is missing required New 3DS runtime files: " + ", ".join(missing))
+        for member, relative in selected:
+            if member.is_dir():
+                continue
+            target = destination / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             with bundle.open(member) as src, target.open("wb") as dst:
                 shutil.copyfileobj(src, dst)
