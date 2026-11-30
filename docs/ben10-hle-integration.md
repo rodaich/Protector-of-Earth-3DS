@@ -32,7 +32,7 @@ PRX with explicit registrations in the pinned P3P3DS HLE source:
 | **Total** | **195** | |
 
 The static matches represent approximately 69.2% of this BOOT.BIN import
-inventory. This is not runtime coverage and does not imply that 135 imports
+inventory. This is not runtime coverage and does not imply that 133 imports
 already work in Ben 10.
 
 ### Largest remaining gaps
