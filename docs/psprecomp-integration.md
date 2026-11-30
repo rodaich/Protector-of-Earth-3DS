@@ -101,3 +101,10 @@ A composição final não deve copiar a apresentação de Persona 3 Portable. Re
 - [PSPRecomp CMakeLists.txt](https://github.com/endercodezz/P3P3DS/blob/master/recomp/PSPRecomp/CMakeLists.txt)
 - [PSPRecomp LICENSE (MIT)](https://github.com/endercodezz/P3P3DS/blob/master/recomp/PSPRecomp/LICENSE)
 - [Guia de plataforma New 3DS do P3P3DS](https://github.com/endercodezz/P3P3DS/blob/master/docs/3DS_PLATFORM.md)
+
+## Trabalho executável já iniciado nesta branch
+
+- O inspetor `tools/inspect_psp_binary.py` agora valida o índice e o tipo da section-name string table, exige que a tabela de símbolos aponte para uma `SHT_STRTAB` e rejeita nomes de símbolos sem terminador NUL.
+- Foi acrescentada a suíte `windows-recompiler/tests/test_psp_binary.py` com ELF32 sintético para testar leitura de símbolo e rejeição de tabelas/nomes malformados.
+- A execução do workflow `Test Windows ISO recompiler` para esta alteração confirmou os testes unitários e a compilação Python; o empacotamento EXE ainda está sendo finalizado no momento desta atualização.
+- Isso melhora a porta de entrada para análise de um ELF descriptografado. Não implementa decriptação, parser completo de PRX, resolução de NIDs nem geração AOT.
