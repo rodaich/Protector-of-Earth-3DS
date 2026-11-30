@@ -191,8 +191,48 @@ Fault step(Cpu &c, const Bus &b) {
         if (!read16(b, address, x)) return fail(c, (address & 1u) ? Fault::MisalignedAccess : Fault::Load, pc, ins, address, true);
         result = op == 33 ? static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(x))) : x; write_rt = true; break;
     }
+    case 34: case 38: { // LWL / LWR (little-endian merge loads)
+        address = a + static_cast<std::uint32_t>(simm);
+        const std::uint32_t aligned = address & ~3u;
+        std::uint32_t word = 0;
+        if (!read32(b, aligned, word)) return load_fault(address);
+        const unsigned offset = address & 3u;
+        if (op == 34) {
+            const unsigned shift = (3u - offset) * 8u;
+            const std::uint32_t preserve = 0x00FFFFFFu >> (offset * 8u);
+            result = (c.gpr[rt] & preserve) | (word << shift);
+        } else {
+            static constexpr std::uint32_t preserve_masks[4] = {
+                0x00000000u, 0xFF000000u, 0xFFFF0000u, 0xFFFFFF00u
+            };
+            result = (c.gpr[rt] & preserve_masks[offset]) |
+                     (word >> (offset * 8u));
+        }
+        write_rt = true;
+        break;
+    }
     case 35: address = a + static_cast<std::uint32_t>(simm); if (!read32(b, address, result)) return fail(c, (address & 3u) ? Fault::MisalignedAccess : Fault::Load, pc, ins, address, true); write_rt = true; break;
     case 40: address = a + static_cast<std::uint32_t>(simm); if (!b.write8 || !b.write8(b.user, address, static_cast<std::uint8_t>(v))) return store_fault(address); break;
+    case 42: case 46: { // SWL / SWR (little-endian merge stores)
+        address = a + static_cast<std::uint32_t>(simm);
+        const std::uint32_t aligned = address & ~3u;
+        std::uint32_t old_word = 0;
+        if (!read32(b, aligned, old_word)) return store_fault(address);
+        const unsigned offset = address & 3u;
+        std::uint32_t mask = 0, data = 0;
+        if (op == 42) {
+            const unsigned shift = (3u - offset) * 8u;
+            mask = 0xFFFFFFFFu >> shift;
+            data = v >> shift;
+        } else {
+            const unsigned shift = offset * 8u;
+            mask = 0xFFFFFFFFu << shift;
+            data = v << shift;
+        }
+        const std::uint32_t merged = (old_word & ~mask) | (data & mask);
+        if (!write32(b, aligned, merged)) return store_fault(address);
+        break;
+    }
     case 41: address = a + static_cast<std::uint32_t>(simm); if (!write16(b, address, static_cast<std::uint16_t>(v))) return fail(c, (address & 1u) ? Fault::MisalignedStore : Fault::Store, pc, ins, address, true); break;
     case 43: address = a + static_cast<std::uint32_t>(simm); if (!write32(b, address, v)) return fail(c, (address & 3u) ? Fault::MisalignedStore : Fault::Store, pc, ins, address, true); break;
     default: return fail(c, Fault::ReservedInstruction, pc, ins);
