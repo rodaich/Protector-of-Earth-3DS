@@ -2,23 +2,35 @@
 #include <assert.h>
 #include <stdint.h>
 #include <string.h>
-typedef struct { uint32_t words[32]; uint32_t base; unsigned seen,signals,finishes;uint32_t signal_payload,finish_payload; } Memory;
-static int read_word(void *u,uint32_t a,uint32_t *w){Memory*m=u;if(a<m->base||((a-m->base)&3u)||((a-m->base)/4u)>=32u)return 0;*w=m->words[(a-m->base)/4u];return 1;}
+typedef struct {
+ uint32_t words[32],base,signal_payload,finish_payload;
+ unsigned seen,signals,finishes;
+} Memory;
+static int read_word(void*u,uint32_t a,uint32_t*w){
+ Memory*m=u;if(a<m->base||((a-m->base)&3u)||((a-m->base)/4u)>=32u)return 0;
+ *w=m->words[(a-m->base)/4u];return 1;
+}
 static void observe(void*u,uint8_t op,uint32_t p,uint32_t pc){Memory*m=u;(void)op;(void)p;(void)pc;m->seen++;}
-static int test_bbox(void*u,uint32_t payload,uint32_t pc){(void)u;(void)pc;return payload==1u?1:0;}\nstatic void event(void*u,PoeGeEventType type,uint32_t payload){Memory*m=u;if(type==POE_GE_EVENT_SIGNAL){m->signals++;m->signal_payload=payload;}else if(type==POE_GE_EVENT_FINISH){m->finishes++;m->finish_payload=payload;}}
+static int test_bbox(void*u,uint32_t p,uint32_t pc){(void)u;(void)pc;return p==1u?1:0;}
+static void event(void*u,PoeGeEventType t,uint32_t p){
+ Memory*m=u;if(t==POE_GE_EVENT_SIGNAL){m->signals++;m->signal_payload=p;}
+ else if(t==POE_GE_EVENT_FINISH){m->finishes++;m->finish_payload=p;}
+}
 int main(void){
  Memory m;PoeGeExecConfig c;PoeGeExecReport r;PoeGeAddressState address;PoeGeState ge;
  memset(&m,0,sizeof(m));m.base=0x1000;
- /* ORIGIN; CALL relative 0x10; END; subroutine: command; RET */
- m.words[0]=0x14000000u;m.words[1]=0x0A000010u;m.words[2]=0x0C000000u;
- m.words[2]=0x01000020u;m.words[3]=0x0C000000u;\n m.words[4]=0x13000001u;m.words[5]=0x0B000000u;
+ /* ORIGIN; CALL; subroutine changes OFFSET; RET restores it; VADDR; END. */
+ m.words[0]=0x14000000u;m.words[1]=0x0A000010u;
+ m.words[2]=0x01000020u;m.words[3]=0x0C000000u;
+ m.words[4]=0x13000001u;m.words[5]=0x0B000000u;
  poe_ge_address_reset(&address);memset(&c,0,sizeof(c));
- c.read_word=read_word;c.address_state=&address;c.on_command=observe;c.user=&m;\n poe_ge_state_reset(&ge);c.ge_state=&ge;
- c.start_address=0x1000;c.max_commands=16;c.max_call_depth=2;
+ c.read_word=read_word;c.address_state=&address;c.on_command=observe;c.user=&m;
+ poe_ge_state_reset(&ge);c.ge_state=&ge;c.start_address=0x1000;c.max_commands=16;c.max_call_depth=2;
  assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_OK);
- assert(r.ended&&r.calls==1&&r.returns==1&&r.commands_executed==6&&m.seen==6);\n assert(ge.has_vertex_address&&ge.vertex_address==0x1020u);
+ assert(r.ended&&r.calls==1&&r.returns==1&&r.commands_executed==6&&m.seen==6);
+ assert(ge.has_vertex_address&&ge.vertex_address==0x1020u);
  c.start_address=0x1008;c.max_commands=1;
- assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_OK);
+ assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_COMMAND_LIMIT);
  c.start_address=0x1000;c.max_commands=1;poe_ge_address_reset(&address);
  assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_COMMAND_LIMIT);
  m.words[0]=0x0B000000u;poe_ge_address_reset(&address);
@@ -27,18 +39,23 @@ int main(void){
  m.words[0]=0x14000000u;m.words[1]=0x0800000Bu;m.words[2]=0x0C000000u;
  c.max_commands=16;poe_ge_address_reset(&address);
  assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_OK);assert(r.jumps==1&&r.ended);
- /* Overflow in OFFSET + target is rejected. */
+ /* OFFSET overflow is rejected. */
  m.words[0]=0x13FFFFFFu;m.words[1]=0x08000100u;poe_ge_address_reset(&address);
  assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_BAD_TARGET);
- /* BJUMP without a successful BBOX callback is not guessed. */
+ /* BJUMP without a preceding valid BBOX is not guessed. */
  m.words[0]=0x09000000u;poe_ge_address_reset(&address);
  assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_UNSUPPORTED_FLOW);
- /* Failed bounding box takes BJUMP; visible bounding box falls through. */
  c.test_bounding_box=test_bbox;
  m.words[0]=0x14000000u;m.words[1]=0x07000000u;m.words[2]=0x09000010u;m.words[4]=0x0C000000u;
  poe_ge_address_reset(&address);
  assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_OK);assert(r.jumps==1&&r.ended);
  m.words[1]=0x07000001u;poe_ge_address_reset(&address);
  assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_OK);assert(r.jumps==0&&r.ended);
+ /* SIGNAL/FINISH callbacks occur when END is reached. */
+ m.words[0]=0x0E123456u;m.words[1]=0x0F654321u;m.words[2]=0x0C000000u;
+ c.start_address=0x1000;c.on_event=event;poe_ge_address_reset(&address);
+ assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_OK);
+ assert(r.signals==1&&r.finishes==1&&m.signals==1&&m.finishes==1);
+ assert(m.signal_payload==0x123456u&&m.finish_payload==0x654321u);
  return 0;
 }
