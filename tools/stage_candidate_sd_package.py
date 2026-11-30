@@ -72,19 +72,21 @@ def stage(ppmg_dir: Path, pica_dir: Path, mapping_path: Path, output: Path) -> d
         rows.append(f"meshes/{name}\\t{texture_path}\\t{material}\\t{status}")
 
     (output / "assets.tsv").write_text("\\n".join(rows) + "\\n", encoding="utf-8")
+    readme_lines = [
+        "Ben 10 3DS candidate assets",
+        "Copy this directory to SD:/3ds/ben10/candidates/ for inspection.",
+        "meshes/ contains PPMG v1 candidate meshes. textures/ contains P2TX v1 candidates.",
+        "On the 3DS test harness title screen, press SELECT to open the mesh viewer.",
+        "D-Pad left/right selects a mesh; X/Y selects a texture; A appends a manual visual match to visual_texture_assignments.tsv; Circle Pad rotates; L/R zoom; B exits.",
+        "Texture selection is manual and does not establish a verified material assignment.",
+        "After confirming matches, copy visual_texture_assignments.tsv from this folder back into the same output folder before rerunning rebuild_repository_samples.py.",
+        "The rebuild imports only rows marked VISUAL_MATCH_CONFIRMED_BY_USER and keeps them separate from material-derived candidates.",
+        "assets.tsv marks only these explicit user confirmations; all other assignments remain blank.",
+        "Do not rename or assign textures as the player until the object/material is visually verified.",
+        "Mesh topology, coordinate system, texture decoding and UV interpretation remain experimental.",
+    ]
     (output / "ASSET_TESTING_README.txt").write_text(
-        "Ben 10 3DS candidate assets\\n"
-        "Copy this directory to SD:/3ds/ben10/candidates/ for inspection.\\n"
-        "meshes/ contains PPMG v1 candidate meshes. textures/ contains P2TX v1 candidates.\\n"
-        "On the 3DS test harness title screen, press SELECT to open the mesh viewer.\\n"
-        "D-Pad left/right selects a mesh; X/Y selects a texture; A appends a manual visual match to visual_texture_assignments.tsv; Circle Pad rotates; L/R zoom; B exits.\\n"
-        "Texture selection is manual and does not establish a verified material assignment.\\n"
-        "After confirming matches, copy visual_texture_assignments.tsv from this folder back into the same output folder before rerunning rebuild_repository_samples.py.\\n"
-        "The rebuild imports only rows marked VISUAL_MATCH_CONFIRMED_BY_USER and keeps them separate from material-derived candidates.\\n"
-        "assets.tsv marks only these explicit user confirmations; all other assignments remain blank.\\n"
-        "Do not rename or assign textures as the player until the object/material is visually verified.\\n"
-        "Mesh topology, coordinate system, texture decoding and UV interpretation remain experimental.\\n",
-        encoding="utf-8")
+        chr(10).join(readme_lines) + chr(10), encoding="utf-8")
     report = {
         "format": "ben10-3ds-candidate-sd-package-v1",
         "output": str(output),
