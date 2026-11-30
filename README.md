@@ -13,6 +13,7 @@ Projeto independente de pesquisa e desenvolvimento para estudar a adaptação de
 - [x] Inventário de 124 instâncias de cena e 43 nomes de objeto.
 - [x] Associação de 124/124 instâncias a texturas, incluindo 10 referências resolvidas por wrapper 0x0062387C.
 - [x] Catálogo JSON/SVG relacionando instâncias, materiais, texturas de origem e exports PICA200, sem presumir qual material é o jogador.
+- [x] Preservação do ID de material em cada PPMG e relatório por malha com as texturas candidatas ligadas ao material.
 - [x] Extração de 108 buffers candidatos, com 14.670 vértices.
 - [x] Exportação de OBJ/MTL candidato com 5.743 triângulos sob a hipótese de triangle strip. A topologia ainda não foi validada.
 - [x] Separação e conversão de **108/108 objetos candidatos para PPMG v1**, sem falhas; o leitor C do runtime aceitou os 108 arquivos. A topologia de entrada ainda é hipotética.
@@ -46,6 +47,7 @@ Um PPMG convertido de um objeto candidato pode ser colocado no cartão SD em `/3
 | `tools/extract_r4m_vertices.py` | Exporta uma nuvem de pontos PLY com atributos candidatos |
 | `tools/extract_r4m_materials.py` | Relaciona objetos, materiais, wrappers e texturas |
 | `tools/build_r4m_object_texture_catalog.py` | Gera catálogo JSON e prévia SVG dos vínculos objeto/material/textura/PICA200 |
+| `tools/build_ppmg_material_texture_map.py` | Cruza o ID preservado em cada PPMG com as texturas candidatas do catálogo R4M |
 | `tools/extract_r4m_mesh_candidates.py` | Gera OBJ/MTL com hipótese de triangle strip, sem declarar a malha validada |
 | `tools/split_r4m_candidate_obj.py` | Divide por objeto e converte candidatos para PPMG v1, para inspeção no 3DS |
 | `tools/rebuild_repository_samples.py` | Executa a cadeia diretamente sobre os R4M/R4S já versionados, sem exigir ISO |
@@ -62,7 +64,7 @@ O relatório `repository-assets-report.json` e os arquivos exportados serão gra
 
 ### Exportação experimental para PICA200
 
-A reconstrução offline também gera `decoded/11_01_pica_textures/`, com contêineres `*.pica_tex` P2TX v1 e `pica_textures_manifest.json`. O conversor organiza pixels em tiles 8x8/Morton e grava bytes ABGR para `GPU_RGBA8`. O runtime aceita uma textura escolhida manualmente em `/3ds/ben10/player.pica_tex` e aplica os UVs da malha. **Ainda falta validar a extração e o material correto visualmente no Azahar ou em hardware**. O rebuild também gera `decoded/11_01_object_texture_catalog/r4m_object_texture_catalog.svg` e o JSON correspondente para inspeção dos vínculos. Consulte [a documentação de exportação PICA200](docs/pica-texture-export.md).
+A reconstrução offline também gera `decoded/11_01_pica_textures/`, com contêineres `*.pica_tex` P2TX v1 e `pica_textures_manifest.json`. O conversor organiza pixels em tiles 8x8/Morton e grava bytes ABGR para `GPU_RGBA8`. O runtime aceita uma textura escolhida manualmente em `/3ds/ben10/player.pica_tex` e aplica os UVs da malha. **Ainda falta validar a extração e o material correto visualmente no Azahar ou em hardware**. O rebuild também gera `decoded/11_01_object_texture_catalog/r4m_object_texture_catalog.svg` e o JSON correspondente para inspeção dos vínculos. Cada objeto PPMG também preserva seu ID de material, cruzado em `ppmg_material_texture_map.json`. Consulte [a documentação de exportação PICA200](docs/pica-texture-export.md).
 
 ## O que falta para uma recompilação funcional
 
