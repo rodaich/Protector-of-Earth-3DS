@@ -1,7 +1,7 @@
 """Local PSP ISO inspection/extraction pipeline. Does not emulate PSP code."""
 from __future__ import annotations
 from pathlib import Path
-import hashlib, json, shutil, sys, struct
+import hashlib, json, shutil, sys, struct, math
 from iso9660 import Iso9660
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -20,6 +20,28 @@ def sha256(path: Path):
     with path.open("rb") as f:
         for block in iter(lambda:f.read(1024*1024), b""): h.update(block)
     return h.hexdigest()
+
+def validate_ppmg(path: Path):
+    raw=Path(path).read_bytes()
+    if len(raw)<16 or raw[:4]!=b"PPMG":
+        raise ValueError(f"{path.name}: cabeçalho PPMG inválido")
+    version,reserved=struct.unpack_from("<HH",raw,4)
+    nv,nt=struct.unpack_from("<II",raw,8)
+    if version!=1 or reserved!=0 or not (3<=nv<=4096) or not (1<=nt<=4096):
+        raise ValueError(f"{path.name}: versão/contagens fora do contrato PPMG v1")
+    expected=16+nv*32+nt*6
+    if len(raw)!=expected:
+        raise ValueError(f"{path.name}: tamanho {len(raw)} != esperado {expected}")
+    for i in range(nv):
+        values=struct.unpack_from("<8f",raw,16+i*32)
+        if not all(math.isfinite(v) for v in values):
+            raise ValueError(f"{path.name}: float não finito no vértice {i}")
+    tri_start=16+nv*32
+    for i in range(nt):
+        indices=struct.unpack_from("<3H",raw,tri_start+i*6)
+        if any(index>=nv for index in indices):
+            raise ValueError(f"{path.name}: índice fora dos limites no triângulo {i}")
+    return {"file":path.name,"vertices":nv,"triangles":nt,"bytes":len(raw)}
 
 def run_pipeline(iso_path: Path, output: Path):
     iso_path=Path(iso_path).resolve(); output=Path(output).resolve()
@@ -74,6 +96,10 @@ def run_pipeline(iso_path: Path, output: Path):
                 ppmg=split_r4m_obj(mesh_out/"scene_candidate.obj",ppmg_out)
                 item["ppmg_converted"]=ppmg.get("converted_count",0)
                 item["ppmg_skipped"]=ppmg.get("skipped_count",0)
+                ppmg_files=sorted(ppmg_out.glob("*.ppmg"))
+                validated=[validate_ppmg(p) for p in ppmg_files]
+                item["ppmg_validated"]=len(validated)
+                item["ppmg_validation"]=validated
                 item["mesh_status"]="HYPOTHESIS_ONLY_NOT_GAME_VALIDATED"
                 item["candidate_asset_output"]=str(ppmg_out.relative_to(workspace))
             elif kind==".r4s":
