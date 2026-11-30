@@ -12,7 +12,7 @@ std::uint32_t exception_code(Fault f) {
     switch (f) {
     case Fault::Fetch: case Fault::MisalignedAccess: return 4u; // AdEL
     case Fault::Load: return 4u;                                // AdEL
-    case Fault::Store: return 5u;                               // AdES
+    case Fault::Store: case Fault::MisalignedStore: return 5u;                               // AdES
     case Fault::ReservedInstruction: return 10u;                // RI
     case Fault::ArithmeticOverflow: return 12u;                 // Ov
     case Fault::Syscall: return 8u;                              // Sys
@@ -191,10 +191,10 @@ Fault step(Cpu &c, const Bus &b) {
         if (!read16(b, address, x)) return fail(c, (address & 1u) ? Fault::MisalignedAccess : Fault::Load, pc, ins, address, true);
         result = op == 33 ? static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(x))) : x; write_rt = true; break;
     }
-    case 35: address = a + static_cast<std::uint32_t>(simm); if (!read32(b, address, result)) return fail(c, (address & 3u) ? Fault::MisalignedAccess : Fault::Load, pc, ins); write_rt = true; break;
+    case 35: address = a + static_cast<std::uint32_t>(simm); if (!read32(b, address, result)) return fail(c, (address & 3u) ? Fault::MisalignedAccess : Fault::Load, pc, ins, address, true); write_rt = true; break;
     case 40: address = a + static_cast<std::uint32_t>(simm); if (!b.write8 || !b.write8(b.user, address, static_cast<std::uint8_t>(v))) return store_fault(address); break;
-    case 41: address = a + static_cast<std::uint32_t>(simm); if (!write16(b, address, static_cast<std::uint16_t>(v))) return fail(c, (address & 1u) ? Fault::MisalignedAccess : Fault::Store, pc, ins, address, true); break;
-    case 43: address = a + static_cast<std::uint32_t>(simm); if (!write32(b, address, v)) return fail(c, (address & 3u) ? Fault::MisalignedAccess : Fault::Store, pc, ins); break;
+    case 41: address = a + static_cast<std::uint32_t>(simm); if (!write16(b, address, static_cast<std::uint16_t>(v))) return fail(c, (address & 1u) ? Fault::MisalignedStore : Fault::Store, pc, ins, address, true); break;
+    case 43: address = a + static_cast<std::uint32_t>(simm); if (!write32(b, address, v)) return fail(c, (address & 3u) ? Fault::MisalignedStore : Fault::Store, pc, ins, address, true); break;
     default: return fail(c, Fault::ReservedInstruction, pc, ins);
     }
 
