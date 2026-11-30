@@ -102,7 +102,7 @@ static void draw_imported_player(void) {
     Mtx_Scale(&model, 0.65f, 0.65f, 0.65f);
     C3D_BufInfo *buf = C3D_GetBufInfo();
     BufInfo_Init(buf);
-    BufInfo_Add(buf, mesh_vbo, sizeof(Vertex), 1, 0);
+    BufInfo_Add(buf, mesh_vbo, sizeof(Vertex), 2, 0x20);
     C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, u_model_view, &model);
     if (player_texture_loaded) {
         C3D_TexBind(0, &player_texture);
@@ -233,8 +233,8 @@ int main(void) {
     }
     C3D_RenderTarget *target = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
     C3D_RenderTargetSetOutput(target, GFX_TOP, GFX_LEFT, DISPLAY_TRANSFER_FLAGS);
-    load_external_player_mesh();
     load_external_player_texture();
+    load_external_player_mesh();
     init_scene();
 
     u64 previous = svcGetSystemTick();
