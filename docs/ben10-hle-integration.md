@@ -32,9 +32,9 @@ PRX with explicit registrations in the pinned P3P3DS HLE source:
 | No same-library upstream match | 56 | Must be implemented or sourced separately |
 | **Total** | **195** | |
 
-The static matches represent approximately 69.2% of this BOOT.BIN import
-inventory. This is not runtime coverage and does not imply that 133 imports
-already work in Ben 10.
+The static matches represent approximately 68.2% of this BOOT.BIN import
+inventory after excluding the P3P-specific ModuleMgr source. This is not runtime
+coverage and does not imply that 133 imports already work in Ben 10.
 
 ### Largest remaining gaps
 
@@ -53,6 +53,21 @@ already work in Ben 10.
 The six P3P3DS profile-specific matches include the P3P-specific ModuleMgr implementation and one-off behavior for
 `sceUtility`, `sceImpose`, `LoadExecForUser` and `ModuleMgrForUser`.
 They are intentionally not counted as reusable bindings.
+
+
+## NID name catalog
+
+The audit also enriches the 195 raw NIDs with candidate function names from
+`third_party/psp-nid-db/ppsspp_niddb_combined_and_verified.xml`, copied from
+[pspdev/psp-ghidra-scripts](https://github.com/pspdev/psp-ghidra-scripts/blob/master/ppsspp_niddb_combined_and_verified.xml).
+The upstream Git blob SHA-1 is
+`bcd734e8a44d6fe84a906236c95fb41a529bca13`; the accompanying
+`third_party/psp-nid-db/LICENSE` retains the upstream Apache-2.0 license.
+
+The catalog is global rather than library-specific. A unique name is reported
+as a single candidate, multiple names for the same NID remain ambiguous, and
+missing names remain unresolved. No NID name is treated as a proven API match
+without confirming the imported library, firmware version and call-site ABI.
 
 ## Build and integration status
 
