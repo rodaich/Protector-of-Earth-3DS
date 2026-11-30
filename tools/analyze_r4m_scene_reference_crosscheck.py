@@ -118,6 +118,44 @@ def analyze(scene_path: Path, material_path: Path, output_dir: Path) -> dict[str
     cross_instance = [entry for entry in occurrences
                       if "instance_record" in entry["matched_reference_kinds"]
                       and not entry["is_self_instance_offset"]]
+    field_evidence = []
+    for word_index in range(expected_words):
+        values = []
+        for row in instances:
+            raw = row.get("instance_record_words") if isinstance(row, dict) else None
+            if isinstance(raw, list) and len(raw) == expected_words:
+                try:
+                    value = int(raw[word_index], 16) if isinstance(raw[word_index], str) else int(raw[word_index])
+                    if 0 <= value <= 0xffffffff:
+                        values.append(value)
+                except (TypeError, ValueError):
+                    pass
+        matched = [entry for entry in occurrences if entry["word_index"] == word_index]
+        self_object_matches = sum(entry["is_self_object_offset"] for entry in matched)
+        field_evidence.append({
+            "word_index": word_index,
+            "byte_offset": word_index * 4,
+            "sample_count": len(values),
+            "nonzero_count": sum(value != 0 for value in values),
+            "unique_value_count": len(set(values)),
+            "known_offset_match_count": len(matched),
+            "self_object_descriptor_match_count": self_object_matches,
+            "cross_instance_record_match_count": sum(
+                "instance_record" in entry["matched_reference_kinds"]
+                and not entry["is_self_instance_offset"] for entry in matched),
+            "common_values": [
+                {"hex": f"0x{value:08X}", "count": count}
+                for value, count in Counter(values).most_common(5)
+            ],
+            "assessment": (
+                "OBJECT_DESCRIPTOR_REFERENCE_CONFIRMED_IN_SAMPLE"
+                if word_index == 11 and len(values) > 0
+                   and self_object_matches == len(values)
+                else "OPAQUE_FIELD_NO_SEMANTICS_ASSIGNED"
+            ),
+        })
+    sign_extended = sum(bool(row.get("position_words_sign_extended_s16"))
+                        for row in instances if isinstance(row, dict))
     report = {
         "format": "ben10-r4m-instance-reference-crosscheck-v1",
         "scene_instance_count": len(instances),
@@ -136,11 +174,20 @@ def analyze(scene_path: Path, material_path: Path, output_dir: Path) -> dict[str
             for word_index, counter in sorted(profiles.items())
         ],
         "matched_occurrences": occurrences,
+        "field_evidence": field_evidence,
+        "position_triplet_evidence": {
+            "byte_offsets": [0x20, 0x24, 0x28],
+            "records_with_all_three_sign_extended_s16_candidates": sign_extended,
+            "record_count": len(instances),
+            "assessment": "SIGNED_16_COORDINATE_CANDIDATE_ONLY_SCALE_AXES_AND_TRANSFORM_ORDER_UNKNOWN",
+        },
         "malformed_records": malformed,
         "interpretation": [
             "An exact match to an independently extracted offset is a cross-reference candidate.",
             "Repeated matches may reflect shared object/material references rather than parent-child links.",
-            "No relationship is promoted to a parent, transform, or runtime pointer without independent structural validation.",
+            "The word at byte offset 0x2C is classified as the object-descriptor reference only because every sample record matches its independently extracted own object offset.",
+            "Words at byte offsets 0x20, 0x24 and 0x28 remain signed-16 coordinate candidates; axes, units, scale and local/world semantics are unknown.",
+            "No other word is promoted to a parent, transform, or runtime pointer without independent structural validation.",
         ],
     }
     output_dir.mkdir(parents=True, exist_ok=True)
