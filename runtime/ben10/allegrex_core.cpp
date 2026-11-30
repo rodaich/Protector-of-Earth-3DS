@@ -73,11 +73,11 @@ void clear_fault(Cpu &cpu) {
 Fault step(Cpu &c, const Bus &b) {
     if (c.fault != Fault::None) return c.fault;
     const std::uint32_t pc = c.pc;
+    const bool was_delay = c.delay_pending;
+    c.in_delay_slot = was_delay;
     std::uint32_t ins = 0;
     if (!read32(b, pc, ins)) return fail(c, (pc & 3u) ? Fault::MisalignedAccess : Fault::Fetch, pc, 0, pc, true);
 
-    const bool was_delay = c.delay_pending;
-    c.in_delay_slot = was_delay;
     const std::uint32_t delayed_target = c.pending_target;
     c.delay_pending = false;
     c.pc = pc + 4u;
