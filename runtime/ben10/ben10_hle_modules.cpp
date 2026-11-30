@@ -17,7 +17,8 @@
 namespace ben10 {
 
 void register_psp_hle_modules(psprecomp::Runtime &runtime, p3p3ds::KernelState &kernel) {
-    // Ben 10 starts with a neutral UTC system-time setting; games may override it.\n    kernel.system_params().timezone_minutes = 0;
+    // Ben 10 starts with a neutral UTC system-time setting; games may override it.
+    kernel.system_params().timezone_minutes = 0;
     // This is the reusable module set from P3P3DS, intentionally without
     // register_all_hle_modules(): that aggregator also installs title-specific
     // "first frame" overrides for Persona 3 Portable.
