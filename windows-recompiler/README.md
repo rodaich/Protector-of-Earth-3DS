@@ -1,11 +1,17 @@
 # Ben 10 3DS Recompiler (Windows)
 
-Primeiro estágio executável: leitura limitada e validada de ISO-9660/PSP UMD, extração local, inventário, hashes e relatório JSON. Interface Tkinter e CLI usam apenas a biblioteca padrão do Python.
+Primeiro estágio executável: leitura limitada e validada de ISO-9660/PSP UMD, extração local, inventário, hashes e relatório JSON. Também pode reconstruir os recursos R4M/R4S já versionados no próprio repositório, sem exigir ISO. Interface Tkinter e CLI usam apenas a biblioteca padrão do Python.
 
 ## Executar no Windows
 1. Instale Python 3.11+ marcando "Add Python to PATH".
-2. Abra este diretório no terminal.
-3. Execute `python gui.py` ou `python recompiler.py "D:\\Jogos\\Ben10.iso"`.
+2. Clone ou baixe o repositório completo, incluindo `11_01.r4m` e `11_01.r4s`.
+3. Abra `windows-recompiler` no terminal.
+4. Execute `python gui.py`.
+5. Para trabalhar sem ISO, clique em **Usar arquivos do repositório**. Para analisar uma imagem PSP local, selecione a ISO e clique em **Analisar ISO**.
+6. A reconstrução sem ISO também pode ser executada pela raiz do projeto:
+   `py -3 tools/rebuild_repository_samples.py --repo-root . --output build/Ben10_Repository_Assets`.
+
+O modo sem ISO usa as amostras que já estão no GitHub, decodifica os contêineres BIGB/HVS-LZ e gera texturas, inventários de cena, malhas candidatas, PPMG e payloads de áudio brutos. O relatório `repository-assets-report.json` registra o que foi extraído e o que continua sendo hipótese.
 
 ## Gerar EXE
 Execute PowerShell como usuário normal:
