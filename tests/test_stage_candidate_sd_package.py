@@ -39,7 +39,7 @@ class CandidateSDPackageTests(unittest.TestCase):
             self.assertTrue((out / "textures" / "tex_01.pica_tex").is_file())
             lines = (out / "assets.tsv").read_text(encoding="utf-8").splitlines()
             self.assertEqual(len(lines), 2)
-            self.assertIn("meshes/hero.ppmg\\t-\\tmat_00000010", lines[1])
+            self.assertIn("meshes/hero.ppmg\t-\tmat_00000010", lines[1])
             self.assertIn("UNASSIGNED_VISUAL_CHECK_REQUIRED", lines[1])
 
 
