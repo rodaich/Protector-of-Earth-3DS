@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tools.inspect_psp_binary import inspect_psp_binary, PspBinaryError
 
 
-def make_elf32_with_symbol_table(symbol_name=b"entry", symbol_string_terminated=True):
+def make_elf32_with_symbol_table(symbol_name=b"entry", symbol_string_terminated=True, elf_type=2):
     ident = b"\x7fELF" + bytes((1, 1, 1)) + bytes(9)
     header_size = 52
     section_header_size = 40
@@ -37,7 +37,7 @@ def make_elf32_with_symbol_table(symbol_name=b"entry", symbol_string_terminated=
     section_headers = b"".join(struct.pack("<10I", *row) for row in sections)
     elf_header = struct.pack(
         "<16sHHIIIIIHHHHHH",
-        ident, 2, 8, 1, 0x08804000, 0, section_table_offset, 0,
+        ident, elf_type, 8, 1, 0x08804000, 0, section_table_offset, 0,
         header_size, 32, 0, section_header_size, section_count, 1,
     )
     return elf_header + section_headers + section_names + symbol_strings + symbol_table
@@ -60,6 +60,13 @@ class PspElfInspectorTests(unittest.TestCase):
         with self.assertRaises(PspBinaryError):
             self.inspect_bytes(make_elf32_with_symbol_table(symbol_string_terminated=False))
 
+
+
+    def test_recognizes_psp_prx_elf_type_without_claiming_runtime_ready(self):
+        report = self.inspect_bytes(make_elf32_with_symbol_table(elf_type=0xFFA0))
+        self.assertEqual(report["elf_type_name"], "ET_SCE_PRX")
+        self.assertTrue(report["psp_prx_elf"])
+        self.assertFalse(report["execution_ready"])
 
     def test_prx_protection_state_remains_undetermined(self):
         raw = b"\\x7ePSP" + bytes(0x150 - 4)
