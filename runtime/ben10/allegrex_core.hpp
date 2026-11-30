@@ -36,6 +36,7 @@ struct Cpu {
     std::uint32_t fault_pc = 0;
     std::uint32_t fault_instruction = 0;
     std::uint32_t trap_code = 0;
+    bool in_delay_slot = false;
 };
 
 // Executes one Allegrex/MIPS-I integer instruction. SYSCALL/BREAK are surfaced
@@ -44,5 +45,8 @@ struct Cpu {
 // delay slot. Unsupported COP/VFPU/Allegrex extensions return ReservedInstruction.
 Fault step(Cpu &cpu, const Bus &bus);
 void reset(Cpu &cpu, std::uint32_t entry_pc);
+// Clears the interpreter stop flag after the host has inspected/handled a trap.
+// CP0 Cause/EPC/BadVAddr and the exception vector are preserved.
+void clear_fault(Cpu &cpu);
 
 } // namespace ben10::allegrex
