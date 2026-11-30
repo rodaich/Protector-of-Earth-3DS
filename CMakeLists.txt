@@ -52,7 +52,10 @@ if(BEN10_BUILD_REUSABLE_PSP_HLE)
     endif()
 
     include("${BEN10_P3P3DS_ROOT}/cmake/p3p3ds_sources.cmake")
-    list(REMOVE_ITEM P3P3DS_CORE_SOURCES "core/src/hle/hle_modules.cpp")
+    list(REMOVE_ITEM P3P3DS_CORE_SOURCES
+        "core/src/hle/hle_modules.cpp"
+        "core/src/hle/modulemgr.cpp"
+    )
     list(TRANSFORM P3P3DS_CORE_SOURCES PREPEND "${BEN10_P3P3DS_ROOT}/")
 
     add_library(ben10_psp_hle_core STATIC
