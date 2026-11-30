@@ -27,9 +27,9 @@ PRX with explicit registrations in the pinned P3P3DS HLE source:
 
 | Result | Imports | Meaning |
 |---|---:|---|
-| Same-library upstream registration match | 133 | Candidate reusable handlers; still require Ben 10 ABI/behaviour validation |
-| P3P3DS profile-specific match | 6 | Excluded from automatic reuse |
-| No same-library upstream match | 56 | Must be implemented or sourced separately |
+| Same-library upstream registration match | 136 | Candidate reusable handlers; still require Ben 10 ABI/behaviour validation |
+| Ben 10-native HLE handlers implemented | 7\n| P3P3DS profile-specific match | 6 | Excluded from automatic reuse |
+| No upstream or Ben 10-native handler yet | 46 | Must be implemented or sourced separately |
 | **Total** | **195** | |
 
 The static matches represent approximately 68.2% of this BOOT.BIN import
@@ -66,7 +66,7 @@ The upstream Git blob SHA-1 is
 
 The catalog is global rather than library-specific. A unique name is reported
 as a single candidate, multiple names for the same NID remain ambiguous, and
-missing names remain unresolved. No NID name is treated as a proven API match
+missing names remain unresolved. In the audited BOOT.BIN, 193 of 195 imports have\na single global catalog candidate and two remain unresolved. No NID name is treated as a proven API match
 without confirming the imported library, firmware version and call-site ABI.
 
 ## Build and integration status
@@ -75,7 +75,7 @@ without confirming the imported library, firmware version and call-site ABI.
   upstream modules.
 - `ben10::register_psp_hle_modules()` is the Ben 10-specific registration
   entry point and excludes P3P3DS's title-specific aggregator.
-- The HLE core is **not yet connected to a complete Ben 10 execution runner**.
+- The seven local handlers cover RTC tick/local clock, system time, interrupt suspend/resume, total free memory and compiled SDK version. They compile, but are not yet runtime-validated.\n- The HLE core is **not yet connected to a complete Ben 10 execution runner**.
 - Missing imports, dynamic PRX module imports, module-specific arguments,
   Allegrex/VFPU behavior, GE rendering and the 3DS platform bootstrap remain
   outstanding.
