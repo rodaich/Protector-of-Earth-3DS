@@ -22,7 +22,8 @@ jobs:
       - name: Checkout Builder branch
         uses: actions/checkout@v4
         with:
-          ref: builder/ben10-native-builder\n          submodules: recursive
+          ref: builder/ben10-native-builder
+          submodules: recursive
 
       - name: Set up Python
         uses: actions/setup-python@v5
