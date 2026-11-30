@@ -1,0 +1,75 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from tools.audit_ben10_hle_coverage import _read_hle_bindings, audit
+
+
+class Ben10HleCoverageTests(unittest.TestCase):
+    def test_collects_direct_and_helper_registrations_and_separates_profile_specific(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            hle = root / "core" / "src" / "hle"
+            hle.mkdir(parents=True)
+            (hle / "threadman.cpp").write_text(
+                'runtime.register_hle("sceCtrl", 0x12345678u, handler);\\n'
+                'const auto reg = [&runtime](std::uint32_t nid, HleFunction fn) { '
+                'runtime.register_hle("ThreadManForUser", nid, std::move(fn)); };\\n'
+                'reg(0xABCDEF01u, fn);\\n'
+                'for (const auto nid : {0x11111111u, 0x22222222u}) { reg(nid, fn); }\\n',
+                encoding="utf-8",
+            )
+            (hle / "hle_modules.cpp").write_text(
+                'runtime.register_hle("sceImpose", 0x36AA6E91u, handler);\\n',
+                encoding="utf-8",
+            )
+            reusable, profile, _counts = _read_hle_bindings(root)
+            self.assertIn(("sceCtrl", 0x12345678), reusable)
+            self.assertIn(("ThreadManForUser", 0xABCDEF01), reusable)
+            self.assertIn(("ThreadManForUser", 0x11111111), reusable)
+            self.assertIn(("ThreadManForUser", 0x22222222), reusable)
+            self.assertIn(("sceImpose", 0x36AA6E91), profile)
+            self.assertNotIn(("sceImpose", 0x36AA6E91), reusable)
+
+    def test_audit_distinguishes_same_library_match_from_cross_library_match(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            hle = root / "core" / "src" / "hle"
+            hle.mkdir(parents=True)
+            (hle / "ctrl.cpp").write_text(
+                'runtime.register_hle("sceCtrl", 0x12345678u, handler);\\n',
+                encoding="utf-8",
+            )
+            (hle / "hle_modules.cpp").write_text(
+                'runtime.register_hle("sceImpose", 0x36AA6E91u, handler);\\n',
+                encoding="utf-8",
+            )
+            boot = root / "BOOT.BIN"
+            boot.write_bytes(b"synthetic")
+            fake_report = {
+                "container": "ELF",
+                "sha256": "a" * 64,
+                "size_bytes": 9,
+                "elf": {
+                    "machine_id": 8,
+                    "type": "0xffa0",
+                    "psp_imports": [
+                        {"library_name": "sceCtrl", "nids": [{"nid": "0x12345678"}]},
+                        {"library_name": "sceDisplay", "nids": [{"nid": "0x12345678"}]},
+                        {"library_name": "sceImpose", "nids": [{"nid": "0x36AA6E91"}]},
+                        {"library_name": "scePower", "nids": [{"nid": "0xDEADBEEF"}]},
+                    ],
+                },
+            }
+            with patch("tools.audit_ben10_hle_coverage.inspect_file", return_value=fake_report):
+                result = audit(boot, root)
+            statuses = [item["status"] for item in result["imports"]]
+            self.assertEqual(statuses[0], "UPSTREAM_HLE_MATCH_REQUIRES_BEN10_VALIDATION")
+            self.assertEqual(statuses[1], "NID_EXISTS_IN_DIFFERENT_LIBRARY_ONLY")
+            self.assertEqual(statuses[2], "P3P3DS_PROFILE_SPECIFIC_MATCH_DO_NOT_REUSE_BLINDLY")
+            self.assertEqual(statuses[3], "NO_UPSTREAM_HLE_MATCH")
+
+
+if __name__ == "__main__":
+    unittest.main()
