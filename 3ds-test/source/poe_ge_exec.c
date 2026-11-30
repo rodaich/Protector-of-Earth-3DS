@@ -20,7 +20,7 @@ static int resolve_target(const PoeGeExecConfig *cfg,uint8_t opcode,uint32_t pay
 }
 
 PoeGeExecResult poe_ge_execute_display_list(const PoeGeExecConfig *cfg,PoeGeExecReport *out) {
-    uint32_t *stack;
+    typedef struct { uint32_t return_pc, offset; } PoeGeCallFrame;\n    PoeGeCallFrame *stack;
     size_t depth=0;
     uint32_t pc;
     int bbox_known=0,bbox_failed=0;
@@ -29,7 +29,7 @@ PoeGeExecResult poe_ge_execute_display_list(const PoeGeExecConfig *cfg,PoeGeExec
        cfg->max_commands==0u||cfg->max_call_depth==0u||cfg->max_call_depth>2u)
         return POE_GE_EXEC_INVALID_ARGUMENT;
     memset(out,0,sizeof(*out));
-    stack=(uint32_t*)calloc(cfg->max_call_depth,sizeof(uint32_t));
+    stack=(PoeGeCallFrame*)calloc(cfg->max_call_depth,sizeof(PoeGeCallFrame));
     if(!stack)return POE_GE_EXEC_INVALID_ARGUMENT;
     pc=cfg->start_address;
     while(out->commands_executed<cfg->max_commands){
@@ -69,7 +69,7 @@ PoeGeExecResult poe_ge_execute_display_list(const PoeGeExecConfig *cfg,PoeGeExec
             break;
         case GE_RET:
             if(depth==0u){result=POE_GE_EXEC_STACK_UNDERFLOW;goto done;}
-            pc=stack[--depth];out->returns++;
+            depth--;pc=stack[depth].return_pc;\n            if(cfg->address_state)cfg->address_state->offset=stack[depth].offset;\n            out->returns++;
             break;
         case GE_END:
             out->ended=1u;goto done;
