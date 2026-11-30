@@ -60,6 +60,26 @@ class PspElfInspectorTests(unittest.TestCase):
         with self.assertRaises(PspBinaryError):
             self.inspect_bytes(make_elf32_with_symbol_table(symbol_string_terminated=False))
 
+
+    def test_prx_protection_state_remains_undetermined(self):
+        raw = b"\\x7ePSP" + bytes(0x150 - 4)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "EBOOT.BIN"
+            path.write_bytes(raw)
+            report = inspect_psp_binary(path)
+        self.assertIsNone(report["encrypted"])
+        self.assertEqual(report["protection_status"], "undetermined")
+        self.assertEqual(report["payload_offset"], 0x150)
+        self.assertNotIn("elf_offset", report)
+
+    def test_rejects_pbp_section_offset_inside_header(self):
+        raw = bytearray(b"\\x00PBP" + struct.pack("<I", 0x10000) + struct.pack("<8I", *([20] * 8)))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "EBOOT.PBP"
+            path.write_bytes(raw)
+            with self.assertRaises(PspBinaryError):
+                inspect_psp_binary(path)
+
     def test_rejects_symbol_table_linked_to_non_string_section(self):
         raw = bytearray(make_elf32_with_symbol_table())
         symtab_header_offset = 52 + 3 * 40
