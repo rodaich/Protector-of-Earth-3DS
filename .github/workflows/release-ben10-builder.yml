@@ -112,6 +112,8 @@ jobs:
           if-no-files-found: error
 
       - name: Publish prerelease
+        id: publish_release
+        continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ben10-builder-v0.2.4-prealpha
@@ -126,3 +128,9 @@ jobs:
             dist/Ben10-3DS-Builder-Source.zip
             dist/RELEASE-NOTES.txt
             dist/Ben10-HLE-Coverage.json
+
+      - name: Report GitHub Release permission fallback
+        if: steps.publish_release.outcome == 'failure'
+        shell: pwsh
+        run: |
+          Write-Warning "GitHub denied release creation for GITHUB_TOKEN. The complete Builder package was already uploaded as a workflow artifact; download it from this run's Artifacts section."
