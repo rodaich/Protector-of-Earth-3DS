@@ -71,5 +71,5 @@ if(BEN10_BUILD_REUSABLE_PSP_HLE)
     target_link_libraries(ben10_psp_hle_core PUBLIC psprecomp_core)
 
     message(STATUS "Ben 10 PSP HLE core enabled from pinned P3P3DS reusable modules.")
-    message(STATUS "P3P3DS-specific HLE aggregator and title overrides are excluded.")
+    message(STATUS "P3P3DS-specific HLE aggregator, ModuleMgr and title overrides are excluded.")
 endif()
