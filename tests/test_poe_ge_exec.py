@@ -15,7 +15,8 @@ class PoeGeExecTests(unittest.TestCase):
                 str(root / "3ds-test" / "source" / "poe_ge_exec.c"),
                 str(root / "3ds-test" / "source" / "poe_ge_address.c"),
                 str(root / "3ds-test" / "source" / "poe_ge_state.c"),
-                str(root / "3ds-test" / "source" / "poe_ge_vertex.c"),\n                str(root / "3ds-test" / "source" / "poe_ge_float.c"),
+                str(root / "3ds-test" / "source" / "poe_ge_vertex.c"),
+                str(root / "3ds-test" / "source" / "poe_ge_float.c"),
                 "-o", str(exe)
             ], check=True)
             subprocess.run([str(exe)], check=True)
