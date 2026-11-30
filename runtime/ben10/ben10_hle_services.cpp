@@ -16,7 +16,8 @@ constexpr std::uint32_t kIllegalAddress = 0x80000103u;
 constexpr std::uint64_t kPspEpochOffsetUs = 62135596800000000ull;
 constexpr std::int64_t kVirtualEpochUnixSeconds = 1199145600ll;
 
-template <typename Memory>\nvoid store_u16(Memory &memory, std::uint32_t address, std::uint16_t value) {
+template <typename Memory>
+void store_u16(Memory &memory, std::uint32_t address, std::uint16_t value) {
     memory.store8(address, static_cast<std::uint8_t>(value & 0xFFu));
     memory.store8(address + 1u, static_cast<std::uint8_t>((value >> 8) & 0xFFu));
 }
