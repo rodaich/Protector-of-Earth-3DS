@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Audit Ben 10 PSP imports against reusable P3P3DS HLE registrations.
+
+This is a static coverage inventory only. A matching NID does not prove that
+the upstream implementation has correct Ben 10 semantics or ABI behaviour.
+Profile-specific registrations in hle_modules.cpp are reported separately.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from tools.psp_prx_inspect import inspect_file
+
+DIRECT = re.compile(
+    r'register_hle\s*\(\s*"([^"]+)"\s*,\s*(0x[0-9a-fA-F]+)u?'
+)
+REG_LIBRARY = re.compile(
+    r'register_hle\s*\(\s*"([^"]+)"\s*,\s*nid\b'
+)
+REG_CALL = re.compile(r'\breg\s*\(\s*(0x[0-9a-fA-F]+)u?\s*[,)]')
+REG_LIST = re.compile(r'for\s*\([^)]*\{([^}]*)\}[^)]*\)\s*\{\s*reg\s*\(\s*nid\b', re.S)
+HEX_NID = re.compile(r'0x[0-9a-fA-F]+')
+
+
+def _read_hle_bindings(p3p3ds_root: Path):
+    hle_dir = p3p3ds_root / "core" / "src" / "hle"
+    if not hle_dir.is_dir():
+        raise FileNotFoundError(f"P3P3DS HLE source directory not found: {hle_dir}")
+    reusable = set()
+    profile_specific = set()
+    by_source = Counter()
+
+    for path in sorted(hle_dir.glob("*.cpp")):
+        source = path.read_text(encoding="utf-8", errors="replace")
+        target = profile_specific if path.name == "hle_modules.cpp" else reusable
+
+        for match in DIRECT.finditer(source):
+            target.add((match.group(1), int(match.group(2), 16)))
+            by_source[path.name] += 1
+
+        library_matches = list(REG_LIBRARY.finditer(source))
+        if library_matches:
+            library = library_matches[0].group(1)
+            for match in REG_CALL.finditer(source):
+                target.add((library, int(match.group(1), 16)))
+                by_source[path.name] += 1
+            for match in REG_LIST.finditer(source):
+                for token in HEX_NID.findall(match.group(1)):
+                    target.add((library, int(token, 16)))
+                    by_source[path.name] += 1
+
+    return reusable, profile_specific, dict(sorted(by_source.items()))
+
+
+def _read_ben10_imports(boot_path: Path):
+    report = inspect_file(boot_path)
+    if report.get("container") != "ELF":
+        raise ValueError("BOOT.BIN must be a decrypted ELF32 PSP PRX for HLE import audit")
+    elf = report.get("elf", {})
+    if elf.get("machine_id") != 8 or elf.get("type") != "0xffa0":
+        raise ValueError("BOOT.BIN is not an EM_MIPS ET_SCE_PRX image")
+    imports = []
+    for library in elf.get("psp_imports", []):
+        name = library.get("library_name")
+        if not name:
+            continue
+        for item in library.get("nids", []):
+            try:
+                nid = int(str(item.get("nid", "")), 0)
+            except ValueError:
+                continue
+            imports.append((name, nid, item.get("kind", "function")))
+    return report, imports
+
+
+def audit(boot_path: Path, p3p3ds_root: Path) -> dict:
+    source_report, imports = _read_ben10_imports(boot_path)
+    reusable, profile_specific, by_source = _read_hle_bindings(p3p3ds_root)
+    all_upstream = reusable | profile_specific
+
+    rows = []
+    summary = Counter()
+    for library, nid, kind in imports:
+        key = (library, nid)
+        if key in reusable:
+            status = "UPSTREAM_HLE_MATCH_REQUIRES_BEN10_VALIDATION"
+        elif key in profile_specific:
+            status = "P3P3DS_PROFILE_SPECIFIC_MATCH_DO_NOT_REUSE_BLINDLY"
+        elif any(candidate_nid == nid for _candidate_library, candidate_nid in all_upstream):
+            status = "NID_EXISTS_IN_DIFFERENT_LIBRARY_ONLY"
+        else:
+            status = "NO_UPSTREAM_HLE_MATCH"
+        summary[status] += 1
+        rows.append({
+            "library": library,
+            "nid": f"0x{nid:08X}",
+            "kind": kind,
+            "status": status,
+        })
+
+    by_library = {}
+    for library in sorted({row["library"] for row in rows}):
+        library_rows = [row for row in rows if row["library"] == library]
+        counts = Counter(row["status"] for row in library_rows)
+        by_library[library] = {
+            "imports": len(library_rows),
+            "upstream_matches": counts["UPSTREAM_HLE_MATCH_REQUIRES_BEN10_VALIDATION"],
+            "profile_specific_matches": counts["P3P3DS_PROFILE_SPECIFIC_MATCH_DO_NOT_REUSE_BLINDLY"],
+            "different_library_only": counts["NID_EXISTS_IN_DIFFERENT_LIBRARY_ONLY"],
+            "unmatched": counts["NO_UPSTREAM_HLE_MATCH"],
+        }
+
+    return {
+        "schema": "ben10-hle-coverage-audit-v1",
+        "game": "Ben 10: Protector of Earth",
+        "disc_id": "ULUS10307",
+        "boot_sha256": source_report["sha256"],
+        "boot_size_bytes": source_report["size_bytes"],
+        "import_total": len(imports),
+        "unique_library_nid_pairs": len({(lib, nid) for lib, nid, _kind in imports}),
+        "summary": dict(sorted(summary.items())),
+        "by_library": by_library,
+        "source_registration_counts": by_source,
+        "imports": rows,
+        "limitations": [
+            "A matching library/NID is only a static registration match, not proof of compatible argument semantics.",
+            "P3P3DS profile-specific registrations are separated and must not be copied blindly.",
+            "This audit does not execute PSP code or prove that any HLE function is sufficient for Ben 10.",
+            "Imports absent from BOOT.BIN may still be required by dynamically loaded PRX modules.",
+        ],
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--boot", required=True, type=Path)
+    parser.add_argument("--p3p3ds-root", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path)
+    args = parser.parse_args()
+    try:
+        result = audit(args.boot, args.p3p3ds_root)
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(json.dumps({
+            "import_total": result["import_total"],
+            "summary": result["summary"],
+            "output": str(args.output),
+        }, indent=2, ensure_ascii=False))
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"HLE audit failed: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
