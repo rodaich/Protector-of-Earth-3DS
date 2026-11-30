@@ -74,3 +74,12 @@ if(BEN10_BUILD_REUSABLE_PSP_HLE)
     message(STATUS "Ben 10 PSP HLE core enabled from pinned P3P3DS reusable modules.")
     message(STATUS "P3P3DS-specific HLE aggregator, ModuleMgr and title overrides are excluded.")
 endif()
+
+
+# Portable Allegrex integer interpreter foundation. Kept independent of the
+# 3DS demo and the P3P3DS runner until memory-map/ABI validation is complete.
+add_library(ben10_allegrex_core STATIC runtime/ben10/allegrex_core.cpp)
+target_compile_features(ben10_allegrex_core PUBLIC cxx_std_17)
+target_include_directories(ben10_allegrex_core PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/ben10"
+)
