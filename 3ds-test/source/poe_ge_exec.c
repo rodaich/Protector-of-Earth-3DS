@@ -5,7 +5,7 @@
 #define GE_BJUMP 0x09u
 #define GE_CALL 0x0Au
 #define GE_RET 0x0Bu
-#define GE_END 0x0Cu
+#define GE_BBOX 0x07u\n#define GE_END 0x0Cu
 #define GE_BASE 0x10u
 #define GE_OFFSET 0x13u
 #define GE_ORIGIN 0x14u
