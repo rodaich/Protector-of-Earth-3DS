@@ -3,9 +3,6 @@
 #include <stdio.h>
 #define CHECK(x) do { if(!(x)){fprintf(stderr,"FAIL line %d: %s\n",__LINE__,#x);return 1;} } while(0)
 static int near(float a,float b){return fabsf(a-b)<1.0e-4f;}
-static PoeAnimTRS trs(float x,float y,float z) {
-    PoeAnimTRS t={{x,y,z},{0,0,0,1},{1,1,1}};return t;
-}
 int main(void) {
     float identity[16];poe_anim_identity(identity);
     PoeAnimBone bones[2]={
