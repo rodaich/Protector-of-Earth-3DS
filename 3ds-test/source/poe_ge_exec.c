@@ -41,7 +41,8 @@ PoeGeExecResult poe_ge_execute_display_list(const PoeGeExecConfig *cfg,PoeGeExec
         out->commands_executed++;
         if(cfg->address_state&&(opcode==GE_BASE||opcode==GE_OFFSET||opcode==GE_ORIGIN))
             poe_ge_address_command(cfg->address_state,opcode,payload,pc);
-        if(cfg->ge_state&&poe_ge_state_command(cfg->ge_state,cfg->address_state,opcode,payload)!=POE_GE_STATE_OK){result=POE_GE_EXEC_BAD_TARGET;goto done;}\n        if(cfg->on_command)cfg->on_command(cfg->user,opcode,payload,pc);
+        if(cfg->ge_state&&poe_ge_state_command(cfg->ge_state,cfg->address_state,opcode,payload)!=POE_GE_STATE_OK){result=POE_GE_EXEC_BAD_TARGET;goto done;}
+        if(cfg->on_command)cfg->on_command(cfg->user,opcode,payload,pc);
         pc+=4u;
         switch(opcode){
         case GE_BBOX:
