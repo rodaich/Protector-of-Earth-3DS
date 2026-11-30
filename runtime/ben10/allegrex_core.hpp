@@ -1,0 +1,38 @@
+#pragma once
+
+#include <cstdint>
+
+namespace ben10::allegrex {
+
+enum class Fault : std::uint8_t {
+    None, Fetch, Load, Store, ReservedInstruction, ArithmeticOverflow,
+    MisalignedAccess, BranchInDelaySlot
+};
+
+struct Bus {
+    void *user = nullptr;
+    bool (*read8)(void *, std::uint32_t, std::uint8_t *) = nullptr;
+    bool (*read16)(void *, std::uint32_t, std::uint16_t *) = nullptr;
+    bool (*read32)(void *, std::uint32_t, std::uint32_t *) = nullptr;
+    bool (*write8)(void *, std::uint32_t, std::uint8_t) = nullptr;
+    bool (*write16)(void *, std::uint32_t, std::uint16_t) = nullptr;
+    bool (*write32)(void *, std::uint32_t, std::uint32_t) = nullptr;
+};
+
+struct Cpu {
+    std::uint32_t gpr[32]{};
+    std::uint32_t hi = 0, lo = 0, pc = 0;
+    std::uint32_t pending_target = 0;
+    bool delay_pending = false;
+    std::uint64_t instructions = 0;
+    Fault fault = Fault::None;
+    std::uint32_t fault_pc = 0;
+    std::uint32_t fault_instruction = 0;
+};
+
+// Executes one Allegrex/MIPS-I integer instruction. Branches use a real
+// delay slot. Unsupported COP/VFPU/Allegrex extensions return ReservedInstruction.
+Fault step(Cpu &cpu, const Bus &bus);
+void reset(Cpu &cpu, std::uint32_t entry_pc);
+
+} // namespace ben10::allegrex
