@@ -52,6 +52,15 @@ class Ben10HleCoverageTests(unittest.TestCase):
             )
             boot = root / "BOOT.BIN"
             boot.write_bytes(b"synthetic")
+            catalog = root / "ppsspp_niddb.xml"
+            catalog.write_text(
+                "<FUNCTIONS>"
+                "<FUNCTION><NID>0x12345678</NID><NAME>sceCtrlCandidateA</NAME></FUNCTION>"
+                "<FUNCTION><NID>0x12345678</NID><NAME>sceOtherCandidateB</NAME></FUNCTION>"
+                "<FUNCTION><NID>0x36AA6E91</NID><NAME>sceImposeSetLanguageMode</NAME></FUNCTION>"
+                "</FUNCTIONS>",
+                encoding="utf-8",
+            )
             fake_report = {
                 "container": "ELF",
                 "sha256": "a" * 64,
@@ -68,12 +77,16 @@ class Ben10HleCoverageTests(unittest.TestCase):
                 },
             }
             with patch("tools.audit_ben10_hle_coverage.inspect_file", return_value=fake_report):
-                result = audit(boot, root)
+                result = audit(boot, root, catalog)
             statuses = [item["status"] for item in result["imports"]]
             self.assertEqual(statuses[0], "UPSTREAM_HLE_MATCH_REQUIRES_BEN10_VALIDATION")
             self.assertEqual(statuses[1], "NID_EXISTS_IN_DIFFERENT_LIBRARY_ONLY")
             self.assertEqual(statuses[2], "P3P3DS_PROFILE_SPECIFIC_MATCH_DO_NOT_REUSE_BLINDLY")
             self.assertEqual(statuses[3], "NO_UPSTREAM_HLE_MATCH")
+            self.assertEqual(result["imports"][0]["name_resolution"], "ambiguous")
+            self.assertEqual(result["imports"][0]["name_candidates"], ["sceCtrlCandidateA", "sceOtherCandidateB"])
+            self.assertEqual(result["imports"][2]["name_resolution"], "single_candidate")
+            self.assertEqual(result["nid_catalog"]["unique_nid_count"], 2)
 
 
 if __name__ == "__main__":
