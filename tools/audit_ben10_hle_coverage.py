@@ -73,7 +73,7 @@ def _read_hle_bindings(p3p3ds_root: Path, ben10_runtime_root: Path | None = None
             array_name, body = match.groups()
             library = array_libraries.get(array_name)
             if library:
-                for nid_match in re.finditer(r'\{\s*(0x[0-9a-fA-F]+)u?\s*,', body):
+                    for nid_match in re.finditer(r'\{\s*(0x[0-9a-fA-F]+)u?\s*,', body):
                     target.add((library, int(nid_match.group(1), 16)))
                     by_source[path.name] += 1
 
