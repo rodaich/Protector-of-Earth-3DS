@@ -1,20 +1,20 @@
 """Local PSP ISO inspection/extraction pipeline. Does not emulate PSP code."""
 from __future__ import annotations
 from pathlib import Path
-import hashlib, json, shutil, subprocess, sys
+import hashlib, json, shutil, sys, struct
 from iso9660 import Iso9660
-
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from tools.inspect_r4_archive import inspect as inspect_r4
+from tools.extract_r4m_textures import extract as extract_r4m_textures
+from tools.extract_r4s_audio import parse_r4s
 
 def sha256(path: Path):
     h=hashlib.sha256()
     with path.open("rb") as f:
         for block in iter(lambda:f.read(1024*1024), b""): h.update(block)
     return h.hexdigest()
-
-def _tool(script: str, *args):
-    return subprocess.run([sys.executable, str(ROOT/"tools"/script), *map(str,args)],
-                          cwd=ROOT, capture_output=True, text=True, check=True)
 
 def run_pipeline(iso_path: Path, output: Path):
     iso_path=Path(iso_path).resolve(); output=Path(output).resolve()
@@ -31,38 +31,34 @@ def run_pipeline(iso_path: Path, output: Path):
     missing=[p for p in required if p not in paths]
     usrdir=workspace/"umd"/"PSP_GAME"/"USRDIR"
     archive_reports=[]
-    for archive in sorted(list(usrdir.glob("*.r4m"))+list(usrdir.glob("*.r4s"))):
-        item={"file":str(archive.relative_to(workspace)),"size":archive.stat().st_size,
-              "sha256":sha256(archive),"container_status":"not_checked"}
+    archives=sorted((p for p in usrdir.iterdir() if p.is_file() and p.suffix.lower() in (".r4m",".r4s")),key=lambda p:p.name.lower()) if usrdir.exists() else []
+    for archive in archives:
         kind=archive.suffix.lower()
         archive_root=workspace/"decoded"/(archive.stem+kind)
         blocks=(workspace/"r4s"/"r4s_blocks") if kind==".r4s" else archive_root
         report_path=workspace/"decoded"/(archive.name+".json")
+        item={"file":str(archive.relative_to(workspace)),"size":archive.stat().st_size,
+              "sha256":sha256(archive),"container_status":"not_checked"}
         try:
-            _tool("inspect_r4_archive.py",archive,"-o",report_path,"--extract-dir",blocks)
-            parsed=json.loads(report_path.read_text(encoding="utf-8"))
+            parsed=inspect_r4(archive,blocks)
+            report_path.write_text(json.dumps(parsed,indent=2,ensure_ascii=False),encoding="utf-8")
             item.update({"container_status":"BIGB_VALIDATED","description":parsed["header"]["description"],
                          "file_info_bytes":parsed["blocks"]["file_info"]["decompressed_size"],
                          "relocation_entries":parsed["blocks"]["relocations"]["entry_count"],
                          "decoded_blocks":str(blocks.relative_to(workspace))})
             if kind==".r4m":
                 out=workspace/"decoded"/(archive.stem+"_textures")
-                _tool("extract_r4m_textures.py","--file-info",blocks/"file_info.bin",
-                      "--relocations",blocks/"relocations.bin","--out",out)
-                manifest=json.loads((out/"textures_manifest.json").read_text(encoding="utf-8"))
+                manifest=extract_r4m_textures(blocks/"file_info.bin",blocks/"relocations.bin",out)
                 item["texture_records_extracted"]=manifest.get("texture_count",0)
                 item["texture_output"]=str(out.relative_to(workspace))
             elif kind==".r4s":
                 out=workspace/"r4s"/"r4s_audio"
-                _tool("extract_r4s_audio.py",archive,"--out",out)
-                manifest_path=out/"audio_manifest.json"
-                if manifest_path.exists():
-                    manifest=json.loads(manifest_path.read_text(encoding="utf-8"))
-                    item["audio_payloads_extracted"]=manifest.get("wave_record_count",0)
+                manifest=parse_r4s(archive,out)
+                item["audio_payloads_extracted"]=manifest.get("wave_record_count",0)
                 item["audio_output"]=str(out.relative_to(workspace))
-        except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as exc:
+        except (OSError, ValueError, KeyError, struct.error) as exc:
             item["container_status"]="ERROR"
-            item["error"]=exc.stderr[-3000:] if isinstance(exc,subprocess.CalledProcessError) and exc.stderr else str(exc)
+            item["error"]=str(exc)
         archive_reports.append(item)
     report={
       "schema":"ben10-psp-iso-analysis-v1","source":{"name":iso_path.name,"size":iso_path.stat().st_size,"sha256":sha256(iso_path)},
@@ -83,5 +79,5 @@ def run_pipeline(iso_path: Path, output: Path):
     }
     output.mkdir(parents=True,exist_ok=True)
     (output/"analysis-report.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
-    (output/"files.sha256").write_text("\n".join(f'{sha256(workspace/"umd"/x["path"])}  {x["path"]}' for x in files if not x.get("is_dir")),encoding="utf-8")
+    (output/"files.sha256").write_text("\n".join(f'{sha256(workspace/"umd"/x["path"])}  {x["path"]}' for x in files),encoding="utf-8")
     return report
