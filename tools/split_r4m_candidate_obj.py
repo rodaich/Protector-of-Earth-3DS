@@ -83,6 +83,7 @@ def split_and_convert(source: pathlib.Path, out_dir: pathlib.Path, scale: float=
             records.append({"name":item["name"],"source_obj":str(obj_path),"status":"skipped","reason":str(exc)})
             continue
         records.append({"name":item["name"],"source_obj":str(obj_path),"ppmg":ppmg_path.name,
+                        "material":item.get("material"),
                         "vertices":stats["vertices"],"triangles":stats["triangles"],"bytes":stats["bytes"],"status":"converted"})
         if not keep_obj: obj_path.unlink(missing_ok=True)
     report={"format":"r4m-candidate-objects-to-ppmg-v1","source_obj":source.name,
