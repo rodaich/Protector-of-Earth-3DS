@@ -18,7 +18,7 @@ typedef struct {
 } PoeGePipelineVertex;
 typedef void (*PoeGePipelineTriangleFn)(void *user,const PoeGePipelineVertex *a,
  const PoeGePipelineVertex *b,const PoeGePipelineVertex *c);
-typedef struct { size_t indices_decoded,vertices_decoded,triangles_emitted,triangles_clipped,triangles_discarded; } PoeGePipelineReport;
+typedef struct { size_t indices_decoded,vertices_decoded,triangles_processed,triangles_emitted,triangles_clipped,triangles_discarded; } PoeGePipelineReport;
 typedef enum {
  POE_GE_PIPELINE_OK=0,POE_GE_PIPELINE_INVALID_ARGUMENT=1,
  POE_GE_PIPELINE_BAD_STATE=2,POE_GE_PIPELINE_MEMORY_FAULT=3,
