@@ -65,13 +65,24 @@ def inspect_psp_binary(path: Path) -> dict:
         name_idx,stype,sflags,saddr,soff,ssize,link,info,align,entsize=row
         if stype!=8 and soff+ssize>len(raw): raise PspBinaryError(f"ELF section {i} exceeds file bounds")
         sections.append({"index":i,"name_offset":name_idx,"type":stype,"addr":saddr,"offset":soff,"size":ssize,"link":link,"entsize":entsize})
-    if shstrndx<shnum and shstrndx!=0:
-        row=shdrs[shstrndx]; table=raw[row[4]:row[4]+row[5]]
+    if shstrndx not in (0, 0xffff) and shstrndx >= shnum:
+        raise PspBinaryError("ELF section-name string table index is out of range")
+    if shstrndx not in (0, 0xffff):
+        name_table_section = sections[shstrndx]
+        if name_table_section["type"] != 3:  # SHT_STRTAB
+            raise PspBinaryError("ELF section-name table is not SHT_STRTAB")
+        table = raw[name_table_section["offset"]:name_table_section["offset"]+name_table_section["size"]]
         for sec in sections:
             n=sec["name_offset"]
-            if n<len(table):
-                end=table.find(b"\0",n)
-                sec["name"]=table[n:end if end>=0 else len(table)].decode("ascii","replace")
+            if n == 0:
+                sec["name"] = ""
+            elif n >= len(table):
+                raise PspBinaryError(f"ELF section {sec['index']} name offset exceeds string table")
+            else:
+                end=table.find(b"\\0",n)
+                if end < 0:
+                    raise PspBinaryError(f"ELF section {sec['index']} name is not NUL-terminated")
+                sec["name"]=table[n:end].decode("ascii","replace")
     symbols=[]
     relocations=[]
     import_sections=[]
@@ -82,6 +93,8 @@ def inspect_psp_binary(path: Path) -> dict:
             if sec["link"]>=len(shdrs) or sec["entsize"]<16 or sec["entsize"]==0:
                 raise PspBinaryError("Invalid ELF symbol table linkage/entry size")
             strrow=shdrs[sec["link"]]
+            if strrow[1] != 3:  # SHT_STRTAB
+                raise PspBinaryError("ELF symbol table does not link to SHT_STRTAB")
             strings=raw[strrow[4]:strrow[4]+strrow[5]]
             if sec["size"]%sec["entsize"]:
                 raise PspBinaryError("ELF symbol table size is not entry-aligned")
