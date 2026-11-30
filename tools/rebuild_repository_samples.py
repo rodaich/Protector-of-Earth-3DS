@@ -32,6 +32,7 @@ from tools.validate_r4m_texture_assets import validate_manifest as validate_text
 from tools.export_r4m_textures_pica import export_manifest as export_pica_textures
 from tools.build_r4m_object_texture_catalog import build as build_object_texture_catalog
 from tools.build_ppmg_material_texture_map import build as build_ppmg_material_texture_map
+from tools.stage_candidate_sd_package import stage as stage_candidate_sd_package
 
 
 def sha256(path: Path) -> str:
@@ -146,6 +147,12 @@ def run_repository_samples(repo_root: Path, output: Path) -> dict:
                 catalog_dir / "r4m_object_texture_catalog.json",
                 ppmg_dir / "ppmg_material_texture_map.json",
             )
+            candidate_sd_dir = output / "sd" / "3ds" / "ben10" / "candidates"
+            candidate_sd_report = stage_candidate_sd_package(
+                ppmg_dir, pica_texture_dir,
+                ppmg_dir / "ppmg_material_texture_map.json",
+                candidate_sd_dir,
+            )
             validations = [validate_ppmg(path) for path in sorted(ppmg_dir.glob("*.ppmg"))]
             item.update({
                 "texture_records": texture_manifest.get("texture_count", 0),
@@ -169,6 +176,10 @@ def run_repository_samples(repo_root: Path, output: Path) -> dict:
                 "ppmg_skipped": conversion.get("skipped_count", 0),
                 "ppmg_objects_with_texture_candidates": ppmg_material_map.get("objects_with_texture_candidates", 0),
                 "ppmg_objects_unresolved_material": ppmg_material_map.get("unresolved_object_count", 0),
+                "candidate_sd_meshes": candidate_sd_report.get("mesh_count", 0),
+                "candidate_sd_textures": candidate_sd_report.get("texture_count", 0),
+                "candidate_sd_texture_assignments": candidate_sd_report.get("texture_assignments", 0),
+                "candidate_sd_output_directory": str(candidate_sd_dir.relative_to(output)),
                 "ppmg_validated": len(validations),
                 "ppmg_validation": validations,
                 "mesh_semantics": "HYPOTHESIS_ONLY_NOT_GAME_VALIDATED",
