@@ -11,7 +11,7 @@ extern "C" {
 typedef int (*PoeGeReadWordFn)(void *user, uint32_t address, uint32_t *word);
 typedef int (*PoeGeResolveTargetFn)(void *user, uint32_t opcode, uint32_t payload, uint32_t *address);
 typedef void (*PoeGeCommandFn)(void *user, uint8_t opcode, uint32_t payload, uint32_t command_address);
-typedef int (*PoeGeBoundingBoxFn)(void *user, uint32_t payload, uint32_t command_address); /* 1 visible, 0 outside, -1 unavailable */
+typedef int (*PoeGeBoundingBoxFn)(void *user, uint32_t payload, uint32_t command_address); /* 1 visible, 0 outside, -1 unavailable */\ntypedef enum { POE_GE_EVENT_SIGNAL=1, POE_GE_EVENT_FINISH=2 } PoeGeEventType;\ntypedef void (*PoeGeEventFn)(void *user,PoeGeEventType type,uint32_t payload);
 
 typedef struct {
     PoeGeReadWordFn read_word;
@@ -32,7 +32,7 @@ typedef struct {
     size_t jumps;
     size_t returns;
     uint32_t final_pc;
-    uint32_t ended;
+    uint32_t ended;\n    size_t signals, finishes;
 } PoeGeExecReport;
 
 typedef enum {
