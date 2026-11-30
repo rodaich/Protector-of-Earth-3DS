@@ -7,16 +7,16 @@ static int read_word(void *u,uint32_t a,uint32_t *w){Memory*m=u;if(a<m->base||((
 static void observe(void*u,uint8_t op,uint32_t p,uint32_t pc){Memory*m=u;(void)op;(void)p;(void)pc;m->seen++;}
 static int test_bbox(void*u,uint32_t payload,uint32_t pc){(void)u;(void)pc;return payload==1u?1:0;}
 int main(void){
- Memory m;PoeGeExecConfig c;PoeGeExecReport r;PoeGeAddressState address;
+ Memory m;PoeGeExecConfig c;PoeGeExecReport r;PoeGeAddressState address;PoeGeState ge;
  memset(&m,0,sizeof(m));m.base=0x1000;
  /* ORIGIN; CALL relative 0x10; END; subroutine: command; RET */
  m.words[0]=0x14000000u;m.words[1]=0x0A000010u;m.words[2]=0x0C000000u;
- m.words[4]=0x13000001u;m.words[5]=0x0B000000u;
+ m.words[2]=0x01000020u;m.words[3]=0x0C000000u;\n m.words[4]=0x13000001u;m.words[5]=0x0B000000u;
  poe_ge_address_reset(&address);memset(&c,0,sizeof(c));
- c.read_word=read_word;c.address_state=&address;c.on_command=observe;c.user=&m;
+ c.read_word=read_word;c.address_state=&address;c.on_command=observe;c.user=&m;\n poe_ge_state_reset(&ge);c.ge_state=&ge;
  c.start_address=0x1000;c.max_commands=16;c.max_call_depth=2;
  assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_OK);
- assert(r.ended&&r.calls==1&&r.returns==1&&r.commands_executed==5&&m.seen==5);
+ assert(r.ended&&r.calls==1&&r.returns==1&&r.commands_executed==6&&m.seen==6);\n assert(ge.has_vertex_address&&ge.vertex_address==0x1020u);
  c.start_address=0x1008;c.max_commands=1;
  assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_OK);
  c.start_address=0x1000;c.max_commands=1;poe_ge_address_reset(&address);
