@@ -144,12 +144,14 @@ def run_repository_samples(repo_root: Path, output: Path) -> dict:
                 texture_dir / "textures_manifest.json", texture_dir)
             ppmg_dir = decoded_root / f"{archive.stem}_ppmg_candidates"
             conversion = split_and_convert(mesh_dir / "scene_candidate.obj", ppmg_dir)
+            candidate_sd_dir = output / "sd" / "3ds" / "ben10" / "candidates"
+            visual_assignments_path = candidate_sd_dir / "visual_texture_assignments.tsv"
             ppmg_material_map = build_ppmg_material_texture_map(
                 ppmg_dir / "ppmg_manifest.json",
                 catalog_dir / "r4m_object_texture_catalog.json",
                 ppmg_dir / "ppmg_material_texture_map.json",
+                visual_assignments_path,
             )
-            candidate_sd_dir = output / "sd" / "3ds" / "ben10" / "candidates"
             candidate_sd_report = stage_candidate_sd_package(
                 ppmg_dir, pica_texture_dir,
                 ppmg_dir / "ppmg_material_texture_map.json",
