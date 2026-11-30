@@ -4,7 +4,7 @@
 #include <string.h>
 typedef struct { uint32_t words[32]; uint32_t base; unsigned seen; } Memory;
 static int read_word(void *u,uint32_t a,uint32_t *w){Memory*m=u;if(a<m->base||((a-m->base)&3u)||((a-m->base)/4u)>=32u)return 0;*w=m->words[(a-m->base)/4u];return 1;}
-static void observe(void*u,uint8_t op,uint32_t p,uint32_t pc){Memory*m=u;(void)op;(void)p;(void)pc;m->seen++;}
+static void observe(void*u,uint8_t op,uint32_t p,uint32_t pc){Memory*m=u;(void)op;(void)p;(void)pc;m->seen++;}\nstatic int test_bbox(void*u,uint32_t payload,uint32_t pc){(void)u;(void)pc;return payload==1u?1:0;}
 int main(void){
  Memory m; PoeGeExecConfig c; PoeGeExecReport r; PoeGeAddressState address;
  memset(&m,0,sizeof(m));m.base=0x1000;
