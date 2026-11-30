@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from tools.rebuild_repository_samples import validate_ppmg, run_repository_samples
+from tools.rebuild_repository_samples import (\n    validate_ppmg, run_repository_samples, stage_r4s_audio_workspace\n)
 
 
 def make_ppmg(path: Path, indices=(0, 1, 2), trailing=b"") -> None:
@@ -38,6 +38,26 @@ class RepositorySampleTests(unittest.TestCase):
             make_ppmg(path, trailing=b"x")
             with self.assertRaisesRegex(ValueError, "tamanho incorreto"):
                 validate_ppmg(path)
+
+    def test_stages_r4s_audio_workspace_for_decoder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "decoded" / "archive.r4s"
+            source.mkdir(parents=True)
+            (source / "file_info.bin").write_bytes(b"RIFF")
+            (source / "audio_stream.bin").write_bytes(b"audio")
+            workspace = stage_r4s_audio_workspace(source, root / "decoded")
+            self.assertEqual((workspace / "file_info.bin").read_bytes(), b"RIFF")
+            self.assertEqual((workspace / "audio_stream.bin").read_bytes(), b"audio")
+
+    def test_rejects_incomplete_r4s_audio_workspace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "blocks"
+            source.mkdir()
+            (source / "file_info.bin").write_bytes(b"RIFF")
+            with self.assertRaisesRegex(FileNotFoundError, "audio_stream.bin"):
+                stage_r4s_audio_workspace(source, root / "out")
 
     def test_reports_missing_repository_samples(self):
         with tempfile.TemporaryDirectory() as tmp:
