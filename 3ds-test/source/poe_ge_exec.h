@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "poe_ge_address.h"
+#include "poe_ge_state.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -16,6 +17,7 @@ typedef struct {
     PoeGeReadWordFn read_word;
     PoeGeResolveTargetFn resolve_target; /* optional when address_state is supplied */
     PoeGeAddressState *address_state;
+    PoeGeState *ge_state; /* auto-updated for VADDR/IADDR/VTYPE/PRIM */
     PoeGeBoundingBoxFn test_bounding_box;
     PoeGeCommandFn on_command;
     void *user;
