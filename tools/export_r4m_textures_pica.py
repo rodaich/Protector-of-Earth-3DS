@@ -103,9 +103,9 @@ def next_power_of_two(value: int) -> int:
 def morton8(x: int, y: int) -> int:
     if not (0 <= x < TILE and 0 <= y < TILE):
         raise ValueError("Morton coordinate outside 8x8 tile")
-    return ((y & 1) | ((x & 1) << 1) |
-            ((y & 2) << 1) | ((x & 2) << 2) |
-            ((y & 4) << 2) | ((x & 4) << 3))
+    return ((x & 1) | ((y & 1) << 1) |
+            ((x & 2) << 1) | ((y & 2) << 2) |
+            ((x & 4) << 2) | ((y & 4) << 3))
 
 
 def swizzle_rgba8_tiled(pixels: bytes, width: int, height: int,
@@ -160,7 +160,7 @@ def export_manifest(manifest_path: pathlib.Path, output_dir: pathlib.Path) -> di
                 "gpu_width": padded_width, "gpu_height": padded_height,
                 "format": "GPU_RGBA8_ABGR_BYTE_ORDER",
                 "container": "P2TX v1",
-                "layout": "8x8 tiles, row-major tiles, Morton pixels (row bit first)",
+                "layout": "8x8 tiles, row-major tiles, Morton pixels (x bit first)",
                 "uv_scale": [width / padded_width, height / padded_height],
                 "bytes": len(blob), "sha256": hashlib.sha256(blob).hexdigest()
             })
