@@ -21,7 +21,7 @@ def stage(ppmg_dir: Path, pica_dir: Path, mapping_path: Path, output: Path) -> d
     tex_out.mkdir(parents=True, exist_ok=True)
 
     copied_meshes = []
-    rows = ["# mesh_file\\ttexture_file\\tmaterial_id\\tassignment_status"]
+    rows = ["# mesh_file\ttexture_file\tmaterial_id\tassignment_status"]
     for obj in ppmg.get("objects", []):
         if obj.get("status") != "converted":
             continue
@@ -34,7 +34,7 @@ def stage(ppmg_dir: Path, pica_dir: Path, mapping_path: Path, output: Path) -> d
         shutil.copy2(src, mesh_out / name)
         copied_meshes.append(name)
         material = obj.get("material") or "-"
-        rows.append(f"meshes/{name}\\t-\\t{material}\\tUNASSIGNED_VISUAL_CHECK_REQUIRED")
+        rows.append(f"meshes/{name}\t-\t{material}\tUNASSIGNED_VISUAL_CHECK_REQUIRED")
 
     copied_textures = []
     pica_manifest = pica_dir / "pica_textures_manifest.json"
@@ -49,14 +49,14 @@ def stage(ppmg_dir: Path, pica_dir: Path, mapping_path: Path, output: Path) -> d
         shutil.copy2(src, tex_out / name)
         copied_textures.append(name)
 
-    (output / "assets.tsv").write_text("\\n".join(rows) + "\\n", encoding="utf-8")
+    (output / "assets.tsv").write_text("\n".join(rows) + "\n", encoding="utf-8")
     (output / "ASSET_TESTING_README.txt").write_text(
-        "Ben 10 3DS candidate assets\\n"
-        "Copy this directory to SD:/3ds/ben10/candidates/ for inspection.\\n"
-        "meshes/ contains PPMG v1 candidate meshes. textures/ contains P2TX v1 candidates.\\n"
-        "assets.tsv preserves each mesh material ID. Texture assignments are intentionally blank.\\n"
-        "Do not rename or assign textures as the player until the object/material is visually verified.\\n"
-        "Mesh topology, coordinate system, texture decoding and UV interpretation remain experimental.\\n",
+        "Ben 10 3DS candidate assets\n"
+        "Copy this directory to SD:/3ds/ben10/candidates/ for inspection.\n"
+        "meshes/ contains PPMG v1 candidate meshes. textures/ contains P2TX v1 candidates.\n"
+        "assets.tsv preserves each mesh material ID. Texture assignments are intentionally blank.\n"
+        "Do not rename or assign textures as the player until the object/material is visually verified.\n"
+        "Mesh topology, coordinate system, texture decoding and UV interpretation remain experimental.\n",
         encoding="utf-8")
     report = {
         "format": "ben10-3ds-candidate-sd-package-v1",
