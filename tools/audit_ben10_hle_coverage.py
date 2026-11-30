@@ -3,7 +3,7 @@
 
 This is a static coverage inventory only. A matching NID does not prove that
 the upstream implementation has correct Ben 10 semantics or ABI behaviour.
-Profile-specific registrations in hle_modules.cpp are reported separately.
+The P3P3DS aggregator and its P3P-specific module manager are reported separately.
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def _read_hle_bindings(p3p3ds_root: Path):
 
     for path in sorted(hle_dir.glob("*.cpp")):
         source = path.read_text(encoding="utf-8", errors="replace")
-        target = profile_specific if path.name == "hle_modules.cpp" else reusable
+        target = profile_specific if path.name in {"hle_modules.cpp", "modulemgr.cpp"} else reusable
 
         for match in DIRECT.finditer(source):
             target.add((match.group(1), int(match.group(2), 16)))
