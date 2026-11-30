@@ -100,8 +100,4 @@ if(BUILD_TESTING)
     add_executable(ben10_psp_machine_test tests/psp_machine_test.cpp)
     target_link_libraries(ben10_psp_machine_test PRIVATE ben10_allegrex_core)
     add_test(NAME ben10_psp_machine_test COMMAND ben10_psp_machine_test)
-
-    add_executable(ben10_psp_machine_test tests/psp_machine_test.cpp)
-    target_link_libraries(ben10_psp_machine_test PRIVATE ben10_allegrex_core)
-    add_test(NAME ben10_psp_machine_test COMMAND ben10_psp_machine_test)
 endif()
