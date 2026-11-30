@@ -19,6 +19,8 @@ Projeto independente de pesquisa e desenvolvimento para estudar a adaptação de
 - [x] Exportação de OBJ/MTL candidato com 5.743 triângulos sob a hipótese de triangle strip. A topologia ainda não foi validada.
 - [x] Separação e conversão de **108/108 objetos candidatos para PPMG v1**, sem falhas; o leitor C do runtime aceitou os 108 arquivos. A topologia de entrada ainda é hipotética.
 - [x] Runtime de teste nativo com libctru/Citro3D, leitor PPMG v1 e conversor OBJ para PPMG.
+- [x] Visualizador PPMG no 3DS: enumera malhas na pasta candidates/meshes, seleciona os objetos, centraliza/normaliza bounds, permite rotação e zoom.
+- [x] Inspeção manual de texturas PICA200 no visualizador: navegação independente por X/Y, aplicação experimental da textura e ajuste de UV pela dimensão útil/padded.
 - [x] Fluxo inicial de interface: menu principal, seleção de três entradas de fase, pausa e tela de conclusão. Apenas Canyon Lookout está habilitada como arena de teste; as outras entradas permanecem bloqueadas até existirem dados reais.
 - [x] Build 3DSX/ELF e testes automatizados passando no GitHub Actions.
 
@@ -28,7 +30,7 @@ Projeto independente de pesquisa e desenvolvimento para estudar a adaptação de
 - [Inspeção dos arquivos R4M/R4S](https://github.com/rodaich/Protector-of-Earth-3DS/actions/workflows/inspect-main-r4.yml)
 - [Relatório técnico das amostras](docs/r4-sample-analysis.md)
 
-O executável gerado continua sendo um **harness de gameplay/renderização**, não o jogo completo. O menu e a seleção de fases são estrutura inicial de navegação, não reproduções da interface original. Ele permite validar entrada, renderização 3D, fluxo básico de estados e carregamento opcional de uma malha PPMG. Para converter um OBJ:
+O executável gerado continua sendo um **harness de gameplay/renderização e inspeção de assets**, não o jogo completo. Na tela inicial, pressione SELECT para abrir o visualizador: D-Pad esquerda/direita troca a malha, X/Y troca a textura candidata, Circle Pad rotaciona, L/R ajusta o zoom e B retorna ao menu. Copie o pacote `candidates/` gerado pelo rebuild para `/3ds/ben10/candidates/` no SD. A seleção de textura é manual e experimental; o visualizador não declara que um vínculo material/textura esteja correto. O menu e a seleção de fases são estrutura inicial de navegação, não reproduções da interface original. Ele permite validar entrada, renderização 3D, fluxo básico de estados e carregamento opcional de uma malha PPMG. Para converter um OBJ:
 
 ```sh
 python3 tools/obj_to_ppmg.py personagem.obj personagem.ppmg --scale 1.0
