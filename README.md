@@ -67,3 +67,9 @@ A simples criação de um 3DSX não comprova a recompilação do jogo. Cada etap
 Não publique ISOs, executáveis originais, dumps completos, vídeos, músicas ou recursos protegidos. O repositório deve conter código original, documentação e metadados necessários à engenharia reversa. Cada colaborador deve obter legalmente sua própria cópia do jogo.
 
 Este projeto não é afiliado nem endossado pela Nintendo, pela desenvolvedora ou pela publicadora de _Ben 10: Protector of Earth_. Todos os direitos do jogo permanecem com seus titulares.
+
+## Recompilador Windows (estágio de análise real)
+
+O projeto agora inclui `windows-recompiler/`, com interface Tkinter e CLI para selecionar uma ISO PSP, validar a estrutura ISO-9660 e extrair o conteúdo localmente. O pipeline também chama os leitores BIGB/HVS já existentes e, quando encontra os arquivos correspondentes, valida contêineres R4M/R4S, extrai blocos, gera as texturas R4M e salva os payloads R4S brutos. Consulte [a documentação do recompilador Windows](windows-recompiler/README.md).
+
+**Limite atual:** esse aplicativo é um analisador/extrator real, não um recompilador de jogo completo. Não traduz EBOOT/PRX MIPS, não aplica relocations ainda não decodificadas, não converte áudio cujo codec não foi identificado e não gera CIA/3DSX jogável. A etapa Windows possui workflow próprio de testes e empacotamento; os testes automatizados ainda precisam passar no GitHub Actions antes de considerar esta versão validada em Windows.
