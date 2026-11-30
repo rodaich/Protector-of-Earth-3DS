@@ -11,19 +11,15 @@ static int add_address(uint32_t base,size_t offset,uint32_t*out){
  uint64_t value=(uint64_t)base+(uint64_t)offset;if(value>0xFFFFFFFFull)return 0;*out=(uint32_t)value;return 1;
 }
 static int decode_one(DrawContext*c,uint32_t index,PoeGePipelineVertex*out){
- uint8_t bytes[MAX_VERTEX_STRIDE];uint32_t address;const PoeGeVertexLayout*l=&c->state->vertex_layout;
+ uint8_t bytes[MAX_VERTEX_STRIDE];uint32_t address;PoeGeVec3 position;
+ const PoeGeVertexLayout*l=&c->state->vertex_layout;
  memset(out,0,sizeof(*out));out->color.r=out->color.g=out->color.b=out->color.a=255u;
  if(l->stride>MAX_VERTEX_STRIDE||!add_address(c->state->vertex_address,(size_t)index*l->stride,&address))return 0;
  if(!c->read_memory(c->memory_user,address,bytes,l->stride))return 0;
- if(poe_ge_decode_vertex(l,bytes,l->stride,0,&out->texcoord,&out->color,&out->normal, (PoeGeVec3*)bytes)!=POE_GE_VERTEX_OK)return 0;
- /* Position is decoded separately into a local object-space vector. */
+ if(poe_ge_decode_vertex(l,bytes,l->stride,0,&out->texcoord,&out->color,&out->normal,&position)!=POE_GE_VERTEX_OK)return 0;
  {
-  PoeGeVec3 position;
-  if(poe_ge_decode_vertex(l,bytes,l->stride,0,0,0,0,&position)!=POE_GE_VERTEX_OK)return 0;
-  {
-   float p[3]={position.x,position.y,position.z};
-   if(poe_ge_transform_vertex(c->mvp,c->viewport,p,&out->transformed)!=POE_GE_TRANSFORM_OK)return -1;
-  }
+  float p[3]={position.x,position.y,position.z};
+  if(poe_ge_transform_vertex(c->mvp,c->viewport,p,&out->transformed)!=POE_GE_TRANSFORM_OK)return -1;
  }
  out->weight_count=l->weight_type?l->weight_count:0u;
  if(out->weight_count>8u||poe_ge_decode_weights(l,bytes,l->stride,0,out->weights,8u)!=POE_GE_VERTEX_OK)return 0;
