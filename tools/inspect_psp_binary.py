@@ -104,7 +104,8 @@ def inspect_psp_binary(path: Path) -> dict:
                                     "type":info&0xff,"addend":addend})
     result.update(format="ELF32",architecture="MIPS" if machine==8 else f"EM_{machine}",
                   elf_type=etype,entry=entry,flags=f"0x{flags:08x}",encrypted=False,
-                  loadable=machine==8 and bool(segments),segments=segments,sections=sections,\n                  symbols=symbols,relocations=relocations,psp_import_sections=import_sections)
+                  loadable=machine==8 and bool(segments), segments=segments, sections=sections,
+                  symbols=symbols, relocations=relocations, psp_import_sections=import_sections)
     if machine!=8: result["warnings"].append("ELF machine is not EM_MIPS.")
     if machine==8 and etype==3: result["warnings"].append("ET_DYN/PRX-style ELF may require PSP relocations and imports before execution.")
     if not segments: result["warnings"].append("No program segments found.")
