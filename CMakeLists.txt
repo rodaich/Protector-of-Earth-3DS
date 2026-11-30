@@ -2,7 +2,8 @@ cmake_minimum_required(VERSION 3.20)
 project(ProtectorOfEarthBen10 LANGUAGES C CXX)
 
 # Reuse only the generic PSPRecomp framework from the pinned upstream submodule.
-set(PSPRECOMP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+option(BEN10_BUILD_PSPRECOMP_TESTS "Build the upstream PSPRecomp regression tests" OFF)
+set(PSPRECOMP_BUILD_TESTS ${BEN10_BUILD_PSPRECOMP_TESTS} CACHE BOOL "" FORCE)
 set(PSPRECOMP_BUILD_PROFILE_TESTS OFF CACHE BOOL "" FORCE)
 set(PSPRECOMP_PROFILE "" CACHE STRING "" FORCE)
 add_subdirectory(third_party/P3P3DS/recomp/PSPRecomp PSPRecomp)
