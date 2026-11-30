@@ -5,12 +5,13 @@
 #include <string.h>
 #include <stdlib.h>
 #include "poe_mesh.h"
+#include "poe_texture.h"
 #include "ben10_shbin.h"
 
 #define CLEAR_COLOR 0x182638FF
 #define DISPLAY_TRANSFER_FLAGS (GX_TRANSFER_FLIP_VERT(0) | GX_TRANSFER_OUT_TILED(0) | GX_TRANSFER_RAW_COPY(0) | GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) | GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGB8) | GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO))
 
-typedef struct { float x, y, z; } Vertex;
+typedef struct { float x, y, z, u, v; } Vertex;
 
 static const Vertex cube_vertices[] = {
     {-0.5f,-0.5f, 0.5f},{ 0.5f,-0.5f, 0.5f},{ 0.5f, 0.5f, 0.5f},
@@ -34,6 +35,9 @@ static C3D_Mtx projection;
 static void *vbo;
 static void *mesh_vbo;
 static PoeMesh player_mesh;
+static C3D_Tex player_texture;
+static int player_texture_loaded = 0;
+static float player_uv_scale[2] = {1.0f, 1.0f};
 static int player_mesh_loaded = 0;
 static PrintConsole bottom_console;
 static float player_x = 0.0f, player_z = 0.0f;
@@ -72,11 +76,12 @@ static void init_scene(void) {
     AttrInfo_Init(attrs);
     AttrInfo_AddLoader(attrs, 0, GPU_FLOAT, 3);
     AttrInfo_AddFixed(attrs, 1);
+    AttrInfo_AddLoader(attrs, 2, GPU_FLOAT, 2);
     vbo = linearAlloc(sizeof(cube_vertices));
     memcpy(vbo, cube_vertices, sizeof(cube_vertices));
     C3D_BufInfo *buf = C3D_GetBufInfo();
     BufInfo_Init(buf);
-    BufInfo_Add(buf, vbo, sizeof(Vertex), 1, 0);
+    BufInfo_Add(buf, vbo, sizeof(Vertex), 2, 0x20);
     C3D_DepthMap(true, -1.0f, 0.0f);
     C3D_DepthTest(true, GPU_GEQUAL, GPU_WRITE_ALL);
     C3D_CullFace(GPU_CULL_NONE);
@@ -99,8 +104,22 @@ static void draw_imported_player(void) {
     BufInfo_Init(buf);
     BufInfo_Add(buf, mesh_vbo, sizeof(Vertex), 1, 0);
     C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, u_model_view, &model);
-    C3D_FixedAttribSet(1, 0.16f, 0.72f, 0.28f, 1.0f);
+    if (player_texture_loaded) {
+        C3D_TexBind(0, &player_texture);
+        C3D_TexEnv *env = C3D_GetTexEnv(0);
+        C3D_TexEnvInit(env);
+        C3D_TexEnvSrc(env, C3D_Both, GPU_TEXTURE0, 0, 0);
+        C3D_TexEnvFunc(env, C3D_Both, GPU_REPLACE);
+    } else {
+        C3D_FixedAttribSet(1, 0.16f, 0.72f, 0.28f, 1.0f);
+    }
     C3D_DrawArrays(GPU_TRIANGLES, 0, player_mesh.triangle_count * 3);
+    if (player_texture_loaded) {
+        C3D_TexEnv *env = C3D_GetTexEnv(0);
+        C3D_TexEnvInit(env);
+        C3D_TexEnvSrc(env, C3D_Both, GPU_PRIMARY_COLOR, 0, 0);
+        C3D_TexEnvFunc(env, C3D_Both, GPU_REPLACE);
+    }
 }
 
 static int load_external_player_mesh(void) {
@@ -121,13 +140,36 @@ static int load_external_player_mesh(void) {
     for (u32 i = 0; i < player_mesh.triangle_count; ++i) {
         for (u32 j = 0; j < 3; ++j) {
             const PoeMeshVertex *src = &player_mesh.vertices[player_mesh.triangles[i].index[j]];
-            dst[i*3+j] = (Vertex){src->position[0], src->position[1], src->position[2]};
+            dst[i*3+j] = (Vertex){src->position[0], src->position[1], src->position[2],
+                                src->uv[0] * player_uv_scale[0], src->uv[1] * player_uv_scale[1]};
         }
     }
     GSPGPU_FlushDataCache(mesh_vbo, player_mesh.triangle_count * 3 * sizeof(Vertex));
     player_mesh_loaded = 1;
     return 1;
 }
+
+static int load_external_player_texture(void) {
+    FILE *f = fopen("sdmc:/3ds/ben10/player.pica_tex", "rb");
+    PoeTextureAsset asset;
+    if (!f) return 0;
+    int valid = poe_texture_read(f, &asset);
+    fclose(f);
+    if (!valid) return 0;
+    if (!C3D_TexInit(&player_texture, asset.gpu_width, asset.gpu_height, GPU_RGBA8)) {
+        poe_texture_free(&asset);
+        return 0;
+    }
+    memcpy(player_texture.data, asset.pixels, asset.data_size);
+    GSPGPU_FlushDataCache(player_texture.data, asset.data_size);
+    player_uv_scale[0] = (float)asset.width / (float)asset.gpu_width;
+    player_uv_scale[1] = (float)asset.height / (float)asset.gpu_height;
+    C3D_TexSetFilter(&player_texture, GPU_LINEAR, GPU_NEAREST);
+    player_texture_loaded = 1;
+    poe_texture_free(&asset);
+    return 1;
+}
+
 static void draw_scene(void) {
     C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, u_projection, &projection);
     // A simple arena floor and boundary markers.
@@ -192,6 +234,7 @@ int main(void) {
     C3D_RenderTarget *target = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
     C3D_RenderTargetSetOutput(target, GFX_TOP, GFX_LEFT, DISPLAY_TRANSFER_FLAGS);
     load_external_player_mesh();
+    load_external_player_texture();
     init_scene();
 
     u64 previous = svcGetSystemTick();
@@ -260,6 +303,7 @@ int main(void) {
                 printf("FASE 1: CANYON LOOKOUT\nCircle Pad/D-Pad: mover\nA: atacar | X: reiniciar inimigo\nB: pausar | START: sair\n");
                 printf("Vida do inimigo: %d / 5\n", enemy_hp);
                 printf("Malha PPMG SD: %s\n", player_mesh_loaded ? "carregada" : "ausente");
+                printf("Textura PICA SD: %s\n", player_texture_loaded ? "carregada" : "ausente");
                 printf("Cenario/personagens ainda provisorios.\n");
             }
         }
@@ -274,6 +318,10 @@ int main(void) {
     if (player_mesh_loaded) {
         poe_mesh_free(&player_mesh);
         player_mesh_loaded = 0;
+    }
+    if (player_texture_loaded) {
+        C3D_TexDelete(&player_texture);
+        player_texture_loaded = 0;
     }
     if (vbo) {
         linearFree(vbo);
