@@ -12,7 +12,7 @@ int main(void){
  poe_ge_address_command(&s,0x10u,0,0);
  poe_ge_address_command(&s,0x14u,0,0x08801000u);
  assert(poe_ge_resolve_address(&s,0x00000020u,&a)&&a==0x08801020u);
- assert(!poe_ge_resolve_address(&s,0x00FFFFFFu,&a));
+ poe_ge_address_command(&s,0x13u,0x00FFFFFFu,0);\n assert(!poe_ge_resolve_address(&s,0x00000100u,&a));
  poe_ge_address_reset(&s);assert(!poe_ge_resolve_address(0,0,&a));
  return 0;
 }
