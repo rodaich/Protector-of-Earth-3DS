@@ -26,7 +26,7 @@ O framework PSPRecomp está sob MIT no repositório de referência. Antes de ven
 | ELF32/Allegrex decoder + analyzer | Base para análise do executável ULUS10307 | PSPRecomp pinned integrado e compilado no host; análise AOT do jogo ainda precisa de validação |
 | AOT code generator | Gerar unidades nativas ARM11 a partir do ELF validado | Bloqueado até obter ELF MIPS descriptografado e validado |
 | PRX relocation/import support | Adaptar parser e resolver relocations/NIDs reais do jogo | Loader próprio aplica 38.312/38.312 relocations do BOOT.BIN em imagem diagnóstica; load base provisório. Auditoria de imports executada |
-| PSP HLE kernel | Implementar apenas imports e comportamentos observados no Ben 10 | Core reutilizável P3P3DS compilado sem o agregador Persona 3; 133/195 matches candidatos, 56 imports sem handler e 6 entradas P3P específicas excluídas; o ModuleMgr P3P também fica fora |
+| PSP HLE kernel | Implementar apenas imports e comportamentos observados no Ben 10 | Core reutilizável P3P3DS compilado sem o agregador Persona 3; 136 correspondências upstream candidatas, 7 handlers nativos Ben 10 compilados, 46 imports ainda sem handler e 6 entradas P3P específicas excluídas; o ModuleMgr P3P também fica fora |
 | VFS / UMD ISO9660 | Reutilizar a ideia de VFS; conectar aos leitores ISO existentes | Parcial: há leitor ISO e extração de recursos, não um VFS PSP runtime |
 | GE command executor | Adaptar comandos efetivamente emitidos pelo Ben 10 | Ainda sem captura/traço de display lists |
 | Software renderer de referência | Usar como oráculo para validar comandos e estados GE | Não integrado |
