@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+      - name: Compile-check all Python tools and Windows application
+        run: python3 -m compileall -q tools windows-recompiler tests
       - name: Run Python tool tests
         run: python3 -m unittest discover -s tests -v
       - name: Test PSP GUM compatibility math on host
