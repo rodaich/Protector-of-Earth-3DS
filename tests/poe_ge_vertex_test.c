@@ -6,9 +6,9 @@ int main(void){
  PoeGeVertexLayout l;PoeGeVec3 p,n;PoeGeTexcoord uv;PoeGeColor c;
  /* VTYPE: float UV, RGBA8888, float normal, float position */
  uint32_t vt=3u|(7u<<2)|(3u<<5)|(3u<<7);
- uint8_t v[48];memset(v,0,sizeof(v));
- assert(poe_ge_vertex_layout(vt,&l)==POE_GE_VERTEX_OK);assert(l.stride==48);
- {float values[8]={0.25f,0.75f,0,0,1,2,3,4};memcpy(v,values,sizeof(values));}
+ uint8_t v[36];memset(v,0,sizeof(v));
+ assert(poe_ge_vertex_layout(vt,&l)==POE_GE_VERTEX_OK);assert(l.stride==36);
+ {float values[2]={0.25f,0.75f};memcpy(v,values,sizeof(values));}
  v[8]=10;v[9]=20;v[10]=30;v[11]=40;
  {float values[6]={0,0,1,11,12,13};memcpy(v+12,values,sizeof(values));}
  assert(poe_ge_decode_vertex(&l,v,sizeof(v),0,&uv,&c,&n,&p)==POE_GE_VERTEX_OK);
