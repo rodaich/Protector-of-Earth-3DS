@@ -22,6 +22,7 @@ Projeto independente de pesquisa e desenvolvimento para estudar a adaptação de
 - [x] Visualizador PPMG no 3DS: enumera malhas na pasta candidates/meshes, seleciona os objetos, centraliza/normaliza bounds, permite rotação e zoom.
 - [x] Inspeção manual de texturas PICA200 no visualizador: navegação independente por X/Y, aplicação experimental da textura e ajuste de UV pela dimensão útil/padded.
 - [x] Núcleo genérico de esqueleto/animação no runtime: hierarquia de até 64 ossos, validação de tracks, interpolação linear de TRS, slerp de quaternion e matrizes skinning; testes host incluídos. O formato de rig/animação proprietário do R4M ainda não foi decodificado nem ligado a esse núcleo.
+- [x] Análise conservadora dos metadados de áudio R4S: agrupa tags WAVE e compara somente identificadores conhecidos, sem forçar payloads desconhecidos em decodificadores incompatíveis.
 - [x] Fluxo inicial de interface: menu principal, seleção de três entradas de fase, pausa e tela de conclusão. Apenas Canyon Lookout está habilitada como arena de teste; as outras entradas permanecem bloqueadas até existirem dados reais.
 - [x] Build 3DSX/ELF e testes automatizados passando no GitHub Actions.
 
@@ -45,6 +46,7 @@ Um PPMG convertido de um objeto candidato pode ser colocado no cartão SD em `/3
 |---|---|
 | `tools/inspect_r4_archive.py` | Valida o cabeçalho BIGB e descomprime file-info/relocations |
 | `tools/extract_r4s_audio.py` | Extrai payloads de áudio brutos do R4S |
+| `tools/analyze_r4s_audio_manifest.py` | Agrupa tags, canais, taxas e block-align; diferencia ATRAC3 conhecido de tags ainda não identificadas |
 | `tools/extract_r4m_textures.py` | Extrai CLUT4/CLUT8, paletas e variantes linear/swizzled |
 | `tools/export_r4m_textures_pica.py` | Exporta PNGs para contêineres P2TX v1 com tiles 8x8, Morton e bytes ABGR para GPU_RGBA8 |
 | `tools/extract_r4m_scene.py` | Lista instâncias e nomes dos objetos |
@@ -77,7 +79,7 @@ A reconstrução offline também gera `decoded/11_01_pica_textures/`, com contê
 1. Confirmar o formato de vértice (UV, cor, posição) e a topologia real dos submeshes contra o loader/renderizador original.
 2. Localizar e decodificar índices, normais, transformações, materiais, blend modes e iluminação.
 3. Decodificar o formato proprietário de rig/animação e alimentar o núcleo genérico `poe_anim.c`; reconstruir também colisões, câmera, partículas e scripts de fase. O núcleo atual é infraestrutura matemática, não uma extração de animações do jogo.
-4. Identificar e decodificar o codec de áudio e relacionar os efeitos às chamadas do jogo.
+4. Identificar e decodificar o codec de áudio e relacionar os efeitos às chamadas do jogo. A amostra observada usa tag WAVE `0x0600`, que não é o identificador ATRAC3 padrão (`0x0270`); o classificador apenas registra metadados e não habilita playback até a identificação do framing/codec.
 5. Mapear a lógica de gameplay, física, IA, combate, progressão e interface.
 6. Implementar os sistemas equivalentes no 3DS, otimizar memória/GPU e validar no Azahar e em hardware New 3DS/Old 3DS.
 
