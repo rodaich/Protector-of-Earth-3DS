@@ -118,10 +118,12 @@ def inspect_psp_binary(path: Path) -> dict:
                 relocations.append({"section_index":sec["index"],"offset":address,"symbol_index":info>>8,
                                     "type":info&0xff,"addend":addend})
     result.update(format="ELF32",architecture="MIPS" if machine==8 else f"EM_{machine}",
-                  elf_type=etype,entry=entry,flags=f"0x{flags:08x}",encrypted=False,
-                  loadable=machine==8 and bool(segments), segments=segments, sections=sections,
+                  elf_type=etype,elf_type_name={2:"ET_EXEC",3:"ET_DYN",0xFFA0:"ET_SCE_PRX"}.get(etype,f"ET_{etype}"),
+                  psp_prx_elf=etype==0xFFA0,entry=entry,flags=f"0x{flags:08x}",encrypted=False,
+                  loadable=machine==8 and bool(segments),execution_ready=False,
+                  segments=segments, sections=sections,
                   symbols=symbols, relocations=relocations, psp_import_sections=import_sections)
     if machine!=8: result["warnings"].append("ELF machine is not EM_MIPS.")
-    if machine==8 and etype==3: result["warnings"].append("ET_DYN/PRX-style ELF may require PSP relocations and imports before execution.")
+    if machine==8 and etype in (3,0xFFA0): result["warnings"].append("PSP relocatable/PRX ELF requires validated relocations, imports/NIDs and runtime initialization before execution; load segments alone do not make it runnable.")
     if not segments: result["warnings"].append("No program segments found.")
     return result
