@@ -4,13 +4,17 @@ on:
     branches: [main]
     paths:
       - 'windows-recompiler/**'
-      - 'tools/psp_prx_inspect.py'\n      - 'tools/psp_prx_loader.py'\n      - 'tests/test_psp_prx_loader.py'
+      - 'tools/psp_prx_inspect.py'
+      - 'tools/psp_prx_loader.py'
+      - 'tests/test_psp_prx_loader.py'
       - '.github/workflows/test-windows-recompiler.yml'
   pull_request:
     branches: [main]
     paths:
       - 'windows-recompiler/**'
       - 'tools/psp_prx_inspect.py'
+      - 'tools/psp_prx_loader.py'
+      - 'tests/test_psp_prx_loader.py'
       - '.github/workflows/test-windows-recompiler.yml'
   workflow_dispatch:
 jobs:
@@ -21,18 +25,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Unit tests
+      - name: Builder unit tests
         shell: pwsh
         run: python -m unittest discover -s windows-recompiler/tests -v
-      - name: PRX loader tests\n        shell: pwsh\n        run: python -m unittest tests.test_psp_prx_loader -v\n      - name: Compile check
+      - name: PSP PRX loader unit tests
         shell: pwsh
-        run: python -m compileall -q windows-recompiler tools
+        run: python -m unittest discover -s tests -p test_psp_prx_loader.py -v
+      - name: Compile check
+        shell: pwsh
+        run: python -m compileall -q windows-recompiler tools tests
       - name: Build Windows Builder EXE
         shell: pwsh
         run: |
           python -m pip install pyinstaller
           pyinstaller --noconfirm --clean --paths . --hidden-import tools.psp_prx_inspect --hidden-import tools.psp_prx_loader --onefile --windowed --name Ben10-3DS-Builder windows-recompiler/builder_gui.py
-          pyinstaller --noconfirm --clean --paths . --hidden-import tools.psp_prx_inspect --onefile --console --name Ben10-3DS-Builder-CLI windows-recompiler/ben10_builder.py
+          pyinstaller --noconfirm --clean --paths . --hidden-import tools.psp_prx_inspect --hidden-import tools.psp_prx_loader --onefile --console --name Ben10-3DS-Builder-CLI windows-recompiler/ben10_builder.py
       - uses: actions/upload-artifact@v4
         with:
           name: ben10-native-builder-windows
