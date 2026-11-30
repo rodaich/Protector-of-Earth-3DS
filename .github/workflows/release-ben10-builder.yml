@@ -9,6 +9,8 @@ on:
       - "windows-recompiler/**"
       - "tools/psp_prx_inspect.py"
       - "tools/psp_prx_loader.py"
+      - "tools/audit_ben10_hle_coverage.py"
+      - "tests/test_audit_ben10_hle_coverage.py"
       - "tests/test_psp_prx_loader.py"
       - "profiles/ben10/**"
   workflow_dispatch:
@@ -39,6 +41,10 @@ jobs:
         shell: pwsh
         run: python -m unittest discover -s tests -p test_psp_prx_loader.py -v
 
+      - name: Run HLE coverage audit tests
+        shell: pwsh
+        run: python -m unittest discover -s tests -p test_audit_ben10_hle_coverage.py -v
+
       - name: Compile-check Python sources
         shell: pwsh
         run: python -m compileall -q windows-recompiler tools tests
@@ -50,18 +56,30 @@ jobs:
           pyinstaller --noconfirm --clean --paths . --hidden-import tools.psp_prx_inspect --hidden-import tools.psp_prx_loader --onefile --windowed --name Ben10-3DS-Builder windows-recompiler/builder_gui.py
           pyinstaller --noconfirm --clean --paths . --hidden-import tools.psp_prx_inspect --hidden-import tools.psp_prx_loader --onefile --console --name Ben10-3DS-Builder-CLI windows-recompiler/ben10_builder.py
 
+      - name: Validate relocation and HLE coverage on audited Ben 10 BOOT.BIN
+        shell: pwsh
+        run: |
+          git fetch --no-tags --depth=1 origin rodaich-patch-1
+          python -c "import hashlib, pathlib, subprocess; data=subprocess.run(['git','show','FETCH_HEAD:BOOT.BIN'],check=True,stdout=subprocess.PIPE).stdout; digest=hashlib.sha256(data).hexdigest(); expected='054be091039b35e2418dcbf767aab1a5b4ed755d286b2184c7c7d016f0398cee'; assert digest==expected, 'BOOT.BIN hash differs from audited sample'; pathlib.Path(r'$env:RUNNER_TEMP\BOOT.BIN').write_bytes(data); print('Validated BOOT.BIN SHA-256:',digest)"
+          python tools/psp_prx_loader.py "$env:RUNNER_TEMP\BOOT.BIN" --load-base 0x08804000 --out "$env:RUNNER_TEMP\ben10-relocated"
+          python tools/audit_ben10_hle_coverage.py --boot "$env:RUNNER_TEMP\BOOT.BIN" --p3p3ds-root third_party/P3P3DS --output "$env:RUNNER_TEMP\Ben10-HLE-Coverage.json"
+          python -c "import json,pathlib; r=json.loads(pathlib.Path(r'$env:RUNNER_TEMP\ben10-relocated\relocated-load-image-report.json').read_text()); assert r['relocation_total']==38312 and r['relocation_applied']==38312 and r['relocation_unsupported']==0 and r['relocation_invalid']==0; print('Relocations:',r['relocation_applied'],'/',r['relocation_total']); h=json.loads(pathlib.Path(r'$env:RUNNER_TEMP\Ben10-HLE-Coverage.json').read_text()); print('HLE import audit:',h['summary'])"
+
       - name: Package source and documentation
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Path README.md,CMakeLists.txt,.gitmodules,windows-recompiler,tools,profiles,docs,tests,3ds-test -DestinationPath dist/Ben10-3DS-Builder-Source.zip -Force
+          Compress-Archive -Path README.md,CMakeLists.txt,.gitmodules,.github/workflows,windows-recompiler,tools,profiles,docs,tests,3ds-test -DestinationPath dist/Ben10-3DS-Builder-Source.zip -Force
+          Copy-Item "$env:RUNNER_TEMP\Ben10-HLE-Coverage.json" dist/Ben10-HLE-Coverage.json
           @"
-          Ben 10 Native 3DS Builder v0.2.0-prealpha
+          Ben 10 Native 3DS Builder v0.2.1-prealpha
           Built from commit ${{ github.sha }}
 
-          This release includes a PSP PRX PT_LOAD loader that applies the currently
-          supported PSP relocations to diagnostic memory images, plus the Windows
-          Builder GUI/CLI, ISO validation, local extraction and PSPRecomp AOT tooling.
+          This release includes a PSP PRX PT_LOAD loader validated against the audited
+          Ben 10 BOOT.BIN sample: 38,312 of 38,312 relocations processed, with no
+          unsupported or invalid targets. It also includes an HLE import coverage
+          audit against the pinned P3P3DS source, plus the Windows Builder GUI/CLI,
+          ISO validation, local extraction and PSPRecomp AOT tooling.
 
           It does NOT contain a playable Ben 10 3DSX or CIA. The title-specific PSP HLE,
           Allegrex/VFPU runtime integration, GE-to-PICA200 renderer, verified relocation
@@ -72,8 +90,8 @@ jobs:
       - name: Publish prerelease
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ben10-builder-v0.2.0-prealpha
-          name: Ben 10 Native 3DS Builder v0.2.0-prealpha
+          tag_name: ben10-builder-v0.2.1-prealpha
+          name: Ben 10 Native 3DS Builder v0.2.1-prealpha
           target_commitish: ${{ github.sha }}
           prerelease: true
           draft: false
@@ -83,3 +101,4 @@ jobs:
             dist/Ben10-3DS-Builder-CLI.exe
             dist/Ben10-3DS-Builder-Source.zip
             dist/RELEASE-NOTES.txt
+            dist/Ben10-HLE-Coverage.json
