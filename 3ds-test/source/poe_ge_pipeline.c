@@ -51,9 +51,12 @@ static int finish_clip_vertex(PoeGePipelineVertex*v,const PoeGeViewport*vp){
  float w=v->transformed.clip[3];unsigned i;uint8_t code=0;
  if(!isfinite(w)||fabsf(w)<1.0e-8f)return 0;
  for(i=0;i<3;i++){v->transformed.ndc[i]=v->transformed.clip[i]/w;if(!isfinite(v->transformed.ndc[i]))return 0;}
- if(v->transformed.ndc[0]<-1)code|=1u;\n if(v->transformed.ndc[0]>1)code|=2u;
- if(v->transformed.ndc[1]<-1)code|=4u;\n if(v->transformed.ndc[1]>1)code|=8u;
- if(v->transformed.ndc[2]<-1)code|=16u;\n if(v->transformed.ndc[2]>1)code|=32u;
+ if(v->transformed.ndc[0]<-1)code|=1u;
+ if(v->transformed.ndc[0]>1)code|=2u;
+ if(v->transformed.ndc[1]<-1)code|=4u;
+ if(v->transformed.ndc[1]>1)code|=8u;
+ if(v->transformed.ndc[2]<-1)code|=16u;
+ if(v->transformed.ndc[2]>1)code|=32u;
  v->transformed.clip_code=code;
  v->transformed.screen[0]=vp->offset_x+vp->scale_x*v->transformed.ndc[0];
  v->transformed.screen[1]=vp->offset_y-vp->scale_y*v->transformed.ndc[1];
@@ -62,14 +65,16 @@ static int finish_clip_vertex(PoeGePipelineVertex*v,const PoeGeViewport*vp){
  return 1;
 }
 static void clip_and_emit(DrawContext*c,const PoeGePipelineVertex*va,const PoeGePipelineVertex*vb,const PoeGePipelineVertex*vc){
- PoeGePipelineVertex a[MAX_CLIP_VERTICES],b[MAX_CLIP_VERTICES];size_t n=3;unsigned plane;size_t i;int clipped=0;\n c->report->triangles_processed++;
+ PoeGePipelineVertex a[MAX_CLIP_VERTICES],b[MAX_CLIP_VERTICES];size_t n=3;unsigned plane;size_t i;int clipped=0;
+ c->report->triangles_processed++;
  a[0]=*va;a[1]=*vb;a[2]=*vc;
  for(plane=0;plane<6;plane++){
   size_t outn=0;
   for(i=0;i<n;i++){
    const PoeGePipelineVertex*cur=&a[i];const PoeGePipelineVertex*prev=&a[(i+n-1u)%n];
    float dc=plane_distance(cur,plane),dp=plane_distance(prev,plane);
-   int inc=dc>=0.0f,inp=dp>=0.0f;\n   if(!inc||!inp)clipped=1;
+   int inc=dc>=0.0f,inp=dp>=0.0f;
+   if(!inc||!inp)clipped=1;
    if(inc!=inp){
     float denom=dp-dc,t;
     if(fabsf(denom)<1.0e-20f){c->result=POE_GE_PIPELINE_TRANSFORM_ERROR;return;}
@@ -79,7 +84,9 @@ static void clip_and_emit(DrawContext*c,const PoeGePipelineVertex*va,const PoeGe
    }
    if(inc){if(outn>=MAX_CLIP_VERTICES){c->result=POE_GE_PIPELINE_DECODE_ERROR;return;}b[outn++]=*cur;}
   }
-  n=outn;\n  if(n<3u)break;\n  memcpy(a,b,n*sizeof(a[0]));
+  n=outn;
+  if(n<3u)break;
+  memcpy(a,b,n*sizeof(a[0]));
  }
  if(n<3u){c->report->triangles_discarded++;return;}
  if(clipped)c->report->triangles_clipped++;
