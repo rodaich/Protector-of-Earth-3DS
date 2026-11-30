@@ -25,7 +25,7 @@ PoeGeExecResult poe_ge_execute_display_list(const PoeGeExecConfig *cfg,PoeGeExec
     uint32_t pc;
     int bbox_known=0,bbox_failed=0;
     PoeGeExecResult result=POE_GE_EXEC_OK;
-    if(!cfg||!out||!cfg->read_word||(!cfg->resolve_target&&!cfg->address_state)||
+    if(!cfg||!out||!cfg->read_word||(!cfg->resolve_target&&!cfg->address_state)||(cfg->ge_state&&!cfg->address_state)||
        cfg->max_commands==0u||cfg->max_call_depth==0u||cfg->max_call_depth>2u)
         return POE_GE_EXEC_INVALID_ARGUMENT;
     memset(out,0,sizeof(*out));
@@ -41,7 +41,7 @@ PoeGeExecResult poe_ge_execute_display_list(const PoeGeExecConfig *cfg,PoeGeExec
         out->commands_executed++;
         if(cfg->address_state&&(opcode==GE_BASE||opcode==GE_OFFSET||opcode==GE_ORIGIN))
             poe_ge_address_command(cfg->address_state,opcode,payload,pc);
-        if(cfg->on_command)cfg->on_command(cfg->user,opcode,payload,pc);
+        if(cfg->ge_state&&poe_ge_state_command(cfg->ge_state,cfg->address_state,opcode,payload)!=POE_GE_STATE_OK){result=POE_GE_EXEC_BAD_TARGET;goto done;}\n        if(cfg->on_command)cfg->on_command(cfg->user,opcode,payload,pc);
         pc+=4u;
         switch(opcode){
         case GE_BBOX:
