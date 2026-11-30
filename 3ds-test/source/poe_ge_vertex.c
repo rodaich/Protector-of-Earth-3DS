@@ -24,12 +24,12 @@ PoeGeVertexResult poe_ge_vertex_layout(uint32_t vtype,PoeGeVertexLayout*out){
  memset(&l,0,sizeof(l));l.vtype=vtype;
  l.texcoord_type=(uint8_t)(vtype&3u);l.color_type=(uint8_t)((vtype>>2)&7u);
  l.normal_type=(uint8_t)((vtype>>5)&3u);l.position_type=(uint8_t)((vtype>>7)&3u);
- l.weight_type=(uint8_t)((vtype>>9)&3u);l.weight_count=(uint8_t)(((vtype>>14)&7u)+1u);
+ l.weight_type=(uint8_t)((vtype>>9)&3u);l.index_type=(uint8_t)((vtype>>11)&3u);l.weight_count=(uint8_t)(((vtype>>14)&7u)+1u);
  if(l.position_type==0u || !scalar_size(l.position_type) ||
     (l.texcoord_type && !scalar_size(l.texcoord_type)) ||
     (l.normal_type && !scalar_size(l.normal_type)) ||
     (l.weight_type && !scalar_size(l.weight_type)))return POE_GE_VERTEX_UNSUPPORTED_FORMAT;
- if(l.color_type!=0u && (l.color_type<4u || l.color_type>7u))return POE_GE_VERTEX_UNSUPPORTED_FORMAT;
+ if(l.color_type!=0u && (l.color_type<4u || l.color_type>7u))return POE_GE_VERTEX_UNSUPPORTED_FORMAT;\n if(l.index_type==3u)return POE_GE_VERTEX_UNSUPPORTED_FORMAT;
  l.weight_offset=n;if(l.weight_type){s=scalar_size(l.weight_type);if(!add_size(&n,s*l.weight_count))return POE_GE_VERTEX_UNSUPPORTED_FORMAT;}
  l.texcoord_offset=n;if(l.texcoord_type&&!add_size(&n,scalar_size(l.texcoord_type)*2u))return POE_GE_VERTEX_UNSUPPORTED_FORMAT;
  l.color_offset=n;if(l.color_type&&!add_size(&n,l.color_type==7u?4u:2u))return POE_GE_VERTEX_UNSUPPORTED_FORMAT;
@@ -38,7 +38,22 @@ PoeGeVertexResult poe_ge_vertex_layout(uint32_t vtype,PoeGeVertexLayout*out){
  l.stride=n;*out=l;return POE_GE_VERTEX_OK;
 }
 
-PoeGeVertexResult poe_ge_decode_vertex(const PoeGeVertexLayout*l,const uint8_t*data,size_t size,size_t index,
+
+PoeGeVertexResult poe_ge_decode_indices(const PoeGeVertexLayout*l,const uint8_t*data,size_t size,
+ size_t count,uint32_t vertices,uint16_t*out){
+ size_t i,bytes;
+ if(!l||!out||(!data&&l->index_type!=0u))return POE_GE_VERTEX_INVALID_ARGUMENT;
+ if(l->index_type==0u){if(count>vertices||count>65536u)return POE_GE_VERTEX_OUT_OF_BOUNDS;for(i=0;i<count;i++)out[i]=(uint16_t)i;return POE_GE_VERTEX_OK;}
+ bytes=l->index_type==1u?1u:2u;
+ if(count>SIZE_MAX/bytes||count*bytes>size)return POE_GE_VERTEX_OUT_OF_BOUNDS;
+ for(i=0;i<count;i++){
+  uint32_t index=l->index_type==1u?data[i]:(uint32_t)rd16(data+i*2u);
+  if(index>=vertices)return POE_GE_VERTEX_OUT_OF_BOUNDS;
+ }
+ for(i=0;i<count;i++)out[i]=l->index_type==1u?(uint16_t)data[i]:rd16(data+i*2u);
+ return POE_GE_VERTEX_OK;
+}
+\nPoeGeVertexResult poe_ge_decode_vertex(const PoeGeVertexLayout*l,const uint8_t*data,size_t size,size_t index,
  PoeGeTexcoord*uv,PoeGeColor*rgba,PoeGeVec3*normal,PoeGeVec3*position){
  size_t offset;float v[3];
  if(!l||!data||l->stride==0u||!position)return POE_GE_VERTEX_INVALID_ARGUMENT;
