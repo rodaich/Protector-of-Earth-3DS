@@ -87,7 +87,7 @@ def write_wireframe_contact_sheet(source: Path, results: list[dict], destination
         nv, nt = struct.unpack_from("<II", raw, 8)
         verts = [struct.unpack_from("<8f", raw, 16 + i * 32)[:3] for i in range(nv)]
         tris_off = 16 + nv * 32
-        projected = [(x-z)*0.70710678, (x+z)*0.40824829-y*0.81649658
+        projected = [((x-z)*0.70710678, (x+z)*0.40824829-y*0.81649658)
                      for x, y, z in verts]
         min_x, max_x = min(p[0] for p in projected), max(p[0] for p in projected)
         min_y, max_y = min(p[1] for p in projected), max(p[1] for p in projected)
