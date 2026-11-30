@@ -13,7 +13,7 @@
 - Triangle list, strip and fan assembly, with strip winding alternation and complete index validation before callbacks.
 - MVP transform to clip/NDC coordinates, homogeneous divide, clip-code generation and explicit viewport mapping; non-finite values and near-zero W are rejected.
 
-The address resolver is injected by the PSP memory/runtime layer. This avoids assuming that the low 24-bit command payload is a complete host pointer and lets the future implementation correctly apply PSP BASE/OFFSET state.
+The executor now applies BASE, OFFSETADDR and ORIGIN internally when an address-state object is supplied; a custom resolver remains available for integration with a PSP memory map. This avoids treating the low 24-bit command payload as a complete host pointer. The memory reader remains injected by the PSP runtime.
 
 ## Not yet a renderer
 
@@ -21,7 +21,7 @@ Primitive assembly and a generic MVP/viewport transform stage are now available.
 
 ## Next milestones
 
-1. Connect the BASE/OFFSET/ORIGIN state helper to the runtime memory map and implement SIGNAL/BJUMP semantics.
+1. Connect the integrated BASE/OFFSET/ORIGIN executor to the runtime memory map and implement SIGNAL/BJUMP semantics.
 2. Decode VTYPE/index streams completely, including weight attributes and packed formats.
 3. Decode GE matrix/viewport/scissor/depth state commands into the transform stage.
 4. Implement polygon clipping and sprite/line/point primitive conversion.
