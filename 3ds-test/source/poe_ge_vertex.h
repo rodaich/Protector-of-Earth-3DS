@@ -29,7 +29,11 @@ typedef enum {
  * and PSP fixed-point interpretation belong to the game/profile layer.
  */
 PoeGeVertexResult poe_ge_vertex_layout(uint32_t vtype, PoeGeVertexLayout *out);
-PoeGeVertexResult poe_ge_decode_indices(const PoeGeVertexLayout *layout,\n                                       const uint8_t *index_data, size_t data_size,\n                                       size_t index_count, uint32_t vertex_count,\n                                       uint16_t *out_indices);\nPoeGeVertexResult poe_ge_decode_vertex(const PoeGeVertexLayout *layout,
+PoeGeVertexResult poe_ge_decode_indices(const PoeGeVertexLayout *layout,
+                                       const uint8_t *index_data, size_t data_size,
+                                       size_t index_count, uint32_t vertex_count,
+                                       uint16_t *out_indices);
+PoeGeVertexResult poe_ge_decode_vertex(const PoeGeVertexLayout *layout,
                                        const uint8_t *data, size_t data_size,
                                        size_t vertex_index,
                                        PoeGeTexcoord *texcoord,
