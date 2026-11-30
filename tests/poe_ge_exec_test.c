@@ -16,7 +16,8 @@ int main(void){
  c.start_address=0x1004;c.max_commands=1;assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_OK);
  c.start_address=0x1000;c.max_commands=1;assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_COMMAND_LIMIT);
  m.words[0]=0x0B000000u;c.start_address=0x1000;assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_STACK_UNDERFLOW);
- m.words[0]=0x08000005u;c.max_commands=16;assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_OK);assert(r.jumps==1&&r.ended);\n m.words[0]=0x08FFFFFFu;assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_BAD_TARGET);
+ m.words[0]=0x08000005u;c.max_commands=16;assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_OK);assert(r.jumps==1&&r.ended);
+ m.words[0]=0x08FFFFFFu;assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_BAD_TARGET);
  m.words[0]=0x09000000u;assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_UNSUPPORTED_FLOW);
  return 0;
 }
