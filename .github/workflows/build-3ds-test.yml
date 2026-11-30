@@ -18,6 +18,10 @@ jobs:
         uses: actions/checkout@v4
       - name: Run Python tool tests
         run: python3 -m unittest discover -s tests -v
+      - name: Test PSP GUM compatibility math on host
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/psp_gum_test.c 3ds-test/source/poe_psp_gum.c -lm -o /tmp/psp-gum-test
+          /tmp/psp-gum-test
 
   build:
     runs-on: ubuntu-latest
