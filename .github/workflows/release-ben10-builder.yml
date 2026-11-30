@@ -1,0 +1,78 @@
+name: Release Ben 10 Native 3DS Builder
+
+on:
+  push:
+    branches:
+      - builder/ben10-native-builder
+    paths:
+      - ".github/workflows/release-ben10-builder.yml"
+      - "windows-recompiler/**"
+      - "tools/psp_prx_inspect.py"
+      - "profiles/ben10/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout consolidated Ben 10 builder branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Builder tests
+        shell: pwsh
+        run: python -m unittest discover -s windows-recompiler/tests -v
+
+      - name: Compile-check Python sources
+        shell: pwsh
+        run: python -m compileall -q windows-recompiler tools
+
+      - name: Build Windows GUI and CLI
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip pyinstaller
+          pyinstaller --noconfirm --clean --paths . --hidden-import tools.psp_prx_inspect --onefile --windowed --name Ben10-3DS-Builder windows-recompiler/builder_gui.py
+          pyinstaller --noconfirm --clean --paths . --hidden-import tools.psp_prx_inspect --onefile --console --name Ben10-3DS-Builder-CLI windows-recompiler/ben10_builder.py
+
+      - name: Package source and documentation
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path README.md,CMakeLists.txt,.gitmodules,windows-recompiler,tools,profiles,docs,tests,3ds-test -DestinationPath dist/Ben10-3DS-Builder-Source.zip -Force
+          @"
+          Ben 10 Native 3DS Builder v0.1.0-prealpha
+          Built from commit ${{ github.sha }}
+
+          This release packages the Windows Builder (GUI and CLI), source and documentation.
+          It performs ULUS10307 ISO validation, local extraction, PSP ELF/PRX inspection,
+          asset analysis and optional exploratory PSPRecomp AOT generation.
+
+          It does NOT contain a playable Ben 10 3DSX or CIA. The title-specific PSP HLE,
+          Allegrex/VFPU runtime integration, GE-to-PICA200 renderer, verified relocation
+          and load-base validation, game logic and hardware validation remain incomplete.
+          "@ | Set-Content -Encoding UTF8 dist/RELEASE-NOTES.txt
+
+      - name: Publish prerelease
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ben10-builder-v0.1.0-prealpha
+          name: Ben 10 Native 3DS Builder v0.1.0-prealpha
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          draft: false
+          generate_release_notes: true
+          files: |
+            dist/Ben10-3DS-Builder.exe
+            dist/Ben10-3DS-Builder-CLI.exe
+            dist/Ben10-3DS-Builder-Source.zip
+            dist/RELEASE-NOTES.txt
