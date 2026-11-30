@@ -2,13 +2,19 @@
 from __future__ import annotations
 from pathlib import Path
 import hashlib, json, shutil, subprocess, sys
-from iso9660 import Iso9660, IsoError
+from iso9660 import Iso9660
+
+ROOT = Path(__file__).resolve().parents[1]
 
 def sha256(path: Path):
     h=hashlib.sha256()
     with path.open("rb") as f:
         for block in iter(lambda:f.read(1024*1024), b""): h.update(block)
     return h.hexdigest()
+
+def _tool(script: str, *args):
+    return subprocess.run([sys.executable, str(ROOT/"tools"/script), *map(str,args)],
+                          cwd=ROOT, capture_output=True, text=True, check=True)
 
 def run_pipeline(iso_path: Path, output: Path):
     iso_path=Path(iso_path).resolve(); output=Path(output).resolve()
@@ -23,25 +29,57 @@ def run_pipeline(iso_path: Path, output: Path):
     required=["PSP_GAME/PARAM.SFO","PSP_GAME/SYSDIR/EBOOT.BIN"]
     missing=[p for p in required if p not in paths]
     usrdir=workspace/"umd"/"PSP_GAME"/"USRDIR"
-    r4_reports=[]
-    if usrdir.exists():
-        for archive in sorted(list(usrdir.glob("*.r4m"))+list(usrdir.glob("*.r4s"))):
-            r4_reports.append({"file":str(archive.relative_to(workspace)),"size":archive.stat().st_size,"sha256":sha256(archive),"status":"inventariado"})
+    archive_reports=[]
+    for archive in sorted(list(usrdir.glob("*.r4m"))+list(usrdir.glob("*.r4s"))):
+        item={"file":str(archive.relative_to(workspace)),"size":archive.stat().st_size,
+              "sha256":sha256(archive),"container_status":"not_checked"}
+        kind=archive.suffix.lower()
+        blocks=workspace/"decoded"/(archive.stem+kind)
+        report_path=workspace/"decoded"/(archive.name+".json")
+        try:
+            _tool("inspect_r4_archive.py",archive,"-o",report_path,"--extract-dir",blocks)
+            parsed=json.loads(report_path.read_text(encoding="utf-8"))
+            item.update({"container_status":"BIGB_VALIDATED","description":parsed["header"]["description"],
+                         "file_info_bytes":parsed["blocks"]["file_info"]["decompressed_size"],
+                         "relocation_entries":parsed["blocks"]["relocations"]["entry_count"],
+                         "decoded_blocks":str(blocks.relative_to(workspace))})
+            if kind==".r4m":
+                out=workspace/"decoded"/(archive.stem+"_textures")
+                _tool("extract_r4m_textures.py","--file-info",blocks/"file_info.bin",
+                      "--relocations",blocks/"relocations.bin","--out",out)
+                manifest=json.loads((out/"textures_manifest.json").read_text(encoding="utf-8"))
+                item["texture_records_extracted"]=manifest.get("texture_count",0)
+                item["texture_output"]=str(out.relative_to(workspace))
+            elif kind==".r4s":
+                out=workspace/"decoded"/(archive.stem+"_audio_raw")
+                _tool("extract_r4s_audio.py",archive,"--out",out)
+                manifest_path=out/"audio_manifest.json"
+                if manifest_path.exists():
+                    manifest=json.loads(manifest_path.read_text(encoding="utf-8"))
+                    item["audio_payloads_extracted"]=len(manifest.get("streams",[]))
+                item["audio_output"]=str(out.relative_to(workspace))
+        except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as exc:
+            item["container_status"]="ERROR"
+            item["error"]=exc.stderr[-3000:] if isinstance(exc,subprocess.CalledProcessError) and exc.stderr else str(exc)
+        archive_reports.append(item)
     report={
       "schema":"ben10-psp-iso-analysis-v1","source":{"name":iso_path.name,"size":iso_path.stat().st_size,"sha256":sha256(iso_path)},
-      "format":"ISO-9660 / PSP UMD (setor 2048)","extracted_file_count":len(files),
-      "required_files":{p: p in paths for p in required},"missing_required":missing,
-      "executables":{"EBOOT.BIN":"presente" if required[1] in paths else "ausente","note":"EBOOT.BIN de PSP costuma conter PRX/ELF MIPS e pode estar criptografado; não é código ARM para 3DS."},
-      "r4_archives":r4_reports,
-      "files":files,
+      "format":"ISO-9660 Primary Volume Descriptor / PSP UMD (2048-byte sectors)",
+      "extracted_file_count":len(files),"required_files":{p:p in paths for p in required},
+      "missing_required":missing,
+      "executables":{"EBOOT.BIN":"present" if required[1] in paths else "absent",
+        "note":"PSP EBOOT.BIN is MIPS/PRX and may be encrypted; it is not executable ARM11 code."},
+      "r4_archives":archive_reports,"files":files,
       "pipeline_status":"ISO_EXTRAIDO_E_INVENTARIADO" if not missing else "ISO_INCOMPLETO",
       "build_status":"NOT_BUILDABLE_AS_3DS_GAME",
-      "limitations":["Este estágio valida e extrai ISO-9660, não recompila instruções MIPS para ARM11.",
-        "Os arquivos R4M/R4S são inventariados; cada codec, relocation e estrutura precisa de decoder confirmado.",
-        "Não gera CIA/3DSX jogável. Isso exige runtime nativo completo, assets convertidos e sistemas de jogo validados.",
-        "A imagem original permanece local e não é enviada ao GitHub."]
+      "limitations":["The ISO reader extracts ISO-9660 only; CSO/compressed images are not supported.",
+        "BIGB/HVS-LZ parsing and sample-proven R4M texture extraction are implemented, but relocation application is not.",
+        "R4S payloads are extracted raw; the game's 4-bit audio codec has not been identified/decoded.",
+        "Candidate geometry topology, transforms, animation, collision, scripts and gameplay are not yet reconstructed.",
+        "This stage does not translate MIPS/PSP instructions to ARM11 and does not create a playable CIA/3DSX.",
+        "The original image remains local and is not uploaded."]
     }
     output.mkdir(parents=True,exist_ok=True)
     (output/"analysis-report.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
-    (output/"files.sha256").write_text("\n".join(f'{x["sha256"]}  {x["path"]}' for x in []),encoding="utf-8")
+    (output/"files.sha256").write_text("\n".join(f'{sha256(workspace/"umd"/x["path"])}  {x["path"]}' for x in files if not x.get("is_dir")),encoding="utf-8")
     return report
