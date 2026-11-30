@@ -40,6 +40,7 @@ Um PPMG convertido de um objeto candidato pode ser colocado no cartão SD em `/3
 | `tools/inspect_r4_archive.py` | Valida o cabeçalho BIGB e descomprime file-info/relocations |
 | `tools/extract_r4s_audio.py` | Extrai payloads de áudio brutos do R4S |
 | `tools/extract_r4m_textures.py` | Extrai CLUT4/CLUT8, paletas e variantes linear/swizzled |
+| `tools/export_r4m_textures_pica.py` | Exporta PNGs RGBA8 para blobs tiled PICA200 experimentais, com manifesto e hash |
 | `tools/extract_r4m_scene.py` | Lista instâncias e nomes dos objetos |
 | `tools/extract_r4m_vertices.py` | Exporta uma nuvem de pontos PLY com atributos candidatos |
 | `tools/extract_r4m_materials.py` | Relaciona objetos, materiais, wrappers e texturas |
@@ -56,6 +57,10 @@ py -3 tools/rebuild_repository_samples.py --repo-root . --output build/Ben10_Rep
 ```
 
 O relatório `repository-assets-report.json` e os arquivos exportados serão gravados na pasta de saída. O workflow `Build Nintendo 3DS test harness` também executa essa cadeia automaticamente e publica o resultado como artefato `ben10-repository-asset-candidates`. Isso valida a extração dos arquivos que já estão no GitHub, não a fidelidade visual ou funcional do jogo.
+
+### Exportação experimental para PICA200
+
+A reconstrução offline também gera `decoded/11_01_pica_textures/`, com variantes `*.pica_rgba8.bin` e `pica_textures_manifest.json`. A hipótese atual usa tiles 8x8 e ordem Morton dentro de cada tile, com padding para dimensões compatíveis. Os testes automatizados validam o decodificador PNG e o mapeamento matemático, mas **a ordem de memória e os canais ainda precisam ser confirmados no Citro3D/Azahar ou em hardware**. Consulte [a documentação de exportação PICA200](docs/pica-texture-export.md).
 
 ## O que falta para uma recompilação funcional
 
