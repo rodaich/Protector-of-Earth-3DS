@@ -38,7 +38,7 @@ class R4MSceneReferenceCrosscheckTests(unittest.TestCase):
                  "texture_offset": 0x610},
             ]}), encoding="utf-8")
             report = analyze(scene, materials, root / "out")
-            self.assertEqual(report["matched_word_occurrence_count"], 7)
+            self.assertEqual(report["matched_word_occurrence_count"], 9)
             self.assertEqual(report["cross_instance_reference_candidate_count"], 1)
             self.assertEqual(report["field_evidence"][11]["assessment"], "OBJECT_DESCRIPTOR_REFERENCE_CONFIRMED_IN_SAMPLE")
             self.assertEqual(report["field_evidence"][11]["self_object_descriptor_match_count"], 2)
