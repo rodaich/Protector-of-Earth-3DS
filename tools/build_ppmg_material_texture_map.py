@@ -30,10 +30,10 @@ def read_visual_assignments(path: Optional[Path], known_meshes: set[str]) -> dic
             status = (row.get("status") or "").strip()
             if not mesh and not texture and not status:
                 continue
-            if (Path(mesh).name != mesh or "/" in mesh or "\\\\" in mesh
+            if (Path(mesh).name != mesh or "/" in mesh or chr(92) in mesh
                     or not mesh.lower().endswith(".ppmg")):
                 raise ValueError(f"{path}:{line_number}: nome de malha inválido")
-            if (Path(texture).name != texture or "/" in texture or "\\\\" in texture
+            if (Path(texture).name != texture or "/" in texture or chr(92) in texture
                     or not texture.lower().endswith(".pica_tex")):
                 raise ValueError(f"{path}:{line_number}: nome de textura inválido")
             if mesh not in known_meshes:
