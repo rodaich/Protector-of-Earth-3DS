@@ -40,3 +40,32 @@ endif()
 
 message(STATUS "This configuration builds PSPRecomp and optional Ben 10 AOT only.")
 message(STATUS "It does NOT build a playable 3DSX/CIA until the Ben 10 runtime profile exists.")
+
+
+# Reuse the game-independent PSP HLE services from the pinned MIT P3P3DS
+# submodule, but deliberately omit its P3P-specific HLE aggregator/overrides.
+option(BEN10_BUILD_REUSABLE_PSP_HLE "Build reusable PSP HLE modules for Ben 10" ON)
+if(BEN10_BUILD_REUSABLE_PSP_HLE)
+    set(BEN10_P3P3DS_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/P3P3DS")
+    if(NOT EXISTS "${BEN10_P3P3DS_ROOT}/cmake/p3p3ds_sources.cmake")
+        message(FATAL_ERROR "Pinned P3P3DS submodule is missing; initialize submodules recursively.")
+    endif()
+
+    include("${BEN10_P3P3DS_ROOT}/cmake/p3p3ds_sources.cmake")
+    list(REMOVE_ITEM P3P3DS_CORE_SOURCES "core/src/hle/hle_modules.cpp")
+    list(TRANSFORM P3P3DS_CORE_SOURCES PREPEND "${BEN10_P3P3DS_ROOT}/")
+
+    add_library(ben10_psp_hle_core STATIC
+        ${P3P3DS_CORE_SOURCES}
+        runtime/ben10/ben10_hle_modules.cpp
+    )
+    target_include_directories(ben10_psp_hle_core PUBLIC
+        "${BEN10_P3P3DS_ROOT}/core/include"
+        "${BEN10_P3P3DS_ROOT}/recomp/PSPRecomp/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/ben10"
+    )
+    target_link_libraries(ben10_psp_hle_core PUBLIC psprecomp_core)
+
+    message(STATUS "Ben 10 PSP HLE core enabled from pinned P3P3DS reusable modules.")
+    message(STATUS "P3P3DS-specific HLE aggregator and title overrides are excluded.")
+endif()
