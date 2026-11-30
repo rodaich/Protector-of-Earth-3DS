@@ -124,6 +124,26 @@ int main() {
     assert(step(cpu,bus)==Fault::ReservedInstruction);
     assert(cpu.pc==0xBFC00180u);
 
+
+    // Little-endian unaligned merge loads/stores used by MIPS code.
+    assert(bus.write32(bus.user,0x900u,0x44332211u));
+    reset(cpu,0x800); cpu.gpr[2]=0x900u; cpu.gpr[3]=0xAABBCCDDu;
+    put(mem,0x800,i(34,2,3,0)); // LWL r3,0(r2)
+    assert(step(cpu,bus)==Fault::None && cpu.gpr[3]==0x11BBCCDDu);
+    reset(cpu,0x804); cpu.gpr[2]=0x900u; cpu.gpr[3]=0xAABBCCDDu;
+    put(mem,0x804,i(38,2,3,1)); // LWR r3,1(r2)
+    assert(step(cpu,bus)==Fault::None && cpu.gpr[3]==0xAA443322u);
+    reset(cpu,0x808); cpu.gpr[2]=0x900u; cpu.gpr[3]=0xAABBCCDDu;
+    put(mem,0x808,i(42,2,3,1)); // SWL r3,1(r2)
+    assert(step(cpu,bus)==Fault::None);
+    std::uint32_t merged=0;
+    assert(bus.read32(bus.user,0x900u,&merged) && merged==0x4433AABBu);
+    assert(bus.write32(bus.user,0x900u,0x44332211u));
+    reset(cpu,0x80C); cpu.gpr[2]=0x900u; cpu.gpr[3]=0xAABBCCDDu;
+    put(mem,0x80C,i(46,2,3,1)); // SWR r3,1(r2)
+    assert(step(cpu,bus)==Fault::None);
+    assert(bus.read32(bus.user,0x900u,&merged) && merged==0xBBCCDD11u);
+
     std::cout << "Allegrex phase-1 tests passed\\n";
     return 0;
 }
