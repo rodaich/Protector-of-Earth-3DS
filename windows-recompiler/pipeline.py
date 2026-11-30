@@ -34,7 +34,8 @@ def run_pipeline(iso_path: Path, output: Path):
         item={"file":str(archive.relative_to(workspace)),"size":archive.stat().st_size,
               "sha256":sha256(archive),"container_status":"not_checked"}
         kind=archive.suffix.lower()
-        blocks=workspace/"decoded"/(archive.stem+kind)
+        archive_root=workspace/"decoded"/(archive.stem+kind)
+        blocks=(workspace/"r4s"/"r4s_blocks") if kind==".r4s" else archive_root
         report_path=workspace/"decoded"/(archive.name+".json")
         try:
             _tool("inspect_r4_archive.py",archive,"-o",report_path,"--extract-dir",blocks)
@@ -51,12 +52,12 @@ def run_pipeline(iso_path: Path, output: Path):
                 item["texture_records_extracted"]=manifest.get("texture_count",0)
                 item["texture_output"]=str(out.relative_to(workspace))
             elif kind==".r4s":
-                out=workspace/"decoded"/(archive.stem+"_audio_raw")
+                out=workspace/"r4s"/"r4s_audio"
                 _tool("extract_r4s_audio.py",archive,"--out",out)
                 manifest_path=out/"audio_manifest.json"
                 if manifest_path.exists():
                     manifest=json.loads(manifest_path.read_text(encoding="utf-8"))
-                    item["audio_payloads_extracted"]=len(manifest.get("streams",[]))
+                    item["audio_payloads_extracted"]=manifest.get("wave_record_count",0)
                 item["audio_output"]=str(out.relative_to(workspace))
         except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as exc:
             item["container_status"]="ERROR"
