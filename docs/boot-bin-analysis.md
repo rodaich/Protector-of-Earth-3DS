@@ -95,7 +95,7 @@ O pipeline foi ampliado para decodificar o nibble de tipo MIPS e os campos de se
 - **0 pares candidatos com divergência** nos campos de segmento e **0 HI16 sem candidato posterior**.
 - A seção `.rel.text` aponta para segmento-alvo 0; os campos de segmento relativo observados foram 0 (25.304 entradas) e 1 (5.749 entradas).
 
-Os pares são candidatos estruturais, não prova final de equivalência semântica. O pipeline ainda não lê as instruções apontadas para calcular os valores corrigidos, não carrega segmentos em uma imagem de memória e não grava relocations no ELF. Portanto, **38.312 é o total inventariado, não o total aplicado**. A próxima etapa é validar os endereços de destino e as bases de segmento, implementar as fórmulas MIPS (incluindo o arredondamento de HI16 com LO16 assinado) e comparar resultados com um carregador PSP de referência antes de qualquer execução.
+Os pares são candidatos estruturais, não prova final de equivalência semântica. A implementação inicial `tools/psp_prx_loader.py` agora carrega os segmentos PT_LOAD em buffers separados, zera BSS e aplica relocations `R_MIPS_32`, `R_MIPS_26`, `R_MIPS_HI16`/`R_MIPS_LO16`, `R_MIPS_16`, `R_MIPS_NONE` e `R_MIPS_GPREL16` em uma imagem diagnóstica separada, preservando o BOOT.BIN original. A aplicação usa os índices de segmento de `r_info` e a lógica de pareamento HI16/LO16 documentada no PPSSPP. Se encontrar tipo desconhecido, alvo inválido ou HI16 sem par, falha sem publicar imagem parcial. Ainda é necessário executar o loader sobre a cópia real do usuário, comparar os 38.312 resultados com PPSSPP/PSP e validar o load base. A imagem produzida não é um ELF ARM11 nem prova de execução do jogo.
 
 ## Comparação BOOT.BIN / EBOOT.BIN
 
