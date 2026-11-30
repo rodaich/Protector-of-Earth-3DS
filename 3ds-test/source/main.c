@@ -347,8 +347,8 @@ static void save_viewer_texture_assignment(void) {
     }
     fseek(f, 0, SEEK_END);
     if (ftell(f) == 0)
-        fputs("mesh_file\\ttexture_file\\tstatus\\n", f);
-    fprintf(f, "%s\\t%s\\tVISUAL_MATCH_CONFIRMED_BY_USER\\n",
+        fputs("mesh_file\ttexture_file\tstatus\n", f);
+    fprintf(f, "%s\t%s\tVISUAL_MATCH_CONFIRMED_BY_USER\n",
             viewer_files[viewer_selected], viewer_textures[viewer_texture_selected]);
     fclose(f);
     snprintf(viewer_message, sizeof(viewer_message), "Vinculo visual salvo em visual_texture_assignments.tsv");
