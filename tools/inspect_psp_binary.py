@@ -79,7 +79,7 @@ def inspect_psp_binary(path: Path) -> dict:
             elif n >= len(table):
                 raise PspBinaryError(f"ELF section {sec['index']} name offset exceeds string table")
             else:
-                end=table.find(b"\\0",n)
+                end=table.find(b"\0",n)
                 if end < 0:
                     raise PspBinaryError(f"ELF section {sec['index']} name is not NUL-terminated")
                 sec["name"]=table[n:end].decode("ascii","replace")
@@ -102,8 +102,10 @@ def inspect_psp_binary(path: Path) -> dict:
                 name_off,value,size,info,other,shndx=struct.unpack_from("<IIIBBH",raw,pos)
                 if name_off>=len(strings): name=""
                 else:
-                    end=strings.find(b"\\0",name_off)
-                    name=strings[name_off:end if end>=0 else len(strings)].decode("ascii","replace")
+                    end=strings.find(b"\0",name_off)
+                    if end < 0:
+                        raise PspBinaryError("ELF symbol name is not NUL-terminated")
+                    name=strings[name_off:end].decode("ascii","replace")
                 if name:
                     symbols.append({"name":name,"value":value,"size":size,"binding":info>>4,"type":info&15,"section_index":shndx})
         if sec["type"] in (4,9):
