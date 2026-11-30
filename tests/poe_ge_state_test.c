@@ -8,7 +8,7 @@ int main(void){
  assert(s.has_vertex_address&&s.vertex_address==0x08123456u);
  poe_ge_address_command(&a,0x13u,0x00000100u,0);
  assert(poe_ge_state_command(&s,&a,0x02u,0x00000020u)==POE_GE_STATE_OK);
- assert(s.has_index_address&&s.index_address==0x08110020u);
+ assert(s.has_index_address&&s.index_address==0x08010020u);
  assert(poe_ge_state_command(&s,&a,0x12u,3u|(7u<<2)|(3u<<5)|(3u<<7))==POE_GE_STATE_OK);
  assert(s.has_vertex_type&&s.vertex_layout_valid&&s.vertex_layout.stride==36);
  assert(poe_ge_state_command(&s,&a,0x04u,4u|(4u<<16))==POE_GE_STATE_OK);
