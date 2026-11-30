@@ -266,9 +266,25 @@ int main(void) {
         gspWaitForVBlank();
     }
 
-    linearFree(vbo);
+    /* Release resources allocated for optional imported PPMG geometry. */
+    if (mesh_vbo) {
+        linearFree(mesh_vbo);
+        mesh_vbo = NULL;
+    }
+    if (player_mesh_loaded) {
+        poe_mesh_free(&player_mesh);
+        player_mesh_loaded = 0;
+    }
+    if (vbo) {
+        linearFree(vbo);
+        vbo = NULL;
+    }
     shaderProgramFree(&shader_program);
-    DVLB_Free(shader_dvlb);
+    if (shader_dvlb) {
+        DVLB_Free(shader_dvlb);
+        shader_dvlb = NULL;
+    }
+    C3D_RenderTargetDelete(target);
     C3D_Fini();
     gfxExit();
     return 0;
