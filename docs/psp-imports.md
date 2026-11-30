@@ -43,7 +43,7 @@ O PSPSDK documenta `SceLibraryStubTable` com ponteiros para nome, tabela de NIDs
 - resolve ponteiros apenas quando exatamente uma seção ELF com endereço virtual não nulo contém todo o intervalo solicitado;
 - preserva ponteiros brutos quando não é possível resolver o endereço;
 - extrai NIDs e endereços sem atribuir nomes especulativos;
-- não aplica relocations, não descriptografa PRX e não altera os arquivos.
+- o inspetor não altera arquivos; a aplicação separada de relocations é feita por `tools/psp_prx_loader.py` e gera uma imagem de memória diagnóstica sem modificar o ELF original.
 
 A suíte automatizada inclui fixtures ELF sintéticas para uma biblioteca importada e uma exportada. Elas verificam contagens, nomes, NIDs e endereços, mas **não comprovam que as tabelas do BOOT.BIN do jogo já foram decodificadas**.
 
