@@ -27,7 +27,8 @@ class CandidateSDPackageTests(unittest.TestCase):
                 "textures": [{"output": "tex_01.pica_tex"}]
             }), encoding="utf-8")
             mapping = root / "map.json"
-            mapping.write_text(json.dumps({"objects_with_texture_candidates": 1}),
+            mapping.write_text(json.dumps({"objects_with_texture_candidates": 1,
+                                            "objects_with_user_visual_confirmation": 1}),
                                encoding="utf-8")
             out = root / "sd" / "3ds" / "ben10" / "candidates"
             report = stage(mesh_dir, pica_dir, mapping, out)
@@ -35,6 +36,7 @@ class CandidateSDPackageTests(unittest.TestCase):
             self.assertEqual(report["mesh_count"], 1)
             self.assertEqual(report["texture_count"], 1)
             self.assertEqual(report["texture_assignments"], 0)
+            self.assertEqual(report["user_visual_confirmations"], 1)
             self.assertTrue((out / "meshes" / "hero.ppmg").is_file())
             self.assertTrue((out / "textures" / "tex_01.pica_tex").is_file())
             lines = (out / "assets.tsv").read_text(encoding="utf-8").splitlines()
