@@ -7,13 +7,14 @@ import csv
 import json
 import re
 from pathlib import Path
+from typing import Optional
 
 
 MATERIAL_RE = re.compile(r"^mat_([0-9a-fA-F]{8})$")
 ASSIGNMENT_STATUS = "VISUAL_MATCH_CONFIRMED_BY_USER"
 
 
-def read_visual_assignments(path: Path | None, known_meshes: set[str]) -> dict[str, dict]:
+def read_visual_assignments(path: Optional[Path], known_meshes: set[str]) -> dict[str, dict]:
     """Read only explicit viewer confirmations; the last row for a mesh wins."""
     if path is None or not path.is_file():
         return {}
@@ -29,9 +30,11 @@ def read_visual_assignments(path: Path | None, known_meshes: set[str]) -> dict[s
             status = (row.get("status") or "").strip()
             if not mesh and not texture and not status:
                 continue
-            if Path(mesh).name != mesh or not mesh.lower().endswith(".ppmg"):
+            if (Path(mesh).name != mesh or "/" in mesh or "\\\\" in mesh
+                    or not mesh.lower().endswith(".ppmg")):
                 raise ValueError(f"{path}:{line_number}: nome de malha inválido")
-            if Path(texture).name != texture or not texture.lower().endswith(".pica_tex"):
+            if (Path(texture).name != texture or "/" in texture or "\\\\" in texture
+                    or not texture.lower().endswith(".pica_tex")):
                 raise ValueError(f"{path}:{line_number}: nome de textura inválido")
             if mesh not in known_meshes:
                 raise ValueError(f"{path}:{line_number}: malha não encontrada no manifesto: {mesh}")
@@ -47,7 +50,7 @@ def read_visual_assignments(path: Path | None, known_meshes: set[str]) -> dict[s
 
 
 def build(ppmg_manifest_path: Path, catalog_path: Path, output_path: Path,
-          visual_assignments_path: Path | None = None) -> dict:
+          visual_assignments_path: Optional[Path] = None) -> dict:
     ppmg = json.loads(ppmg_manifest_path.read_text(encoding="utf-8"))
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
     by_material = {}
