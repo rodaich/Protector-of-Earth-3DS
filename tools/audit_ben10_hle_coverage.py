@@ -89,7 +89,7 @@ def _read_hle_bindings(p3p3ds_root: Path, ben10_runtime_root: Path | None = None
                 for token in HEX_NID.findall(match.group(1)):
                     ben10_native.add((match.group(2), int(token, 16)))
                     by_source["ben10:" + path.name] += 1
-            array_libraries = {array_name: library for library, array_name in NID_ARRAY_REGISTER.findall(source)}
+            array_libraries = {array_name: library for _item_name, array_name, library in NID_ARRAY_REGISTER.findall(source)}
             for match in NID_ARRAY.finditer(source):
                 array_name, body = match.groups()
                 library = array_libraries.get(array_name)
