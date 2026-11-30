@@ -83,3 +83,10 @@ target_compile_features(ben10_allegrex_core PUBLIC cxx_std_17)
 target_include_directories(ben10_allegrex_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/ben10"
 )
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(ben10_allegrex_core_test tests/allegrex_core_test.cpp)
+    target_link_libraries(ben10_allegrex_core_test PRIVATE ben10_allegrex_core)
+    add_test(NAME ben10_allegrex_core_test COMMAND ben10_allegrex_core_test)
+endif()
