@@ -28,6 +28,7 @@ from tools.extract_r4m_materials import extract as extract_materials
 from tools.extract_r4m_mesh_candidates import export as export_mesh_candidates
 from tools.split_r4m_candidate_obj import split_and_convert
 from tools.extract_r4s_audio import parse_r4s
+from tools.validate_r4m_texture_assets import validate_manifest as validate_texture_manifest
 
 
 def sha256(path: Path) -> str:
@@ -110,6 +111,7 @@ def run_repository_samples(repo_root: Path, output: Path) -> dict:
             texture_dir = decoded_root / f"{archive.stem}_textures"
             texture_manifest = extract_textures(
                 block_dir / "file_info.bin", block_dir / "relocations.bin", texture_dir)
+            texture_validation = validate_texture_manifest(texture_dir / "textures_manifest.json")
             scene_dir = decoded_root / f"{archive.stem}_scene"
             scene_report = extract_scene(
                 block_dir / "file_info.bin", block_dir / "relocations.bin", scene_dir)
@@ -129,6 +131,8 @@ def run_repository_samples(repo_root: Path, output: Path) -> dict:
             validations = [validate_ppmg(path) for path in sorted(ppmg_dir.glob("*.ppmg"))]
             item.update({
                 "texture_records": texture_manifest.get("texture_count", 0),
+                "texture_png_variants_validated": texture_validation.get("png_variant_count", 0),
+                "texture_validation": texture_validation.get("status"),
                 "scene_instances": scene_report.get("instance_count", 0),
                 "candidate_vertex_streams": vertex_report.get("instance_streams_exported", 0),
                 "candidate_vertices": vertex_report.get("total_candidate_vertices", 0),
