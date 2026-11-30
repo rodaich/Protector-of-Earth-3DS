@@ -24,7 +24,7 @@ PoeGeStateResult poe_ge_state_command(PoeGeState*s,const PoeGeAddressState*a,uin
  case 0x46u:s->viewport.offset_y=poe_ge_float24_to_float(p);s->viewport_valid_mask|=16u;break;
  case 0x47u:s->viewport.offset_z=poe_ge_float24_to_float(p);s->viewport_valid_mask|=32u;break;
  default:break;
- default:break;
  }
+ s->viewport_valid=(s->viewport_valid_mask==0x3Fu);
  return POE_GE_STATE_OK;
 }
