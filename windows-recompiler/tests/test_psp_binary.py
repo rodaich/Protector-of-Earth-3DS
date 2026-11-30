@@ -69,7 +69,7 @@ class PspElfInspectorTests(unittest.TestCase):
         self.assertFalse(report["execution_ready"])
 
     def test_prx_protection_state_remains_undetermined(self):
-        raw = b"\\x7ePSP" + bytes(0x150 - 4)
+        raw = b"\x7ePSP" + bytes(0x150 - 4)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "EBOOT.BIN"
             path.write_bytes(raw)
@@ -80,7 +80,7 @@ class PspElfInspectorTests(unittest.TestCase):
         self.assertNotIn("elf_offset", report)
 
     def test_rejects_pbp_section_offset_inside_header(self):
-        raw = bytearray(b"\\x00PBP" + struct.pack("<I", 0x10000) + struct.pack("<8I", *([20] * 8)))
+        raw = bytearray(b"\x00PBP" + struct.pack("<I", 0x10000) + struct.pack("<8I", *([20] * 8)))
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "EBOOT.PBP"
             path.write_bytes(raw)
