@@ -14,8 +14,8 @@ from ben10_builder import BuilderError, parse_param_sfo, safe_extract_sdk
 def make_sfo():
     entries = []
     keys = b"DISC_ID\0TITLE\0DISC_VERSION\0"
-    values = b"ULUS-10307\0Ben 10: Protector of Earth\01.01\0"
-    key_offsets = [0, 8, 13]
+    values = b"ULUS-10307\0Ben 10: Protector of Earth\0" + b"1.01\0"
+    key_offsets = [0, 8, 14]
     value_strings = [b"ULUS-10307\0", b"Ben 10: Protector of Earth\0", b"1.01\0"]
     data_offsets = [0, len(value_strings[0]), len(value_strings[0]) + len(value_strings[1])]
     for key_offset, value, data_offset in zip(key_offsets, value_strings, data_offsets):
