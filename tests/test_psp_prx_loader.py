@@ -16,7 +16,7 @@ def make_prx(relocation_types=(2, 4, 5, 6)):
     struct.pack_into("<I", first, 12, 0x24219000)  # ADDIU $at, $at, -0x7000
     second = b"DATA"
     relocs = bytearray()
-    for kind in relocation_types:
+    for index, kind in enumerate(relocation_types):
         target = 0
         relative = 1
         info = kind | (target << 8) | (relative << 16)
