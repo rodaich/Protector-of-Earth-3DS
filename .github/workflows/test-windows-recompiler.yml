@@ -6,6 +6,8 @@ on:
       - 'windows-recompiler/**'
       - 'tools/psp_prx_inspect.py'
       - 'tools/psp_prx_loader.py'
+      - 'tools/audit_ben10_hle_coverage.py'
+      - 'tests/test_audit_ben10_hle_coverage.py'
       - 'tests/test_psp_prx_loader.py'
       - '.github/workflows/test-windows-recompiler.yml'
   pull_request:
@@ -14,6 +16,8 @@ on:
       - 'windows-recompiler/**'
       - 'tools/psp_prx_inspect.py'
       - 'tools/psp_prx_loader.py'
+      - 'tools/audit_ben10_hle_coverage.py'
+      - 'tests/test_audit_ben10_hle_coverage.py'
       - 'tests/test_psp_prx_loader.py'
       - '.github/workflows/test-windows-recompiler.yml'
   workflow_dispatch:
@@ -31,6 +35,9 @@ jobs:
       - name: PSP PRX loader unit tests
         shell: pwsh
         run: python -m unittest discover -s tests -p test_psp_prx_loader.py -v
+      - name: HLE coverage audit tests
+        shell: pwsh
+        run: python -m unittest discover -s tests -p test_audit_ben10_hle_coverage.py -v
       - name: Compile check
         shell: pwsh
         run: python -m compileall -q windows-recompiler tools tests
