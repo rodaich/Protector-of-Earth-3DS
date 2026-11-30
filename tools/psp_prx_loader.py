@@ -1,0 +1,304 @@
+#!/usr/bin/env python3
+"""Conservative PSP PRX loader and SHT_PSP_REL relocation applicator.
+
+This creates a diagnostic, relocated PT_LOAD memory image. It does not execute
+MIPS code, resolve imported NIDs, decrypt SCE containers, or claim PSP bootability.
+Relocation behavior is aligned with the documented PSP PRX layout and PPSSPP's
+ElfReader relocation handling.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import struct
+import sys
+from pathlib import Path
+
+ELF_MAGIC = b"\x7fELF"
+ET_SCE_PRX = 0xFFA0
+EM_MIPS = 8
+PT_LOAD = 1
+SHT_PSP_REL = 0x700000A0
+
+R_MIPS_NONE = 0
+R_MIPS_16 = 1
+R_MIPS_32 = 2
+R_MIPS_26 = 4
+R_MIPS_HI16 = 5
+R_MIPS_LO16 = 6
+R_MIPS_GPREL16 = 7
+SUPPORTED = {R_MIPS_NONE, R_MIPS_16, R_MIPS_32, R_MIPS_26,
+             R_MIPS_HI16, R_MIPS_LO16, R_MIPS_GPREL16}
+NAMES = {0: "R_MIPS_NONE", 1: "R_MIPS_16", 2: "R_MIPS_32",
+         4: "R_MIPS_26", 5: "R_MIPS_HI16", 6: "R_MIPS_LO16",
+         7: "R_MIPS_GPREL16"}
+
+
+class PrxLoadError(ValueError):
+    pass
+
+
+def _slice(data: bytes, offset: int, size: int, label: str) -> bytes:
+    if offset < 0 or size < 0 or offset > len(data) or size > len(data) - offset:
+        raise PrxLoadError(f"{label} is outside the ELF file")
+    return data[offset:offset + size]
+
+
+def _read_u32(buf: bytearray, offset: int) -> int:
+    if offset < 0 or offset + 4 > len(buf):
+        raise PrxLoadError("relocation read exceeds PT_LOAD memory")
+    return struct.unpack_from("<I", buf, offset)[0]
+
+
+def _write_u32(buf: bytearray, offset: int, value: int) -> None:
+    if offset < 0 or offset + 4 > len(buf):
+        raise PrxLoadError("relocation write exceeds PT_LOAD memory")
+    struct.pack_into("<I", buf, offset, value & 0xFFFFFFFF)
+
+
+def _sign16(value: int) -> int:
+    value &= 0xFFFF
+    return value - 0x10000 if value & 0x8000 else value
+
+
+def _hi_lo(address: int) -> tuple[int, int]:
+    low = _sign16(address)
+    high = ((address - low) >> 16) & 0xFFFF
+    return high, address & 0xFFFF
+
+
+def _parse_elf(data: bytes):
+    if len(data) < 52 or data[:4] != ELF_MAGIC:
+        raise PrxLoadError("input is not a complete ELF32 image")
+    if data[4] != 1 or data[5] != 1:
+        raise PrxLoadError("only ELF32 little-endian is supported")
+    e_type, machine, _version, entry, phoff, shoff, _flags, ehsize, phentsize, phnum, shentsize, shnum, _shstrndx = struct.unpack_from(
+        "<HHIIIIIHHHHHH", data, 16)
+    if e_type != ET_SCE_PRX or machine != EM_MIPS:
+        raise PrxLoadError(f"expected PSP EM_MIPS ET_SCE_PRX; got type={e_type:#x}, machine={machine}")
+    if ehsize < 52 or (phnum and phentsize < 32) or (shnum and shentsize < 40):
+        raise PrxLoadError("invalid ELF header entry sizes")
+    if phnum > 4096 or shnum > 8192:
+        raise PrxLoadError("ELF header count exceeds safety limit")
+    phdrs = []
+    for index in range(phnum):
+        raw = _slice(data, phoff + index * phentsize, 32, f"program header {index}")
+        phdrs.append(struct.unpack("<IIIIIIII", raw))
+    shdrs = []
+    for index in range(shnum):
+        raw = _slice(data, shoff + index * shentsize, 40, f"section header {index}")
+        shdrs.append(struct.unpack("<IIIIIIIIII", raw))
+    return entry, phdrs, shdrs
+
+
+def relocate_prx(data: bytes, load_base: int) -> tuple[dict, list[tuple[int, int, bytes]]]:
+    """Relocate PSP PRX PT_LOAD segments to load_base; return report and images."""
+    entry, phdrs, shdrs = _parse_elf(data)
+    if not phdrs:
+        raise PrxLoadError("ELF has no program headers")
+    segment_bases: list[int | None] = [None] * len(phdrs)
+    segments: dict[int, bytearray] = {}
+    segment_meta = []
+    for index, ph in enumerate(phdrs):
+        p_type, p_offset, vaddr, _paddr, filesz, memsz, flags, align = ph
+        if filesz > memsz:
+            raise PrxLoadError(f"PT_LOAD {index}: p_filesz exceeds p_memsz")
+        if p_type != PT_LOAD:
+            continue
+        if memsz == 0:
+            continue
+        if load_base + vaddr + memsz > 0x100000000:
+            raise PrxLoadError(f"PT_LOAD {index}: address range overflows 32-bit")
+        payload = _slice(data, p_offset, filesz, f"PT_LOAD {index}")
+        image = bytearray(memsz)
+        image[:filesz] = payload
+        segment_bases[index] = load_base + vaddr
+        segments[index] = image
+        segment_meta.append({
+            "program_header_index": index, "vaddr": f"0x{vaddr:08X}",
+            "load_address": f"0x{load_base + vaddr:08X}",
+            "file_size": filesz, "memory_size": memsz, "flags": f"0x{flags:X}",
+            "alignment": align, "bss_zero_filled_bytes": memsz - filesz,
+        })
+    if not segments:
+        raise PrxLoadError("ELF has no non-empty PT_LOAD segments")
+    entry_address = load_base + entry
+    entry_segment = next((i for i, ph in enumerate(phdrs)
+                          if i in segments and ph[2] <= entry < ph[2] + ph[5]), None)
+    if entry_segment is None:
+        raise PrxLoadError(f"entry point {entry:#x} is not inside a loaded PT_LOAD segment")
+
+    relocation_reports = []
+    total = 0
+    for section_index, sh in enumerate(shdrs):
+        _name, sh_type, _flags, _addr, offset, size, _link, _info, _align, entsize = sh
+        if sh_type != SHT_PSP_REL:
+            continue
+        stride = entsize or 8
+        if stride < 8 or size % stride:
+            raise PrxLoadError(f"SHT_PSP_REL section {section_index} has invalid entry size")
+        raw = _slice(data, offset, size, f"SHT_PSP_REL section {section_index}")
+        relocs = []
+        for pos in range(0, size, stride):
+            r_offset, r_info = struct.unpack_from("<II", raw, pos)
+            relocs.append({
+                "index": pos // stride, "offset": r_offset, "info": r_info,
+                "type": r_info & 0x0F,
+                "target_segment": (r_info >> 8) & 0xFF,
+                "relative_segment": (r_info >> 16) & 0xFF,
+            })
+        # Snapshot all source words before applying any relocation in this section.
+        originals = []
+        for rel in relocs:
+            seg = rel["target_segment"]
+            image = segments.get(seg)
+            addr_off = rel["offset"]
+            if image is None or addr_off + 4 > len(image):
+                originals.append(None)
+            else:
+                originals.append(_read_u32(image, addr_off))
+
+        section_counts: dict[str, int] = {}
+        applied = 0
+        unsupported = []
+        invalid = []
+        for i, rel in enumerate(relocs):
+            kind = rel["type"]
+            name = NAMES.get(kind, f"R_MIPS_UNKNOWN_{kind}")
+            section_counts[name] = section_counts.get(name, 0) + 1
+            if kind not in SUPPORTED:
+                unsupported.append({"index": i, "type": kind, "offset": f"0x{rel['offset']:X}"})
+                continue
+            target_seg = rel["target_segment"]
+            relative_seg = rel["relative_segment"]
+            image = segments.get(target_seg)
+            original = originals[i]
+            if image is None or original is None:
+                invalid.append({"index": i, "reason": "target segment not loaded or patch outside PT_LOAD"})
+                continue
+            relative_base = segment_bases[relative_seg] if relative_seg < len(segment_bases) else None
+            if relative_base is None:
+                # PSP loaders treat relocations against non-loaded segments as zero in PPSSPP.
+                relative_base = 0
+            value = original
+            if kind == R_MIPS_32:
+                value = original + relative_base
+            elif kind == R_MIPS_26:
+                opcode = original >> 26
+                if opcode not in (2, 3):
+                    invalid.append({"index": i, "reason": f"R_MIPS_26 target is not J/JAL (opcode {opcode})"})
+                    continue
+                value = (original & 0xFC000000) | (((original & 0x03FFFFFF) + (relative_base >> 2)) & 0x03FFFFFF)
+            elif kind == R_MIPS_HI16:
+                low_index = next((j for j in range(i + 1, len(relocs))
+                                  if relocs[j]["type"] in (R_MIPS_LO16, R_MIPS_16)
+                                  and relocs[j]["target_segment"] in segments
+                                  and originals[j] is not None), None)
+                if low_index is None:
+                    invalid.append({"index": i, "reason": "HI16 has no later LO16/R_MIPS_16 candidate"})
+                    continue
+                low_rel = relocs[low_index]
+                low_value = originals[low_index]
+                assert low_value is not None
+                combined = ((original & 0xFFFF) << 16) + _sign16(low_value) + relative_base
+                high, _low = _hi_lo(combined & 0xFFFFFFFF)
+                value = (original & 0xFFFF0000) | high
+            elif kind == R_MIPS_LO16:
+                value = (original & 0xFFFF0000) | ((original + relative_base) & 0xFFFF)
+            elif kind == R_MIPS_16:
+                value = (original & 0xFFFF0000) | (((original & 0xFFFF) + relative_base) & 0xFFFF)
+            elif kind in (R_MIPS_NONE, R_MIPS_GPREL16):
+                value = original
+            _write_u32(image, rel["offset"], value)
+            applied += 1
+        total += len(relocs)
+        relocation_reports.append({
+            "section_index": section_index, "entry_count": len(relocs),
+            "type_counts": section_counts, "applied_count": applied,
+            "unsupported_count": len(unsupported), "invalid_count": len(invalid),
+            "unsupported_samples": unsupported[:20], "invalid_samples": invalid[:20],
+        })
+    if total == 0:
+        raise PrxLoadError("no SHT_PSP_REL relocation entries were found")
+    unsupported_total = sum(x["unsupported_count"] for x in relocation_reports)
+    invalid_total = sum(x["invalid_count"] for x in relocation_reports)
+    if unsupported_total or invalid_total:
+        raise PrxLoadError(
+            f"relocation pass incomplete: {unsupported_total} unsupported and {invalid_total} invalid entries; "
+            "no output image was written"
+        )
+
+    images = [(index, segment_bases[index] or 0, bytes(image))
+              for index, image in sorted(segments.items())]
+    report = {
+        "schema": "ben10-psp-relocated-load-image-v1",
+        "input_sha256": hashlib.sha256(data).hexdigest(),
+        "input_size_bytes": len(data),
+        "elf_type": "ET_SCE_PRX", "machine": "EM_MIPS",
+        "load_base": f"0x{load_base:08X}", "load_base_status": "provisional-not-verified-on-hardware",
+        "entry_point_original": f"0x{entry:08X}",
+        "entry_point_relocated": f"0x{entry_address:08X}",
+        "entry_segment_index": entry_segment,
+        "segments": segment_meta,
+        "relocation_sections": relocation_reports,
+        "relocation_total": total,
+        "relocation_applied": total - unsupported_total - invalid_total,
+        "relocation_unsupported": unsupported_total,
+        "relocation_invalid": invalid_total,
+        "imports": "not_bound; PSP NID/HLE resolution is a separate required stage",
+        "execution_ready": False,
+        "limitations": [
+            "This is a diagnostic relocated memory image, not a bootable PSP module or ARM11 executable.",
+            "The load base is provisional and must be validated against the Ben 10 module loader.",
+            "Imported PSP NIDs are not bound to HLE implementations.",
+            "The MIPS code is not executed or translated by this tool.",
+            "The original ELF is never modified.",
+        ],
+    }
+    return report, images
+
+
+def build_load_image(input_path: Path, output_dir: Path, load_base: int = 0x08804000) -> dict:
+    input_path = Path(input_path)
+    output_dir = Path(output_dir)
+    data = input_path.read_bytes()
+    report, images = relocate_prx(data, load_base)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    segment_files = []
+    for index, address, payload in images:
+        name = f"segment-{index:02d}-{address:08X}.bin"
+        (output_dir / name).write_bytes(payload)
+        segment_files.append({"program_header_index": index, "file": name,
+                              "size_bytes": len(payload),
+                              "sha256": hashlib.sha256(payload).hexdigest()})
+    report["output_segments"] = segment_files
+    (output_dir / "relocated-load-image-report.json").write_text(
+        json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return report
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("elf", type=Path)
+    parser.add_argument("--load-base", default="0x08804000")
+    parser.add_argument("--out", type=Path, default=Path("ben10-relocated-image"))
+    args = parser.parse_args()
+    try:
+        base = int(args.load_base, 0)
+        report = build_load_image(args.elf, args.out, base)
+    except (OSError, ValueError, struct.error) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps({
+        "relocation_total": report["relocation_total"],
+        "relocation_applied": report["relocation_applied"],
+        "entry_point_relocated": report["entry_point_relocated"],
+        "output": str(args.out.resolve()),
+        "execution_ready": False,
+    }, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
