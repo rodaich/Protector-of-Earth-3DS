@@ -55,7 +55,7 @@ def stage(ppmg_dir: Path, pica_dir: Path, mapping_path: Path, output: Path) -> d
         "Copy this directory to SD:/3ds/ben10/candidates/ for inspection.\n"
         "meshes/ contains PPMG v1 candidate meshes. textures/ contains P2TX v1 candidates.\n"
         "On the 3DS test harness title screen, press SELECT to open the mesh viewer.\n"
-        "D-Pad left/right selects a mesh; X/Y selects a texture; Circle Pad rotates; L/R zoom; B exits.\n"
+        "D-Pad left/right selects a mesh; X/Y selects a texture; A appends a manual visual match to visual_texture_assignments.tsv; Circle Pad rotates; L/R zoom; B exits.\n"
         "Texture selection is manual and does not establish a verified material assignment.\n"
         "assets.tsv preserves each mesh material ID. Texture assignments are intentionally blank.\n"
         "Do not rename or assign textures as the player until the object/material is visually verified.\n"
