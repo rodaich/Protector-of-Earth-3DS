@@ -6,6 +6,9 @@ on:
       - builder/ben10-native-builder
     paths:
       - ".github/workflows/release-ben10-builder.yml"
+      - "CMakeLists.txt"
+      - "runtime/ben10/**"
+      - "docs/ben10-hle-integration.md"
       - "windows-recompiler/**"
       - "tools/psp_prx_inspect.py"
       - "tools/psp_prx_loader.py"
@@ -49,6 +52,12 @@ jobs:
         shell: pwsh
         run: python -m compileall -q windows-recompiler tools tests
 
+      - name: Configure and compile reusable Ben 10 PSP HLE core
+        shell: pwsh
+        run: |
+          cmake -S . -B build -DBEN10_BUILD_PSPPRECOMP_TESTS=OFF
+          cmake --build build --target psp_recomp ben10_psp_hle_core --parallel 2
+
       - name: Build Windows GUI and CLI
         shell: pwsh
         run: |
@@ -69,17 +78,19 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Path README.md,CMakeLists.txt,.gitmodules,.github/workflows,windows-recompiler,tools,profiles,docs,tests,3ds-test -DestinationPath dist/Ben10-3DS-Builder-Source.zip -Force
+          Compress-Archive -Path README.md,CMakeLists.txt,.gitmodules,.github/workflows,windows-recompiler,tools,profiles,docs,tests,3ds-test,runtime -DestinationPath dist/Ben10-3DS-Builder-Source.zip -Force
           Copy-Item "$env:RUNNER_TEMP\Ben10-HLE-Coverage.json" dist/Ben10-HLE-Coverage.json
           @"
-          Ben 10 Native 3DS Builder v0.2.1-prealpha
+          Ben 10 Native 3DS Builder v0.2.2-prealpha
           Built from commit ${{ github.sha }}
 
           This release includes a PSP PRX PT_LOAD loader validated against the audited
           Ben 10 BOOT.BIN sample: 38,312 of 38,312 relocations processed, with no
-          unsupported or invalid targets. It also includes an HLE import coverage
-          audit against the pinned P3P3DS source, plus the Windows Builder GUI/CLI,
-          ISO validation, local extraction and PSPRecomp AOT tooling.
+          unsupported or invalid targets. It also includes the compiled reusable
+          PSP HLE core from the pinned P3P3DS source and a Ben 10 import audit:
+          135 candidate matches, 4 P3P-specific entries excluded and 56 imports
+          still needing implementations. Windows Builder GUI/CLI, source, tests,
+          documentation and PSPRecomp AOT tooling are included.
 
           It does NOT contain a playable Ben 10 3DSX or CIA. The title-specific PSP HLE,
           Allegrex/VFPU runtime integration, GE-to-PICA200 renderer, verified relocation
@@ -87,11 +98,23 @@ jobs:
           remain incomplete.
           "@ | Set-Content -Encoding UTF8 dist/RELEASE-NOTES.txt
 
+      - name: Upload complete release package as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ben10-3DS-Builder-v0.2.2-prealpha
+          path: |
+            dist/Ben10-3DS-Builder.exe
+            dist/Ben10-3DS-Builder-CLI.exe
+            dist/Ben10-3DS-Builder-Source.zip
+            dist/RELEASE-NOTES.txt
+            dist/Ben10-HLE-Coverage.json
+          if-no-files-found: error
+
       - name: Publish prerelease
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ben10-builder-v0.2.1-prealpha
-          name: Ben 10 Native 3DS Builder v0.2.1-prealpha
+          tag_name: ben10-builder-v0.2.2-prealpha
+          name: Ben 10 Native 3DS Builder v0.2.2-prealpha
           target_commitish: ${{ github.sha }}
           prerelease: true
           draft: false
