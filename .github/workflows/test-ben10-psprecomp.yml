@@ -29,6 +29,6 @@ jobs:
       - name: Configure generic PSPRecomp framework
         run: cmake -S . -B build -DBEN10_BUILD_PSPRECOMP_TESTS=ON
       - name: Build PSPRecomp code generator and tests
-        run: cmake --build build --target psp_recomp psprecomp_tests ben10_psp_hle_core --parallel 2
+        run: cmake --build build --target psp_recomp psprecomp_tests ben10_psp_hle_core ben10_allegrex_core_test ben10_psp_memory_test --parallel 2
       - name: Run PSPRecomp regression tests
-        run: ctest --test-dir build/PSPRecomp --output-on-failure
+        run: |\n          ctest --test-dir build --output-on-failure\n          ctest --test-dir build/PSPRecomp --output-on-failure
