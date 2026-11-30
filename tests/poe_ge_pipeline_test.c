@@ -32,7 +32,8 @@ int main(void){
  {float outside[9]={2,-0.5f,0,3,-0.5f,0,2.5f,0.5f,0};memcpy(mem.bytes,outside,sizeof(outside));}
  mem.emitted=0;
  CHECK(poe_ge_pipeline_draw(&s,&m,&v,read_mem,&mem,triangle,&mem,&r)==POE_GE_PIPELINE_OK);
- fprintf(stderr,"outside report: processed=%zu clipped=%zu emitted=%zu discarded=%zu callbacks=%u\\n",r.triangles_processed,r.triangles_clipped,r.triangles_emitted,r.triangles_discarded,mem.emitted);\n CHECK(r.triangles_processed==1&&r.triangles_clipped==1&&r.triangles_emitted==0&&r.triangles_discarded==1&&mem.emitted==0);
+ fprintf(stderr,"outside report: processed=%zu clipped=%zu emitted=%zu discarded=%zu callbacks=%u\\n",r.triangles_processed,r.triangles_clipped,r.triangles_emitted,r.triangles_discarded,mem.emitted);
+ CHECK(r.triangles_processed==1&&r.triangles_clipped==1&&r.triangles_emitted==0&&r.triangles_discarded==1&&mem.emitted==0);
  s.primitive_type=6;CHECK(poe_ge_pipeline_draw(&s,&m,&v,read_mem,&mem,triangle,&mem,&r)==POE_GE_PIPELINE_UNSUPPORTED_PRIMITIVE);
  s.primitive_type=3;s.vertex_address=0xFFFFFFF0u;CHECK(poe_ge_pipeline_draw(&s,&m,&v,read_mem,&mem,triangle,&mem,&r)==POE_GE_PIPELINE_MEMORY_FAULT);
  return 0;
