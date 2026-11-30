@@ -40,6 +40,52 @@ class PPMGMaterialTextureMapTests(unittest.TestCase):
             )
             self.assertTrue(out.is_file())
 
+    def test_imports_only_explicit_console_confirmations_and_last_row_wins(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ppmg = root / "ppmg_manifest.json"
+            catalog = root / "catalog.json"
+            assignments = root / "visual_texture_assignments.tsv"
+            out = root / "map.json"
+            ppmg.write_text(json.dumps({
+                "objects": [
+                    {"name": "hero", "ppmg": "hero.ppmg", "material": "mat_00000200"},
+                    {"name": "tree", "ppmg": "tree.ppmg", "material": "mat_00000300"},
+                ]
+            }), encoding="utf-8")
+            catalog.write_text(json.dumps({"entries": []}), encoding="utf-8")
+            assignments.write_text(
+                "mesh_file\ttexture_file\tstatus\n"
+                "hero.ppmg\ttex_old.pica_tex\tVISUAL_MATCH_CONFIRMED_BY_USER\n"
+                "hero.ppmg\ttex_final.pica_tex\tVISUAL_MATCH_CONFIRMED_BY_USER\n",
+                encoding="utf-8",
+            )
+
+            report = build(ppmg, catalog, out, assignments)
+            self.assertEqual(report["objects_with_user_visual_confirmation"], 1)
+            self.assertEqual(report["objects"][0]["visual_confirmation"]["texture_file"],
+                             "tex_final.pica_tex")
+            self.assertNotIn("visual_confirmation", report["objects"][1])
+            self.assertEqual(report["visual_assignments"][0]["mesh_file"], "hero.ppmg")
+
+    def test_rejects_paths_and_unknown_meshes_in_assignment_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ppmg = root / "ppmg.json"
+            catalog = root / "catalog.json"
+            assignments = root / "assignments.tsv"
+            ppmg.write_text(json.dumps({"objects": [
+                {"name": "hero", "ppmg": "hero.ppmg", "material": "mat_00000200"}
+            ]}), encoding="utf-8")
+            catalog.write_text(json.dumps({"entries": []}), encoding="utf-8")
+            assignments.write_text(
+                "mesh_file\ttexture_file\tstatus\n"
+                "../hero.ppmg\ttex.pica_tex\tVISUAL_MATCH_CONFIRMED_BY_USER\n",
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                build(ppmg, catalog, root / "out.json", assignments)
+
 
 if __name__ == "__main__":
     unittest.main()
