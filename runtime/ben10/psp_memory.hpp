@@ -1,0 +1,44 @@
+#pragma once
+
+#include "allegrex_core.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+namespace ben10::allegrex {
+
+// PSP address-space subset: 32 MiB main RAM, 2 MiB VRAM and 16 KiB
+// scratchpad. KSEG0/KSEG1 aliases are normalized to physical addresses.
+// MMIO, TLB and hardware registers are deliberately not emulated here.
+class PspMemory {
+public:
+    static constexpr std::uint32_t kRamBase = 0x08000000u;
+    static constexpr std::size_t kRamSize = 32u * 1024u * 1024u;
+    static constexpr std::uint32_t kVramBase = 0x04000000u;
+    static constexpr std::size_t kVramSize = 2u * 1024u * 1024u;
+    static constexpr std::uint32_t kScratchBase = 0x00010000u;
+    static constexpr std::size_t kScratchSize = 16u * 1024u;
+
+    PspMemory();
+    bool read8(std::uint32_t address, std::uint8_t &value) const;
+    bool read16(std::uint32_t address, std::uint16_t &value) const;
+    bool read32(std::uint32_t address, std::uint32_t &value) const;
+    bool write8(std::uint32_t address, std::uint8_t value);
+    bool write16(std::uint32_t address, std::uint16_t value);
+    bool write32(std::uint32_t address, std::uint32_t value);
+    bool contains(std::uint32_t address, std::size_t length) const;
+    std::uint8_t *ram_data() { return ram_.data(); }
+    const std::uint8_t *ram_data() const { return ram_.data(); }
+    static Bus make_bus(PspMemory &memory);
+
+private:
+    struct Region { std::uint8_t *data; std::size_t size; std::uint32_t base; };
+    bool locate(std::uint32_t address, std::size_t length, Region &region,
+                std::size_t &offset);
+    bool locate(std::uint32_t address, std::size_t length, const Region &region,
+                std::size_t &offset) const;
+    std::vector<std::uint8_t> ram_, vram_, scratch_;
+};
+
+} // namespace ben10::allegrex
