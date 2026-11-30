@@ -14,7 +14,7 @@ PoeGeExecResult poe_ge_execute_display_list(const PoeGeExecConfig *cfg, PoeGeExe
     PoeGeExecResult result = POE_GE_EXEC_OK;
     if (!cfg || !out || !cfg->read_word || !cfg->resolve_target ||
         cfg->max_commands == 0u || cfg->max_call_depth == 0u ||
-        cfg->max_call_depth > 65536u) return POE_GE_EXEC_INVALID_ARGUMENT;
+        cfg->max_call_depth > 2u) return POE_GE_EXEC_INVALID_ARGUMENT;
     memset(out, 0, sizeof(*out));
     stack = (uint32_t *)calloc(cfg->max_call_depth, sizeof(uint32_t));
     if (!stack) return POE_GE_EXEC_INVALID_ARGUMENT;
@@ -26,18 +26,20 @@ PoeGeExecResult poe_ge_execute_display_list(const PoeGeExecConfig *cfg, PoeGeExe
         if ((pc & 3u) != 0u || !cfg->read_word(cfg->user, pc, &word)) {
             result = POE_GE_EXEC_READ_FAULT; break;
         }
+        if (pc > UINT32_MAX - 4u) { result = POE_GE_EXEC_READ_FAULT; break; }
         pc += 4u;
         opcode = (uint8_t)(word >> 24);
         payload = word & 0x00FFFFFFu;
         out->commands_executed++;
-        if (cfg->on_command) cfg->on_command(cfg->user, opcode, payload);
+        if (cfg->on_command) cfg->on_command(cfg->user, opcode, payload, pc - 4u);
 
         switch (opcode) {
         case GE_JUMP:
         case GE_CALL:
-            if (!cfg->resolve_target(cfg->user, opcode, payload, &target) || (target & 3u)) {
+            if (!cfg->resolve_target(cfg->user, opcode, payload, &target)) {
                 result = POE_GE_EXEC_BAD_TARGET; goto done;
             }
+            target &= ~3u; /* PSP GE ignores the low two address bits. */
             if (opcode == GE_CALL) {
                 if (depth >= cfg->max_call_depth) { result = POE_GE_EXEC_STACK_OVERFLOW; goto done; }
                 stack[depth++] = pc;
