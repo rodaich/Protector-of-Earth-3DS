@@ -12,6 +12,7 @@
 - VTYPE layout calculation and bounded decoding for UV, color (5650/5551/4444/8888), normals and positions, including signed 8/16-bit and float components.
 - 8-bit and 16-bit indexed streams plus non-indexed sequential indices; PSP skinning weights are extracted with caller capacity and bounds checks.
 - GE register state now tracks resolved VADDR/IADDR, VTYPE layout validity and PRIM type/count. The command auditor's PRIM bitfields were corrected to count in bits 0–15 and type in bits 16–18.
+- Added conversion of PSP GE 24-bit command floats into IEEE-754 single precision for later matrix/register decoding.
 - CPU geometry pipeline connects GE state, indexed/non-indexed vertex reads, attribute decoding, MVP/viewport transformation and triangle emission.
 - Homogeneous Sutherland–Hodgman clipping against all six canonical clip planes; generated vertices interpolate UV/color/normal/weights and are viewport-transformed before triangle fan emission.
 - Vertex stride and each attribute offset are calculated with overflow checks; indexed vertex reads are bounds-checked.
