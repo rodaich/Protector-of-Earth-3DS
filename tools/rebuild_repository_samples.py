@@ -25,6 +25,7 @@ from tools.extract_r4m_textures import extract as extract_textures
 from tools.extract_r4m_scene import extract as extract_scene
 from tools.analyze_r4m_scene_spatial import analyze as analyze_scene_spatial
 from tools.analyze_r4m_scene_word_forensics import analyze as analyze_scene_word_forensics
+from tools.analyze_r4m_scene_reference_crosscheck import analyze as analyze_scene_reference_crosscheck
 from tools.extract_r4m_vertices import extract as extract_vertices
 from tools.extract_r4m_materials import extract as extract_materials
 from tools.extract_r4m_mesh_candidates import export as export_mesh_candidates
@@ -138,6 +139,10 @@ def run_repository_samples(repo_root: Path, output: Path) -> dict:
             material_dir = decoded_root / f"{archive.stem}_materials"
             material_report = extract_materials(
                 block_dir / "file_info.bin", block_dir / "relocations.bin", material_dir)
+            scene_reference_dir = decoded_root / f"{archive.stem}_scene_reference_crosscheck"
+            scene_reference_report = analyze_scene_reference_crosscheck(
+                scene_dir / "scene_instances.json",
+                material_dir / "material_texture_map.json", scene_reference_dir)
             catalog_dir = decoded_root / f"{archive.stem}_object_texture_catalog"
             object_texture_catalog = build_object_texture_catalog(
                 material_dir / "material_texture_map.json",
@@ -186,6 +191,9 @@ def run_repository_samples(repo_root: Path, output: Path) -> dict:
                 "scene_spatial_report": str((scene_spatial_dir / "scene_spatial_diagnostics.json").relative_to(output)),
                 "scene_word_forensics_profiled_instances": scene_word_forensics_report.get("profiled_instance_count", 0),
                 "scene_word_forensics_report": str((scene_word_forensics_dir / "scene_instance_word_forensics.json").relative_to(output)),
+                "scene_reference_matched_words": scene_reference_report.get("matched_word_occurrence_count", 0),
+                "scene_reference_cross_instance_candidates": scene_reference_report.get("cross_instance_reference_candidate_count", 0),
+                "scene_reference_report": str((scene_reference_dir / "scene_instance_reference_crosscheck.json").relative_to(output)),
                 "candidate_vertex_streams": vertex_report.get("instance_streams_exported", 0),
                 "candidate_vertices": vertex_report.get("total_candidate_vertices", 0),
                 "material_instances": material_report.get("instance_count", 0),
