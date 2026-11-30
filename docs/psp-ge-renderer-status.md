@@ -5,7 +5,7 @@
 - Bounded linear command-word audit in `poe_ge`.
 - Bounded display-list executor in `poe_ge_exec` with caller-provided PSP address translation and memory reads.
 - Dedicated GE address-state module for BASE (4-bit high address nibble), OFFSETADDR (24-bit value shifted by 8) and ORIGIN (current command address); overflow-safe 32-bit resolution.
-- CALL/RET stack (PSP hardware two-level limit), unconditional JUMP with low two target bits ignored, END termination, command budget and call-depth budget.
+- CALL/RET stack with the PSP two-slot limit, including preservation/restoration of OFFSET across subroutine calls (BASE is not restored), unconditional JUMP with low two target bits ignored, END termination, command budget and call-depth budget. A third nested CALL is ignored, matching the PSP GE behavior.
 - BBOX callback contract plus conditional BJUMP: branch only when a supplied bounding-box test reports the box outside; unknown results fail safely instead of guessing.
 - Invalid/misaligned target, memory fault, stack underflow/overflow and command-limit reporting.
 - BJUMP is explicitly rejected until SIGNAL/condition semantics are implemented.
@@ -19,7 +19,7 @@
 - Triangle list, strip and fan assembly, with strip winding alternation and complete index validation before callbacks.
 - MVP transform to clip/NDC coordinates, homogeneous divide, clip-code generation and explicit viewport mapping; non-finite values and near-zero W are rejected.
 
-The executor now applies BASE, OFFSETADDR and ORIGIN internally when an address-state object is supplied; a custom resolver remains available for integration with a PSP memory map. This avoids treating the low 24-bit command payload as a complete host pointer. The memory reader remains injected by the PSP runtime.
+The executor now applies BASE, OFFSETADDR and ORIGIN internally when an address-state object is supplied; CALL/RET save and restore the offset register. A custom resolver remains available for integration with a PSP memory map. This avoids treating the low 24-bit command payload as a complete host pointer. The memory reader remains injected by the PSP runtime.
 
 ## Not yet a renderer
 
