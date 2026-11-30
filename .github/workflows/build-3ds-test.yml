@@ -38,10 +38,6 @@ jobs:
         run: |
           gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_primitive_test.c 3ds-test/source/poe_ge_primitive.c -o /tmp/poe-ge-primitive-test
           /tmp/poe-ge-primitive-test
-      - name: Test PSP GE triangle primitive assembly on host
-        run: |
-          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_primitive_test.c 3ds-test/source/poe_ge_primitive.c -o /tmp/poe-ge-primitive-test
-          /tmp/poe-ge-primitive-test
       - name: Test PSP GE clip-space and viewport transform on host
         run: |
           gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_transform_test.c 3ds-test/source/poe_ge_transform.c 3ds-test/source/poe_psp_gum.c -lm -o /tmp/poe-ge-transform-test
