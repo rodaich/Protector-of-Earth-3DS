@@ -73,6 +73,22 @@ int main() {
     assert(step(cpu,trap_bus)==Fault::None);
     assert(trap.calls==1 && trap.code==0x54321u && cpu.gpr[2]==0x8002013Au);
 
+    // COP0 register transfer subset: MTC0 Status, MFC0 Status.
+    reset(cpu,0x380);
+    cpu.gpr[5]=0x00000002u;
+    put(mem,0x380,(16u<<26)|(4u<<21)|(5u<<16)|(12u<<11)); // mtc0 r5,Status
+    put(mem,0x384,(16u<<26)|(0u<<21)|(6u<<16)|(12u<<11)); // mfc0 r6,Status
+    assert(step(cpu,bus)==Fault::None && cpu.cp0[12]==2u);
+    assert(step(cpu,bus)==Fault::None && cpu.gpr[6]==2u);
+
+    // ERET restores EPC and clears Status.EXL.
+    reset(cpu,0x388);
+    cpu.cp0[14]=0x500u;
+    cpu.cp0[12]=0x2u;
+    put(mem,0x388,(16u<<26)|(16u<<21)|0x18u);
+    assert(step(cpu,bus)==Fault::None);
+    assert(cpu.pc==0x500u && (cpu.cp0[12] & 2u)==0u);
+
     std::cout << "Allegrex phase-1 tests passed\\n";
     return 0;
 }
