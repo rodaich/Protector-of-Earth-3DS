@@ -55,7 +55,7 @@ def stage(ppmg_dir: Path, pica_dir: Path, mapping_path: Path, output: Path) -> d
         shutil.copy2(src, tex_out / name)
         copied_textures.append(name)
 
-    rows = ["# mesh_file\\ttexture_file\\tmaterial_id\\tassignment_status"]
+    rows = ["# mesh_file" + chr(9) + "texture_file" + chr(9) + "material_id" + chr(9) + "assignment_status"]
     confirmed_count = 0
     for name, material in mesh_rows:
         confirmation = confirmed_by_mesh.get(name)
@@ -69,9 +69,9 @@ def stage(ppmg_dir: Path, pica_dir: Path, mapping_path: Path, output: Path) -> d
         else:
             status = "UNASSIGNED_VISUAL_CHECK_REQUIRED"
             texture_path = "-"
-        rows.append(f"meshes/{name}\\t{texture_path}\\t{material}\\t{status}")
+        rows.append(chr(9).join((f"meshes/{name}", texture_path, material, status)))
 
-    (output / "assets.tsv").write_text("\\n".join(rows) + "\\n", encoding="utf-8")
+    (output / "assets.tsv").write_text(chr(10).join(rows) + chr(10), encoding="utf-8")
     readme_lines = [
         "Ben 10 3DS candidate assets",
         "Copy this directory to SD:/3ds/ben10/candidates/ for inspection.",
