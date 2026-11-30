@@ -34,6 +34,7 @@ from tools.build_r4m_object_texture_catalog import build as build_object_texture
 from tools.build_ppmg_material_texture_map import build as build_ppmg_material_texture_map
 from tools.stage_candidate_sd_package import stage as stage_candidate_sd_package
 from tools.analyze_ppmg_candidates import analyze_directory as analyze_ppmg_candidates
+from tools.analyze_r4s_audio_manifest import analyze_manifest as analyze_r4s_audio_manifest
 
 
 def sha256(path: Path) -> str:
@@ -198,10 +199,13 @@ def run_repository_samples(repo_root: Path, output: Path) -> dict:
             stage_r4s_audio_workspace(block_dir, decoded_root)
             audio_dir = decoded_root / f"{archive.stem}_audio"
             audio_report = parse_r4s(archive, audio_dir)
+            audio_forensics = analyze_r4s_audio_manifest(audio_dir / "audio_manifest.json", audio_dir)
             item.update({
                 "audio_payloads_extracted": audio_report.get("wave_record_count", 0),
                 "audio_output_directory": str(audio_dir.relative_to(output)),
-                "audio_status": "RAW_PAYLOADS_CODEC_UNIDENTIFIED",
+                "audio_status": audio_forensics.get("assessment", {}).get("status", "CODEC_NOT_IDENTIFIED"),
+                "audio_format_groups": audio_forensics.get("groups_by_wave_format_tag", {}),
+                "audio_forensics_report": str((audio_dir / "audio_codec_forensics.json").relative_to(output)),
             })
         archive_reports.append(item)
 
