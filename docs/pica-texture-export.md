@@ -5,7 +5,7 @@ O cabeçalho little-endian de 16 bytes contém magic `P2TX`, versão 1,
 formato 1 (ABGR8), largura/altura originais e largura/altura de GPU.
 O payload é convertido da ordem RGBA PNG para a ordem de bytes ABGR exigida
 por `GPU_RGBA8`, em tiles 8x8 com tiles em ordem de linhas e Morton com o
-bit de linha primeiro.
+bit X primeiro.
 
 ## Exportar
 
