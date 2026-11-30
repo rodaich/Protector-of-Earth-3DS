@@ -14,6 +14,7 @@ from tools.extract_r4m_materials import extract as extract_r4m_materials
 from tools.extract_r4m_mesh_candidates import export as export_r4m_mesh
 from tools.split_r4m_candidate_obj import split_and_convert as split_r4m_obj
 from tools.extract_r4s_audio import parse_r4s
+from tools.inspect_psp_binary import inspect_psp_binary, PspBinaryError
 
 def sha256(path: Path):
     h=hashlib.sha256()
@@ -57,6 +58,13 @@ def run_pipeline(iso_path: Path, output: Path):
     required=["PSP_GAME/PARAM.SFO","PSP_GAME/SYSDIR/EBOOT.BIN"]
     missing=[p for p in required if p not in paths]
     usrdir=workspace/"umd"/"PSP_GAME"/"USRDIR"
+    eboot_path=workspace/"umd"/"PSP_GAME"/"SYSDIR"/"EBOOT.BIN"
+    executable_report=None
+    if eboot_path.is_file():
+        try:
+            executable_report=inspect_psp_binary(eboot_path)
+        except (OSError, ValueError, struct.error) as exc:
+            executable_report={"file":"EBOOT.BIN","format":"unparsed","loadable":False,"error":str(exc)}
     archive_reports=[]
     archives=sorted((p for p in usrdir.iterdir() if p.is_file() and p.suffix.lower() in (".r4m",".r4s")),key=lambda p:p.name.lower()) if usrdir.exists() else []
     for archive in archives:
@@ -117,7 +125,8 @@ def run_pipeline(iso_path: Path, output: Path):
       "extracted_file_count":len(files),"required_files":{p:p in paths for p in required},
       "missing_required":missing,
       "executables":{"EBOOT.BIN":"present" if required[1] in paths else "absent",
-        "note":"PSP EBOOT.BIN is MIPS/PRX and may be encrypted; it is not executable ARM11 code."},
+        "static_analysis":executable_report,
+        "note":"MIPS/PRX structures are inventoried only. A decrypted ELF, import/NID resolution and runtime API mapping are required before native porting."},
       "r4_archives":archive_reports,"files":files,
       "pipeline_status":"ISO_EXTRAIDO_E_INVENTARIADO" if not missing else "ISO_INCOMPLETO",
       "build_status":"NOT_BUILDABLE_AS_3DS_GAME",
