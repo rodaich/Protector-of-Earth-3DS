@@ -111,3 +111,21 @@ Foi adicionado um inspetor estático de executáveis PSP em `tools/inspect_psp_b
 O runtime também recebeu `poe_psp_gum.c/.h`, uma camada matemática compatível com operações básicas de sceGum (matrizes column-major, multiplicação, translação, escala, rotação e perspectiva), destinada a mapear transformações PSP para a matriz usada pelo pipeline PICA200/Citro3D. Os testes host verificam transformações e entradas inválidas; o workflow compila e executa esse teste com GCC.
 
 **O que isso valida:** estruturas ELF/PRX identificáveis e a matemática de transformação isolada. **O que não valida:** equivalência completa do motor original, interpretação de comandos GU, NIDs/imports reais, animações, colisões, áudio, IA ou gameplay. Para avançar nesses pontos, o EBOOT.BIN e os módulos originais precisam ser analisados; se estiverem criptografados, é necessário obter uma imagem legalmente extraída e um ELF descriptografado por meio de uma cadeia de ferramentas legítima. Não incluí chaves, firmware ou conteúdo proprietário.
+
+
+## Builder nativo Ben 10 / PSPRecomp
+
+A branch `builder/ben10-native-builder` introduz um Builder Windows separado:
+`windows-recompiler/builder_gui.py`. Ele aceita a ISO original ULUS10307,
+valida o PARAM.SFO, extrai os arquivos, inspeciona BOOT.BIN e pode gerar um
+corpus AOT exploratório usando o PSPRecomp do SDK P3P3DS 0.3.3.
+
+O repositório fixa o upstream MIT em `third_party/P3P3DS` como submódulo e
+reutiliza apenas o framework genérico `recomp/PSPRecomp`. Os patches de memória
+do Persona 3 são excluídos do fluxo Ben 10.
+
+**Atenção:** o Builder novo ainda não gera um 3DSX/CIA jogável. A etapa AOT não
+substitui o perfil de runtime Ben 10, os bindings HLE, o bootstrap, a validação
+do renderer GE/Citro3D ou a integração dos recursos. O CIA só deve ser empacotado
+depois de existir um executável 3DS funcional. A extensão/formato dos arquivos
+“CMG” ainda precisa ser especificada.
