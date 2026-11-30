@@ -1,8 +1,10 @@
 #include "poe_ge_pipeline.h"
 #include "poe_ge_primitive.h"
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #define MAX_VERTEX_STRIDE 128u
+#define MAX_CLIP_VERTICES 12u
 typedef struct {
  const PoeGeState *state;const PoeGumMatrix *mvp;const PoeGeViewport *viewport;
  PoeGeMemoryReadFn read_memory;void *memory_user;PoeGePipelineTriangleFn emit;void *emit_user;
@@ -26,19 +28,81 @@ static int decode_one(DrawContext*c,uint32_t index,PoeGePipelineVertex*out){
  if(out->weight_count>8u||poe_ge_decode_weights(l,bytes,l->stride,0,out->weights,8u)!=POE_GE_VERTEX_OK)return 0;
  c->report->vertices_decoded++;return 1;
 }
+static float plane_distance(const PoeGePipelineVertex*v,unsigned plane){
+ const float*x=v->transformed.clip;
+ switch(plane){case 0:return x[0]+x[3];case 1:return x[3]-x[0];case 2:return x[1]+x[3];case 3:return x[3]-x[1];case 4:return x[2]+x[3];default:return x[3]-x[2];}
+}
+static float lerpf(float a,float b,float t){return a+(b-a)*t;}
+static uint8_t lerp_u8(uint8_t a,uint8_t b,float t){
+ float v=lerpf((float)a,(float)b,t);if(v<0)v=0;if(v>255)v=255;return (uint8_t)lroundf(v);
+}
+static void interpolate_vertex(PoeGePipelineVertex*out,const PoeGePipelineVertex*a,const PoeGePipelineVertex*b,float t){
+ unsigned i;memset(out,0,sizeof(*out));
+ for(i=0;i<4;i++)out->transformed.clip[i]=lerpf(a->transformed.clip[i],b->transformed.clip[i],t);
+ out->texcoord.u=lerpf(a->texcoord.u,b->texcoord.u,t);out->texcoord.v=lerpf(a->texcoord.v,b->texcoord.v,t);
+ out->color.r=lerp_u8(a->color.r,b->color.r,t);out->color.g=lerp_u8(a->color.g,b->color.g,t);
+ out->color.b=lerp_u8(a->color.b,b->color.b,t);out->color.a=lerp_u8(a->color.a,b->color.a,t);
+ out->normal.x=lerpf(a->normal.x,b->normal.x,t);out->normal.y=lerpf(a->normal.y,b->normal.y,t);
+ out->normal.z=lerpf(a->normal.z,b->normal.z,t);
+ out->weight_count=a->weight_count<b->weight_count?a->weight_count:b->weight_count;
+ for(i=0;i<out->weight_count;i++)out->weights[i]=lerpf(a->weights[i],b->weights[i],t);
+}
+static int finish_clip_vertex(PoeGePipelineVertex*v,const PoeGeViewport*vp){
+ float w=v->transformed.clip[3];unsigned i;uint8_t code=0;
+ if(!isfinite(w)||fabsf(w)<1.0e-8f)return 0;
+ for(i=0;i<3;i++){v->transformed.ndc[i]=v->transformed.clip[i]/w;if(!isfinite(v->transformed.ndc[i]))return 0;}
+ if(v->transformed.ndc[0]<-1)code|=1u;if(v->transformed.ndc[0]>1)code|=2u;
+ if(v->transformed.ndc[1]<-1)code|=4u;if(v->transformed.ndc[1]>1)code|=8u;
+ if(v->transformed.ndc[2]<-1)code|=16u;if(v->transformed.ndc[2]>1)code|=32u;
+ v->transformed.clip_code=code;
+ v->transformed.screen[0]=vp->offset_x+vp->scale_x*v->transformed.ndc[0];
+ v->transformed.screen[1]=vp->offset_y-vp->scale_y*v->transformed.ndc[1];
+ v->transformed.screen[2]=vp->offset_z+vp->scale_z*v->transformed.ndc[2];
+ for(i=0;i<3;i++)if(!isfinite(v->transformed.screen[i]))return 0;
+ return 1;
+}
+static void clip_and_emit(DrawContext*c,const PoeGePipelineVertex*va,const PoeGePipelineVertex*vb,const PoeGePipelineVertex*vc){
+ PoeGePipelineVertex a[MAX_CLIP_VERTICES],b[MAX_CLIP_VERTICES];size_t n=3;unsigned plane;size_t i;
+ a[0]=*va;a[1]=*vb;a[2]=*vc;
+ for(plane=0;plane<6;plane++){
+  size_t outn=0;
+  for(i=0;i<n;i++){
+   const PoeGePipelineVertex*cur=&a[i];const PoeGePipelineVertex*prev=&a[(i+n-1u)%n];
+   float dc=plane_distance(cur,plane),dp=plane_distance(prev,plane);
+   int inc=dc>=0.0f,inp=dp>=0.0f;
+   if(inc!=inp){
+    float denom=dp-dc,t;
+    if(fabsf(denom)<1.0e-20f){c->result=POE_GE_PIPELINE_TRANSFORM_ERROR;return;}
+    t=dp/denom;
+    if(outn>=MAX_CLIP_VERTICES){c->result=POE_GE_PIPELINE_DECODE_ERROR;return;}
+    interpolate_vertex(&b[outn++],prev,cur,t);
+   }
+   if(inc){if(outn>=MAX_CLIP_VERTICES){c->result=POE_GE_PIPELINE_DECODE_ERROR;return;}b[outn++]=*cur;}
+  }
+  n=outn;if(n<3u)break;memcpy(a,b,n*sizeof(a[0]));
+ }
+ if(n<3u){c->report->triangles_discarded++;return;}
+ if(n!=3u)c->report->triangles_clipped++;
+ for(i=1;i+1u<n;i++){
+  if(!finish_clip_vertex(&a[0],c->viewport)||!finish_clip_vertex(&a[i],c->viewport)||!finish_clip_vertex(&a[i+1u],c->viewport)){
+   c->result=POE_GE_PIPELINE_TRANSFORM_ERROR;return;
+  }
+  c->emit(c->emit_user,&a[0],&a[i],&a[i+1u]);c->report->triangles_emitted++;
+ }
+}
 static void emit_indices(void*user,uint32_t a,uint32_t b,uint32_t d){
  DrawContext*c=(DrawContext*)user;PoeGePipelineVertex va,vb,vd;int ra,rb,rd;
  if(c->result!=POE_GE_PIPELINE_OK)return;
  ra=decode_one(c,a,&va);rb=decode_one(c,b,&vb);rd=decode_one(c,d,&vd);
  if(ra<0||rb<0||rd<0){c->result=POE_GE_PIPELINE_TRANSFORM_ERROR;return;}
  if(!ra||!rb||!rd){c->result=POE_GE_PIPELINE_MEMORY_FAULT;return;}
- c->emit(c->emit_user,&va,&vb,&vd);c->report->triangles_emitted++;
+ clip_and_emit(c,&va,&vb,&vd);
 }
 PoeGePipelineResult poe_ge_pipeline_draw(const PoeGeState*s,const PoeGumMatrix*m,
  const PoeGeViewport*v,PoeGeMemoryReadFn read,void*memory_user,PoeGePipelineTriangleFn emit,
  void*emit_user,PoeGePipelineReport*out){
  uint8_t*raw=0;uint16_t*indices=0;size_t bytes=0,count,triangles_expected=0;uint32_t max_vertices;
- PoeGePrimitiveResult assembled;DrawContext context;PoeGePipelineResult result=POE_GE_PIPELINE_OK;
+ PoeGePrimitiveResult assembled;DrawContext context;PoeGePipelineResult result;
  if(!s||!m||!v||!read||!emit||!out)return POE_GE_PIPELINE_INVALID_ARGUMENT;
  memset(out,0,sizeof(*out));
  if(!s->has_vertex_address||!s->has_vertex_type||!s->has_primitive||!s->vertex_layout_valid||
@@ -65,6 +129,6 @@ PoeGePipelineResult poe_ge_pipeline_draw(const PoeGeState*s,const PoeGumMatrix*m
   emit_indices,&context,&triangles_expected);
  free(indices);
  if(assembled!=POE_GE_PRIM_OK)result=POE_GE_PIPELINE_DECODE_ERROR;
- else { result=context.result; if(result==POE_GE_PIPELINE_OK&&out->triangles_emitted!=triangles_expected)result=POE_GE_PIPELINE_DECODE_ERROR; }
+ else {result=context.result;if(result==POE_GE_PIPELINE_OK&&out->triangles_emitted+out->triangles_discarded!=triangles_expected)result=POE_GE_PIPELINE_DECODE_ERROR;}
  return result;
 }
