@@ -36,7 +36,7 @@ static void emit_indices(void*user,uint32_t a,uint32_t b,uint32_t d){
 PoeGePipelineResult poe_ge_pipeline_draw(const PoeGeState*s,const PoeGumMatrix*m,
  const PoeGeViewport*v,PoeGeMemoryReadFn read,void*memory_user,PoeGePipelineTriangleFn emit,
  void*emit_user,PoeGePipelineReport*out){
- uint8_t*raw=0;uint16_t*indices=0;size_t bytes=0,count;uint32_t max_vertices;
+ uint8_t*raw=0;uint16_t*indices=0;size_t bytes=0,count,triangles_expected=0;uint32_t max_vertices;
  PoeGePrimitiveResult assembled;DrawContext context;PoeGePipelineResult result=POE_GE_PIPELINE_OK;
  if(!s||!m||!v||!read||!emit||!out)return POE_GE_PIPELINE_INVALID_ARGUMENT;
  memset(out,0,sizeof(*out));
@@ -61,9 +61,9 @@ PoeGePipelineResult poe_ge_pipeline_draw(const PoeGeState*s,const PoeGumMatrix*m
  context.state=s;context.mvp=m;context.viewport=v;context.read_memory=read;context.memory_user=memory_user;
  context.emit=emit;context.emit_user=emit_user;context.report=out;context.result=POE_GE_PIPELINE_OK;
  assembled=poe_ge_assemble_triangles((PoeGePrimitiveType)s->primitive_type,indices,count,max_vertices,
-  emit_indices,&context,&out->triangles_emitted);
+  emit_indices,&context,&triangles_expected);
  free(indices);
  if(assembled!=POE_GE_PRIM_OK)result=POE_GE_PIPELINE_DECODE_ERROR;
- else result=context.result;
+ else { result=context.result; if(result==POE_GE_PIPELINE_OK&&out->triangles_emitted!=triangles_expected)result=POE_GE_PIPELINE_DECODE_ERROR; }
  return result;
 }
