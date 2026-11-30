@@ -19,7 +19,7 @@ def read_visual_assignments(path: Path | None, known_meshes: set[str]) -> dict[s
         return {}
     assignments: dict[str, dict] = {}
     with path.open("r", encoding="utf-8-sig", newline="") as stream:
-        reader = csv.DictReader(stream, delimiter="\\t")
+        reader = csv.DictReader(stream, delimiter=chr(9))
         required = {"mesh_file", "texture_file", "status"}
         if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
             raise ValueError(f"{path}: cabeçalho TSV inválido; esperado mesh_file, texture_file, status")
