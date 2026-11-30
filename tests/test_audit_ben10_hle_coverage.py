@@ -37,7 +37,13 @@ class Ben10HleCoverageTests(unittest.TestCase):
                 'runtime.register_hle("sceImpose", 0x36AA6E91u, handler);\n',
                 encoding="utf-8",
             )
-            reusable, profile, _counts = _read_hle_bindings(root)
+            runtime_root = root / "ben10-runtime"
+            runtime_root.mkdir()
+            (runtime_root / "ben10_hle_services.cpp").write_text(
+                'runtime.register_hle("SysMemUserForUser", 0xF919F628u, handler);\n',
+                encoding="utf-8",
+            )
+            reusable, profile, native, _counts = _read_hle_bindings(root, runtime_root)
             self.assertIn(("sceCtrl", 0x12345678), reusable)
             self.assertIn(("ThreadManForUser", 0xABCDEF01), reusable)
             self.assertIn(("ThreadManForUser", 0x11111111), reusable)
@@ -48,6 +54,7 @@ class Ben10HleCoverageTests(unittest.TestCase):
             self.assertIn(("sceImpose", 0x36AA6E91), profile)
             self.assertNotIn(("sceImpose", 0x36AA6E91), reusable)
             self.assertIn(("ModuleMgrForUser", 0xD8B73127), profile)
+            self.assertIn(("SysMemUserForUser", 0xF919F628), native)
 
     def test_audit_distinguishes_same_library_match_from_cross_library_match(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -60,6 +67,12 @@ class Ben10HleCoverageTests(unittest.TestCase):
             )
             (hle / "hle_modules.cpp").write_text(
                 'runtime.register_hle("sceImpose", 0x36AA6E91u, handler);\n',
+                encoding="utf-8",
+            )
+            runtime_root = root / "ben10-runtime"
+            runtime_root.mkdir()
+            (runtime_root / "ben10_hle_services.cpp").write_text(
+                'runtime.register_hle("SysMemUserForUser", 0xF919F628u, handler);\n',
                 encoding="utf-8",
             )
             boot = root / "BOOT.BIN"
@@ -85,16 +98,18 @@ class Ben10HleCoverageTests(unittest.TestCase):
                         {"library_name": "sceDisplay", "nids": [{"nid": "0x12345678"}]},
                         {"library_name": "sceImpose", "nids": [{"nid": "0x36AA6E91"}]},
                         {"library_name": "scePower", "nids": [{"nid": "0xDEADBEEF"}]},
+                        {"library_name": "SysMemUserForUser", "nids": [{"nid": "0xF919F628"}]},
                     ],
                 },
             }
             with patch("tools.audit_ben10_hle_coverage.inspect_file", return_value=fake_report):
-                result = audit(boot, root, catalog)
+                result = audit(boot, root, catalog, runtime_root)
             statuses = [item["status"] for item in result["imports"]]
             self.assertEqual(statuses[0], "UPSTREAM_HLE_MATCH_REQUIRES_BEN10_VALIDATION")
             self.assertEqual(statuses[1], "NID_EXISTS_IN_DIFFERENT_LIBRARY_ONLY")
             self.assertEqual(statuses[2], "P3P3DS_PROFILE_SPECIFIC_MATCH_DO_NOT_REUSE_BLINDLY")
             self.assertEqual(statuses[3], "NO_UPSTREAM_HLE_MATCH")
+            self.assertEqual(statuses[4], "BEN10_NATIVE_HLE_IMPLEMENTATION")
             self.assertEqual(result["imports"][0]["name_resolution"], "ambiguous")
             self.assertEqual(result["imports"][0]["name_candidates"], ["sceCtrlCandidateA", "sceOtherCandidateB"])
             self.assertEqual(result["imports"][2]["name_resolution"], "single_candidate")
