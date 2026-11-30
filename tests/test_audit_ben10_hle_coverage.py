@@ -20,6 +20,10 @@ class Ben10HleCoverageTests(unittest.TestCase):
                 'for (const auto nid : {0x11111111u, 0x22222222u}) { reg(nid, fn); }\n',
                 encoding="utf-8",
             )
+            (hle / "modulemgr.cpp").write_text(
+                'runtime.register_hle("ModuleMgrForUser", 0xD8B73127u, handler);\n',
+                encoding="utf-8",
+            )
             (hle / "hle_modules.cpp").write_text(
                 'runtime.register_hle("sceImpose", 0x36AA6E91u, handler);\n',
                 encoding="utf-8",
@@ -31,6 +35,7 @@ class Ben10HleCoverageTests(unittest.TestCase):
             self.assertIn(("ThreadManForUser", 0x22222222), reusable)
             self.assertIn(("sceImpose", 0x36AA6E91), profile)
             self.assertNotIn(("sceImpose", 0x36AA6E91), reusable)
+            self.assertIn(("ModuleMgrForUser", 0xD8B73127), profile)
 
     def test_audit_distinguishes_same_library_match_from_cross_library_match(self):
         with tempfile.TemporaryDirectory() as tmp:
