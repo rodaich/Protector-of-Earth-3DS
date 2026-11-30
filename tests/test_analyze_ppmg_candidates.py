@@ -63,6 +63,7 @@ class PPMGGeometryDiagnosticsTests(unittest.TestCase):
             self.assertEqual(report["analyzed_count"], 1)
             self.assertTrue((output / "ppmg_geometry_report.json").is_file())
             self.assertTrue((output / "ppmg_geometry_report.csv").is_file())
+            self.assertTrue((output / "ppmg_wireframe_contact_sheet.svg").is_file())
             saved = json.loads((output / "ppmg_geometry_report.json").read_text())
             self.assertEqual(saved["role_assignments"], 0)
 
