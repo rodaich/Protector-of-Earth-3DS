@@ -113,8 +113,8 @@ def swizzle_rgba8_tiled(pixels: bytes, width: int, height: int,
                         padded_height: int | None = None) -> bytes:
     if width < 1 or height < 1 or len(pixels) != width * height * 4:
         raise ValueError("invalid RGBA pixel buffer or dimensions")
-    pw = padded_width or next_power_of_two(width)
-    ph = padded_height or next_power_of_two(height)
+    pw = padded_width or max(TILE, next_power_of_two(width))
+    ph = padded_height or max(TILE, next_power_of_two(height))
     if pw < width or ph < height or pw % TILE or ph % TILE:
         raise ValueError("padded dimensions must contain image and be multiples of 8")
     out = bytearray(pw * ph * 4)
