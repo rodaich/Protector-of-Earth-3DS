@@ -41,6 +41,7 @@ def extract(file_info_path: pathlib.Path, relocation_path: pathlib.Path, out_dir
                             for k, raw in enumerate(xyz_raw))
         instances.append({
             "relocation_index": i, "instance_offset": node, "object_offset": target,
+            "instance_record_words": [f"0x{x:08X}" for x in row],
             "name": name, "position_words": [f"0x{x:08X}" for x in xyz_raw],
             "position_s16_candidate": signed, "position_scale_unknown": True,
             "position_words_sign_extended_s16": sign_extended,
@@ -58,6 +59,7 @@ def extract(file_info_path: pathlib.Path, relocation_path: pathlib.Path, out_dir
         "format": "ben10-r4m-scene-instance-inventory-v1",
         "file_info_sha256": hashlib.sha256(fi).hexdigest(),
         "relocations_sha256": hashlib.sha256(rb).hexdigest(),
+        "file_info_bytes": len(fi), "instance_record_bytes": 0x30,
         "instance_count": len(instances), "unique_object_names": len(counts),
         "object_name_counts": dict(sorted(counts.items())), "instances": instances,
         "limitations": [
