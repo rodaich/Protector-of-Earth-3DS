@@ -45,7 +45,7 @@ PoeGeVertexResult poe_ge_decode_weights(const PoeGeVertexLayout*l,const uint8_t*
  size_t offset,i,s;
  if(!l||(!data&&l->weight_type)||(!out&&l->weight_type))return POE_GE_VERTEX_INVALID_ARGUMENT;
  if(!l->weight_type)return POE_GE_VERTEX_OK;
- if(capacity<l->weight_count||index>SIZE_MAX/l->stride)return POE_GE_VERTEX_INVALID_ARGUMENT;
+ if(l->stride==0u||capacity<l->weight_count||index>SIZE_MAX/l->stride)return POE_GE_VERTEX_INVALID_ARGUMENT;
  offset=index*l->stride;
  if(offset>size||l->stride>size-offset)return POE_GE_VERTEX_OUT_OF_BOUNDS;
  s=scalar_size(l->weight_type);
