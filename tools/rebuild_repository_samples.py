@@ -33,6 +33,7 @@ from tools.export_r4m_textures_pica import export_manifest as export_pica_textur
 from tools.build_r4m_object_texture_catalog import build as build_object_texture_catalog
 from tools.build_ppmg_material_texture_map import build as build_ppmg_material_texture_map
 from tools.stage_candidate_sd_package import stage as stage_candidate_sd_package
+from tools.analyze_ppmg_candidates import analyze_directory as analyze_ppmg_candidates
 
 
 def sha256(path: Path) -> str:
@@ -153,6 +154,8 @@ def run_repository_samples(repo_root: Path, output: Path) -> dict:
                 ppmg_dir / "ppmg_material_texture_map.json",
                 candidate_sd_dir,
             )
+            geometry_report = analyze_ppmg_candidates(
+                ppmg_dir, ppmg_dir / "geometry_diagnostics")
             validations = [validate_ppmg(path) for path in sorted(ppmg_dir.glob("*.ppmg"))]
             item.update({
                 "texture_records": texture_manifest.get("texture_count", 0),
@@ -182,6 +185,9 @@ def run_repository_samples(repo_root: Path, output: Path) -> dict:
                 "candidate_sd_output_directory": str(candidate_sd_dir.relative_to(output)),
                 "ppmg_validated": len(validations),
                 "ppmg_validation": validations,
+                "ppmg_geometry_analyzed": geometry_report.get("analyzed_count", 0),
+                "ppmg_geometry_errors": geometry_report.get("error_count", 0),
+                "ppmg_geometry_report": str((ppmg_dir / "geometry_diagnostics" / "ppmg_geometry_report.json").relative_to(output)),
                 "mesh_semantics": "HYPOTHESIS_ONLY_NOT_GAME_VALIDATED",
                 "output_directory": str(ppmg_dir.relative_to(output)),
             })
