@@ -11,6 +11,7 @@ Projeto independente de pesquisa e desenvolvimento para estudar a adaptação de
 - [x] Extração de 38 payloads WAVE do R4S, totalizando 258.768 bytes brutos. O codec ainda não foi confirmado.
 - [x] Identificação e extração de 22 texturas CLUT4/CLUT8 do R4M, com paletas e des-swizzle PSP.
 - [x] Inventário de 124 instâncias de cena e 43 nomes de objeto.
+- [x] Diagnóstico espacial sem escala: limites por eixo, posições repetidas, contagem de coordenadas inválidas e vizinhos mais próximos em unidades brutas candidatas. Não infere eixos, hierarquia ou função dos objetos.
 - [x] Associação de 124/124 instâncias a texturas, incluindo 10 referências resolvidas por wrapper 0x0062387C.
 - [x] Catálogo JSON/SVG relacionando instâncias, materiais, texturas de origem e exports PICA200, sem presumir qual material é o jogador.
 - [x] Preservação do ID de material em cada PPMG e relatório por malha com as texturas candidatas ligadas ao material.
@@ -50,6 +51,7 @@ Um PPMG convertido de um objeto candidato pode ser colocado no cartão SD em `/3
 | `tools/extract_r4m_textures.py` | Extrai CLUT4/CLUT8, paletas e variantes linear/swizzled |
 | `tools/export_r4m_textures_pica.py` | Exporta PNGs para contêineres P2TX v1 com tiles 8x8, Morton e bytes ABGR para GPU_RGBA8 |
 | `tools/extract_r4m_scene.py` | Lista instâncias e nomes dos objetos |
+| `tools/analyze_r4m_scene_spatial.py` | Calcula estatísticas espaciais e vizinhos em unidades candidatas, sem assumir escala |
 | `tools/extract_r4m_vertices.py` | Exporta uma nuvem de pontos PLY com atributos candidatos |
 | `tools/extract_r4m_materials.py` | Relaciona objetos, materiais, wrappers e texturas |
 | `tools/build_r4m_object_texture_catalog.py` | Gera catálogo JSON e prévia SVG dos vínculos objeto/material/textura/PICA200 |
