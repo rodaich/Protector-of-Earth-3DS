@@ -6,7 +6,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from tools.rebuild_repository_samples import (\n    validate_ppmg, run_repository_samples, stage_r4s_audio_workspace\n)
+from tools.rebuild_repository_samples import (
+    validate_ppmg, run_repository_samples, stage_r4s_audio_workspace
+)
 
 
 def make_ppmg(path: Path, indices=(0, 1, 2), trailing=b"") -> None:
