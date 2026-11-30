@@ -20,7 +20,7 @@ jobs:
       - name: Checkout Builder branch
         uses: actions/checkout@v4
         with:
-          ref: builder/ben10-native-builder
+          ref: builder/ben10-native-builder\n          submodules: recursive
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -38,6 +38,17 @@ jobs:
         run: |
           python tools/psp_prx_loader.py "$env:RUNNER_TEMP\BOOT.BIN" --load-base 0x08804000 --out "$env:RUNNER_TEMP\ben10-relocated"
 
+      - name: Audit Ben 10 imports against reusable PSP HLE modules
+        shell: pwsh
+        run: |
+          python tools/audit_ben10_hle_coverage.py --boot "$env:RUNNER_TEMP\BOOT.BIN" --p3p3ds-root third_party/P3P3DS --output "$env:RUNNER_TEMP\ben10-hle-coverage.json"
+          Get-Content "$env:RUNNER_TEMP\ben10-hle-coverage.json"
+      - name: Upload HLE coverage report only (no game binary)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ben10-hle-coverage-report
+          path: ${{ runner.temp }}/ben10-hle-coverage.json
+          if-no-files-found: error
       - name: Verify relocation report is complete and non-empty
         shell: pwsh
         run: |
