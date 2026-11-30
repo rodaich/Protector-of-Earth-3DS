@@ -56,6 +56,11 @@ static const char *stage_status[] = {"DISPONIVEL (amostra R4M)", "BLOQUEADA (ass
 #define VIEWER_MAX_CANDIDATES 128
 static char viewer_files[VIEWER_MAX_CANDIDATES][96];
 static int viewer_file_count = 0;
+static char viewer_textures[64][96];
+static int viewer_texture_count = 0, viewer_texture_selected = -1;
+static C3D_Tex viewer_texture;
+static int viewer_texture_loaded = 0;
+static float viewer_uv_scale[2] = {1.0f, 1.0f};
 static int viewer_selected = -1;
 static float viewer_yaw = 0.0f, viewer_pitch = 0.0f, viewer_zoom = 1.0f;
 static float viewer_center[3] = {0.0f, 0.0f, 0.0f};
@@ -208,6 +213,60 @@ static void scan_candidate_meshes(void) {
     snprintf(viewer_message, sizeof(viewer_message), "%d malhas encontradas", viewer_file_count);
 }
 
+static void unload_viewer_texture(void) {
+    if (viewer_texture_loaded) { C3D_TexDelete(&viewer_texture); viewer_texture_loaded = 0; }
+    viewer_texture_selected = -1;
+}
+
+static void scan_candidate_textures(void) {
+    DIR *dir = opendir("sdmc:/3ds/ben10/candidates/textures");
+    struct dirent *entry;
+    viewer_texture_count = 0;
+    if (!dir) return;
+    while ((entry = readdir(dir)) != NULL && viewer_texture_count < 64) {
+        size_t n = strlen(entry->d_name);
+        if (n < 10 || strcmp(entry->d_name + n - 9, ".pica_tex") != 0) continue;
+        if (strchr(entry->d_name, '/') || strchr(entry->d_name, '\\\\')) continue;
+        snprintf(viewer_textures[viewer_texture_count], sizeof(viewer_textures[0]), "%s", entry->d_name);
+        viewer_texture_count++;
+    }
+    closedir(dir);
+    for (int i = 0; i < viewer_texture_count; ++i)
+        for (int j = i + 1; j < viewer_texture_count; ++j)
+            if (strcmp(viewer_textures[i], viewer_textures[j]) > 0) {
+                char temp[96];
+                memcpy(temp, viewer_textures[i], sizeof(temp));
+                memcpy(viewer_textures[i], viewer_textures[j], sizeof(temp));
+                memcpy(viewer_textures[j], temp, sizeof(temp));
+            }
+}
+
+static int load_viewer_texture(int index) {
+    char path[192];
+    PoeTextureAsset asset;
+    if (index < 0 || index >= viewer_texture_count) return 0;
+    unload_viewer_texture();
+    snprintf(path, sizeof(path), "sdmc:/3ds/ben10/candidates/textures/%s", viewer_textures[index]);
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    int valid = poe_texture_read(f, &asset);
+    fclose(f);
+    if (!valid) return 0;
+    if (!C3D_TexInit(&viewer_texture, asset.gpu_width, asset.gpu_height, GPU_RGBA8)) {
+        poe_texture_free(&asset);
+        return 0;
+    }
+    memcpy(viewer_texture.data, asset.pixels, asset.data_size);
+    C3D_TexFlush(&viewer_texture);
+    C3D_TexSetFilter(&viewer_texture, GPU_LINEAR, GPU_NEAREST);
+    viewer_uv_scale[0] = (float)asset.width / (float)asset.gpu_width;
+    viewer_uv_scale[1] = (float)asset.height / (float)asset.gpu_height;
+    viewer_texture_loaded = 1;
+    viewer_texture_selected = index;
+    poe_texture_free(&asset);
+    return 1;
+}
+
 static void unload_viewer_mesh(void) {
     if (mesh_vbo) { linearFree(mesh_vbo); mesh_vbo = NULL; }
     if (player_mesh_loaded) { poe_mesh_free(&player_mesh); player_mesh_loaded = 0; }
@@ -254,7 +313,7 @@ static int load_viewer_mesh(int index) {
     for (u32 i = 0; i < player_mesh.triangle_count; ++i)
         for (u32 j = 0; j < 3; ++j) {
             const PoeMeshVertex *src = &player_mesh.vertices[player_mesh.triangles[i].index[j]];
-            dst[i*3+j] = (Vertex){src->position[0], src->position[1], src->position[2], src->uv[0], src->uv[1]};
+            dst[i*3+j] = (Vertex){src->position[0], src->position[1], src->position[2], src->uv[0] * viewer_uv_scale[0], src->uv[1] * viewer_uv_scale[1]};
         }
     GSPGPU_FlushDataCache(mesh_vbo, player_mesh.triangle_count * 3 * sizeof(Vertex));
     player_mesh_loaded = 1;
@@ -277,8 +336,22 @@ static void draw_viewer_mesh(void) {
     BufInfo_Init(buf);
     BufInfo_Add(buf, mesh_vbo, sizeof(Vertex), 2, 0x20);
     C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, u_model_view, &model);
-    C3D_FixedAttribSet(1, 0.72f, 0.84f, 0.96f, 1.0f);
+    if (viewer_texture_loaded) {
+        C3D_TexBind(0, &viewer_texture);
+        C3D_TexEnv *env = C3D_GetTexEnv(0);
+        C3D_TexEnvInit(env);
+        C3D_TexEnvSrc(env, C3D_Both, GPU_TEXTURE0, 0, 0);
+        C3D_TexEnvFunc(env, C3D_Both, GPU_REPLACE);
+    } else {
+        C3D_FixedAttribSet(1, 0.72f, 0.84f, 0.96f, 1.0f);
+    }
     C3D_DrawArrays(GPU_TRIANGLES, 0, player_mesh.triangle_count * 3);
+    if (viewer_texture_loaded) {
+        C3D_TexEnv *env = C3D_GetTexEnv(0);
+        C3D_TexEnvInit(env);
+        C3D_TexEnvSrc(env, C3D_Both, GPU_PRIMARY_COLOR, 0, 0);
+        C3D_TexEnvFunc(env, C3D_Both, GPU_REPLACE);
+    }
 }
 
 static void draw_scene(void) {
@@ -362,7 +435,7 @@ int main(void) {
         switch (game_state) {
             case STATE_TITLE:
                 if (down & KEY_A) game_state = STATE_LEVELS;
-                if (down & KEY_SELECT) { scan_candidate_meshes(); if (viewer_file_count > 0) load_viewer_mesh(0); game_state = STATE_MESH_VIEWER; }
+                if (down & KEY_SELECT) { scan_candidate_meshes(); scan_candidate_textures(); if (viewer_file_count > 0) load_viewer_mesh(0); if (viewer_texture_count > 0) load_viewer_texture(0); game_state = STATE_MESH_VIEWER; }
                 break;
             case STATE_LEVELS:
                 if (down & KEY_UP) selected_stage = (selected_stage + 2) % 3;
@@ -384,9 +457,11 @@ int main(void) {
                 break;
             case STATE_STAGE_CLEAR: if (down & KEY_A) game_state = STATE_LEVELS; break;
             case STATE_MESH_VIEWER:
-                if (down & KEY_B) { unload_viewer_mesh(); game_state = STATE_TITLE; }
+                if (down & KEY_B) { unload_viewer_mesh(); unload_viewer_texture(); game_state = STATE_TITLE; }
                 if (down & KEY_LEFT && viewer_file_count > 0) load_viewer_mesh((viewer_selected + viewer_file_count - 1) % viewer_file_count);
                 if (down & KEY_RIGHT && viewer_file_count > 0) load_viewer_mesh((viewer_selected + 1) % viewer_file_count);
+                if (down & KEY_X && viewer_texture_count > 0) load_viewer_texture((viewer_texture_selected + viewer_texture_count - 1) % viewer_texture_count);
+                if (down & KEY_Y && viewer_texture_count > 0) load_viewer_texture((viewer_texture_selected + 1) % viewer_texture_count);
                 if (held & KEY_UP) viewer_pitch -= 1.8f * dt;
                 if (held & KEY_DOWN) viewer_pitch += 1.8f * dt;
                 if (held & KEY_L) viewer_zoom = fmaxf(0.2f, viewer_zoom - 1.2f * dt);
@@ -419,7 +494,10 @@ int main(void) {
                     printf("Objeto: %d / %d\n%s\n", viewer_selected + 1, viewer_file_count, viewer_files[viewer_selected]);
                 else printf("Nenhuma malha carregada.\n");
                 printf("\n%s\n", viewer_message);
-                printf("\nD-Pad esquerda/direita: objeto\nCircle Pad: rotacionar\nL/R: zoom\nB: voltar ao menu\n");
+                if (viewer_texture_selected >= 0 && viewer_texture_selected < viewer_texture_count)
+                    printf("Textura: %d/%d %s\n", viewer_texture_selected + 1, viewer_texture_count, viewer_textures[viewer_texture_selected]);
+                else printf("Textura: sem textura (%d candidatas)\n", viewer_texture_count);
+                printf("\nD-Pad esquerda/direita: malha\nX/Y: textura anterior/proxima\nCircle Pad: rotacionar\nL/R: zoom\nB: voltar ao menu\n");
             } else if (game_state == STATE_TITLE) {
                 printf("========== MENU PRINCIPAL =========\n\n");
                 printf("          BEN 10\n     PROTECTOR OF EARTH\n\n");
