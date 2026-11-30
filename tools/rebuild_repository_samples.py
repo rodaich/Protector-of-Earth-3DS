@@ -181,6 +181,7 @@ def run_repository_samples(repo_root: Path, output: Path) -> dict:
                 "ppmg_converted": conversion.get("converted_count", 0),
                 "ppmg_skipped": conversion.get("skipped_count", 0),
                 "ppmg_objects_with_texture_candidates": ppmg_material_map.get("objects_with_texture_candidates", 0),
+                "ppmg_objects_with_user_visual_confirmation": ppmg_material_map.get("objects_with_user_visual_confirmation", 0),
                 "ppmg_objects_unresolved_material": ppmg_material_map.get("unresolved_object_count", 0),
                 "candidate_sd_meshes": candidate_sd_report.get("mesh_count", 0),
                 "candidate_sd_textures": candidate_sd_report.get("texture_count", 0),
