@@ -8,8 +8,32 @@ namespace {
 constexpr std::uint32_t mask16 = 0xFFFFu;
 std::int32_t sx16(std::uint32_t v) { return static_cast<std::int16_t>(v & mask16); }
 
-Fault fail(Cpu &c, Fault f, std::uint32_t pc, std::uint32_t ins) {
-    c.fault = f; c.fault_pc = pc; c.fault_instruction = ins; return f;
+std::uint32_t exception_code(Fault f) {
+    switch (f) {
+    case Fault::Fetch: case Fault::MisalignedAccess: return 4u; // AdEL
+    case Fault::Load: return 4u;                                // AdEL
+    case Fault::Store: return 5u;                               // AdES
+    case Fault::ReservedInstruction: return 10u;                // RI
+    case Fault::ArithmeticOverflow: return 12u;                 // Ov
+    case Fault::Syscall: return 8u;                              // Sys
+    case Fault::Breakpoint: return 9u;                           // BP
+    default: return 0u;
+    }
+}
+Fault fail(Cpu &c, Fault f, std::uint32_t pc, std::uint32_t ins,
+           std::uint32_t badvaddr = 0u, bool has_badvaddr = false) {
+    c.fault = f; c.fault_pc = pc; c.fault_instruction = ins;
+    const std::uint32_t old_cause = c.cp0[13];
+    c.cp0[13] = (old_cause & 0x00000300u) |
+                (exception_code(f) << 2) |
+                (c.in_delay_slot ? 0x80000000u : 0u);
+    c.cp0[14] = c.in_delay_slot ? pc - 4u : pc; // EPC points to branch on BD.
+    if (has_badvaddr) c.cp0[8] = badvaddr;
+    c.cp0[12] |= (1u << 1); // Status.EXL
+    const bool bev = (c.cp0[12] & (1u << 22)) != 0u;
+    c.pc = bev ? 0xBFC00180u : 0x80000080u;
+    c.delay_pending = false;
+    return f;
 }
 bool read32(const Bus &b, std::uint32_t a, std::uint32_t &v) {
     return b.read32 && (a & 3u) == 0u && b.read32(b.user, a, &v);
@@ -39,13 +63,21 @@ void reset(Cpu &cpu, std::uint32_t entry_pc) {
     cpu = Cpu{}; cpu.pc = entry_pc;
 }
 
+void clear_fault(Cpu &cpu) {
+    cpu.fault = Fault::None;
+    cpu.fault_pc = 0;
+    cpu.fault_instruction = 0;
+    cpu.in_delay_slot = false;
+}
+
 Fault step(Cpu &c, const Bus &b) {
     if (c.fault != Fault::None) return c.fault;
     const std::uint32_t pc = c.pc;
     std::uint32_t ins = 0;
-    if (!read32(b, pc, ins)) return fail(c, (pc & 3u) ? Fault::MisalignedAccess : Fault::Fetch, pc, 0);
+    if (!read32(b, pc, ins)) return fail(c, (pc & 3u) ? Fault::MisalignedAccess : Fault::Fetch, pc, 0, pc, true);
 
     const bool was_delay = c.delay_pending;
+    c.in_delay_slot = was_delay;
     const std::uint32_t delayed_target = c.pending_target;
     c.delay_pending = false;
     c.pc = pc + 4u;
@@ -61,8 +93,8 @@ Fault step(Cpu &c, const Bus &b) {
         if (was_delay) return Fault::BranchInDelaySlot;
         branch = true; target = c.pc + (static_cast<std::uint32_t>(simm) << 2); return Fault::None;
     };
-    auto load_fault = [&]() { return fail(c, Fault::Load, pc, ins); };
-    auto store_fault = [&]() { return fail(c, Fault::Store, pc, ins); };
+    auto load_fault = [&](std::uint32_t addr) { return fail(c, Fault::Load, pc, ins, addr, true); };
+    auto store_fault = [&](std::uint32_t addr) { return fail(c, Fault::Store, pc, ins, addr, true); };
 
     switch (op) {
     case 0: // SPECIAL
@@ -120,6 +152,7 @@ Fault step(Cpu &c, const Bus &b) {
             c.cp0[12] &= ~(1u << 1);
             c.delay_pending = false;
             c.gpr[0] = 0;
+            c.fault = Fault::None; c.in_delay_slot = false;
             ++c.instructions;
             return Fault::None;
         } else {
@@ -150,17 +183,17 @@ Fault step(Cpu &c, const Bus &b) {
     case 15: result = imm << 16; write_rt = true; break;
     case 32: case 36: // LB / LBU
         address = a + static_cast<std::uint32_t>(simm);
-        { std::uint8_t x = 0; if (!b.read8 || !b.read8(b.user, address, &x)) return load_fault(); result = x; }
+        { std::uint8_t x = 0; if (!b.read8 || !b.read8(b.user, address, &x)) return load_fault(address); result = x; }
         if (op == 32) result = static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int8_t>(result)));
         write_rt = true; break;
     case 33: case 37: { // LH / LHU
         address = a + static_cast<std::uint32_t>(simm); std::uint16_t x;
-        if (!read16(b, address, x)) return fail(c, (address & 1u) ? Fault::MisalignedAccess : Fault::Load, pc, ins);
+        if (!read16(b, address, x)) return fail(c, (address & 1u) ? Fault::MisalignedAccess : Fault::Load, pc, ins, address, true);
         result = op == 33 ? static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(x))) : x; write_rt = true; break;
     }
     case 35: address = a + static_cast<std::uint32_t>(simm); if (!read32(b, address, result)) return fail(c, (address & 3u) ? Fault::MisalignedAccess : Fault::Load, pc, ins); write_rt = true; break;
-    case 40: address = a + static_cast<std::uint32_t>(simm); if (!b.write8 || !b.write8(b.user, address, static_cast<std::uint8_t>(v))) return store_fault(); break;
-    case 41: address = a + static_cast<std::uint32_t>(simm); if (!write16(b, address, static_cast<std::uint16_t>(v))) return fail(c, (address & 1u) ? Fault::MisalignedAccess : Fault::Store, pc, ins); break;
+    case 40: address = a + static_cast<std::uint32_t>(simm); if (!b.write8 || !b.write8(b.user, address, static_cast<std::uint8_t>(v))) return store_fault(address); break;
+    case 41: address = a + static_cast<std::uint32_t>(simm); if (!write16(b, address, static_cast<std::uint16_t>(v))) return fail(c, (address & 1u) ? Fault::MisalignedAccess : Fault::Store, pc, ins, address, true); break;
     case 43: address = a + static_cast<std::uint32_t>(simm); if (!write32(b, address, v)) return fail(c, (address & 3u) ? Fault::MisalignedAccess : Fault::Store, pc, ins); break;
     default: return fail(c, Fault::ReservedInstruction, pc, ins);
     }
