@@ -18,7 +18,7 @@ def inspect_psp_binary(path: Path) -> dict:
         if len(raw)<40: raise PspBinaryError("PBP header truncated")
         version=struct.unpack_from("<I",raw,4)[0]
         offsets=list(struct.unpack_from("<8I",raw,8))
-        if any(x>len(raw) for x in offsets) or offsets!=sorted(offsets):
+        if any(x<40 or x>len(raw) for x in offsets) or offsets!=sorted(offsets):
             raise PspBinaryError("PBP offsets invalid")
         result.update(format="PSP_PBP",pbp_version=version,
                       pbp_sections=dict(zip(("param_sfo","icon0","icon1","pic0","pic1","snd0","data_psp","data_psar"),offsets)))
@@ -27,13 +27,13 @@ def inspect_psp_binary(path: Path) -> dict:
         return result
     if raw[:4]==b"\x7ePSP":
         if len(raw)<0x150: raise PspBinaryError("PSP PRX header truncated")
-        result.update(format="PSP_PRX",encrypted=True,
+        result.update(format="PSP_PRX",encrypted=None,protection_status="undetermined",
                       prx_header_version=struct.unpack_from("<I",raw,4)[0],
                       module_attribute=struct.unpack_from("<H",raw,6)[0],
                       module_version=raw[8:10].hex(),
                       module_name=raw[10:0x1a].split(b"\0",1)[0].decode("ascii","replace"),
-                      elf_offset=0x150,
-                      warnings=["PSP PRX signature detected. The payload may be encrypted/compressed; ELF parsing is not attempted without a verified decrypted ELF."])
+                      payload_offset=0x150,
+                      warnings=["PSP PRX signature detected. The payload protection/decryption state is undetermined; ELF parsing is not attempted without a verified decrypted ELF."])
         return result
     if raw[:4]!=b"\x7fELF":
         result["warnings"].append("No PBP, PSP PRX or ELF signature recognized.")
