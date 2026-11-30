@@ -6,13 +6,16 @@
 #define GE_CALL 0x0Au
 #define GE_RET 0x0Bu
 #define GE_END 0x0Cu
+#define GE_BASE 0x10u
+#define GE_OFFSET 0x13u
+#define GE_ORIGIN 0x14u
 
 PoeGeExecResult poe_ge_execute_display_list(const PoeGeExecConfig *cfg, PoeGeExecReport *out) {
     uint32_t *stack;
     size_t depth = 0;
     uint32_t pc;
     PoeGeExecResult result = POE_GE_EXEC_OK;
-    if (!cfg || !out || !cfg->read_word || !cfg->resolve_target ||
+    if (!cfg || !out || !cfg->read_word || (!cfg->resolve_target && !cfg->address_state) ||
         cfg->max_commands == 0u || cfg->max_call_depth == 0u ||
         cfg->max_call_depth > 2u) return POE_GE_EXEC_INVALID_ARGUMENT;
     memset(out, 0, sizeof(*out));
@@ -31,12 +34,18 @@ PoeGeExecResult poe_ge_execute_display_list(const PoeGeExecConfig *cfg, PoeGeExe
         opcode = (uint8_t)(word >> 24);
         payload = word & 0x00FFFFFFu;
         out->commands_executed++;
+        if (cfg->address_state && (opcode == GE_BASE || opcode == GE_OFFSET || opcode == GE_ORIGIN))
+            poe_ge_address_command(cfg->address_state, opcode, payload, pc - 4u);
         if (cfg->on_command) cfg->on_command(cfg->user, opcode, payload, pc - 4u);
 
         switch (opcode) {
         case GE_JUMP:
         case GE_CALL:
-            if (!cfg->resolve_target(cfg->user, opcode, payload, &target)) {
+            if (cfg->address_state) {
+                if (!poe_ge_resolve_address(cfg->address_state, payload, &target)) {
+                    result = POE_GE_EXEC_BAD_TARGET; goto done;
+                }
+            } else if (!cfg->resolve_target(cfg->user, opcode, payload, &target)) {
                 result = POE_GE_EXEC_BAD_TARGET; goto done;
             }
             target &= ~3u; /* PSP GE ignores the low two address bits. */
