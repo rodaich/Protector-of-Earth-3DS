@@ -13,6 +13,7 @@ import json
 import math
 import struct
 import sys
+import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -129,6 +130,13 @@ def run_repository_samples(repo_root: Path, output: Path) -> dict:
                 "output_directory": str(ppmg_dir.relative_to(output)),
             })
         elif kind == ".r4s":
+            # parse_r4s currently consumes the inspector's normalized workspace
+            # at <output>/r4s_blocks. Keep the archive-specific decode directory
+            # intact and stage the exact files it expects.
+            audio_workspace = decoded_root / "r4s_blocks"
+            audio_workspace.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(block_dir / "file_info.bin", audio_workspace / "file_info.bin")
+            shutil.copyfile(block_dir / "audio_stream.bin", audio_workspace / "audio_stream.bin")
             audio_dir = decoded_root / f"{archive.stem}_audio"
             audio_report = parse_r4s(archive, audio_dir)
             item.update({
