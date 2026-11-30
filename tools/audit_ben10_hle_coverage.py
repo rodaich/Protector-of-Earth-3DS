@@ -35,7 +35,7 @@ NID_ARRAY_REGISTER = re.compile(r'register_hle\s*\(\s*"([^"]+)"\s*,\s*(\w+)\.nid
 HEX_NID = re.compile(r'0x[0-9a-fA-F]+')
 
 
-def _read_hle_bindings(p3p3ds_root: Path):
+def _read_hle_bindings(p3p3ds_root: Path, ben10_runtime_root: Path | None = None):
     hle_dir = p3p3ds_root / "core" / "src" / "hle"
     if not hle_dir.is_dir():
         raise FileNotFoundError(f"P3P3DS HLE source directory not found: {hle_dir}")
@@ -77,7 +77,28 @@ def _read_hle_bindings(p3p3ds_root: Path):
                     target.add((library, int(nid_match.group(1), 16)))
                     by_source[path.name] += 1
 
-    return reusable, profile_specific, dict(sorted(by_source.items()))
+    ben10_native = set()
+    runtime_dir = ben10_runtime_root or (ROOT / "runtime" / "ben10")
+    if runtime_dir.is_dir():
+        for path in sorted(runtime_dir.glob("*.cpp")):
+            source = path.read_text(encoding="utf-8", errors="replace")
+            for match in DIRECT.finditer(source):
+                ben10_native.add((match.group(1), int(match.group(2), 16)))
+                by_source["ben10:" + path.name] += 1
+            for match in DIRECT_REG_LIST.finditer(source):
+                for token in HEX_NID.findall(match.group(1)):
+                    ben10_native.add((match.group(2), int(token, 16)))
+                    by_source["ben10:" + path.name] += 1
+            array_libraries = {array_name: library for library, array_name in NID_ARRAY_REGISTER.findall(source)}
+            for match in NID_ARRAY.finditer(source):
+                array_name, body = match.groups()
+                library = array_libraries.get(array_name)
+                if library:
+                    for nid_match in re.finditer(r'\\{\\s*(0x[0-9a-fA-F]+)u?\\s*,', body):
+                        ben10_native.add((library, int(nid_match.group(1), 16)))
+                        by_source["ben10:" + path.name] += 1
+
+    return reusable, profile_specific, ben10_native, dict(sorted(by_source.items()))
 
 
 def _read_ben10_imports(boot_path: Path):
@@ -101,7 +122,7 @@ def _read_ben10_imports(boot_path: Path):
     return report, imports
 
 
-def audit(boot_path: Path, p3p3ds_root: Path, nid_catalog_path: Path | None = None) -> dict:
+def audit(boot_path: Path, p3p3ds_root: Path, nid_catalog_path: Path | None = None, ben10_runtime_root: Path | None = None) -> dict:
     source_report, imports = _read_ben10_imports(boot_path)
     catalog = parse_catalog(nid_catalog_path) if nid_catalog_path else {}
     catalog_info = None
@@ -114,14 +135,16 @@ def audit(boot_path: Path, p3p3ds_root: Path, nid_catalog_path: Path | None = No
             "unique_nid_count": len(catalog),
             "note": "Global NID names are candidates, not library-specific proof; collisions remain ambiguous.",
         }
-    reusable, profile_specific, by_source = _read_hle_bindings(p3p3ds_root)
-    all_upstream = reusable | profile_specific
+    reusable, profile_specific, ben10_native, by_source = _read_hle_bindings(p3p3ds_root, ben10_runtime_root)
+    all_upstream = reusable | profile_specific | ben10_native
 
     rows = []
     summary = Counter()
     for library, nid, kind in imports:
         key = (library, nid)
-        if key in reusable:
+        if key in ben10_native:
+            status = "BEN10_NATIVE_HLE_IMPLEMENTATION"
+        elif key in reusable:
             status = "UPSTREAM_HLE_MATCH_REQUIRES_BEN10_VALIDATION"
         elif key in profile_specific:
             status = "P3P3DS_PROFILE_SPECIFIC_MATCH_DO_NOT_REUSE_BLINDLY"
