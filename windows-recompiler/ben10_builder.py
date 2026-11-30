@@ -25,7 +25,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from pipeline import run_pipeline
-from tools.psp_prx_inspect import inspect_file\nfrom tools.psp_prx_loader import build_load_image, PrxLoadError
+from tools.psp_prx_inspect import inspect_file
+from tools.psp_prx_loader import build_load_image, PrxLoadError
 
 EXPECTED_DISC_ID = "ULUS10307"
 DEFAULT_LOAD_BASE = "0x08804000"  # PSPRecomp default; provisional for this title.
