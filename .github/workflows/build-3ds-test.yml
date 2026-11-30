@@ -32,7 +32,7 @@ jobs:
           /tmp/poe-ge-pipeline-test
       - name: Test PSP GE register state on host
         run: |
-          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_state_test.c 3ds-test/source/poe_ge_state.c 3ds-test/source/poe_ge_address.c 3ds-test/source/poe_ge_vertex.c -o /tmp/poe-ge-state-test
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_state_test.c 3ds-test/source/poe_ge_state.c 3ds-test/source/poe_ge_address.c 3ds-test/source/poe_ge_vertex.c 3ds-test/source/poe_ge_float.c -o /tmp/poe-ge-state-test
           /tmp/poe-ge-state-test
       - name: Test bounded PSP GE command decoder on host
         run: |
