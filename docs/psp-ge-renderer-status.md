@@ -7,12 +7,14 @@
 - CALL/RET stack, unconditional JUMP, END termination, command budget and call-depth budget.
 - Invalid/misaligned target, memory fault, stack underflow/overflow and command-limit reporting.
 - BJUMP is explicitly rejected until SIGNAL/condition semantics are implemented.
+- VTYPE layout calculation and bounded decoding for UV, color (5650/5551/4444/8888), normals and positions, including signed 8/16-bit and float components.
+- Vertex stride and each attribute offset are calculated with overflow checks; indexed vertex reads are bounds-checked.
 
 The address resolver is injected by the PSP memory/runtime layer. This avoids assuming that the low 24-bit command payload is a complete host pointer and lets the future implementation correctly apply PSP BASE/OFFSET state.
 
 ## Not yet a renderer
 
-No vertex-format decoder, primitive assembly, matrix-state command mapping, clipping, texture decoding, PICA200 state mapping, Citro3D submission, or image-equivalence test is implemented. The module executes bounded display-list control flow only. No claim of game rendering or visual equivalence is made.
+Vertex layout and attribute extraction are now available, but there is still no primitive assembly, matrix-state command mapping, clipping, texture decoding, PICA200 state mapping, Citro3D submission, or image-equivalence test. The integer attribute values are exposed in source numeric units; per-game fixed-point scaling still needs confirmation. The module executes bounded display-list control flow only. No claim of game rendering or visual equivalence is made.
 
 ## Next milestones
 
