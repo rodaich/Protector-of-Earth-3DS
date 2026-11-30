@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'CMakeLists.txt'
+      - 'runtime/ben10/**'
       - '.gitmodules'
       - 'profiles/ben10/**'
       - 'third_party/P3P3DS'
@@ -28,6 +29,6 @@ jobs:
       - name: Configure generic PSPRecomp framework
         run: cmake -S . -B build -DBEN10_BUILD_PSPRECOMP_TESTS=ON
       - name: Build PSPRecomp code generator and tests
-        run: cmake --build build --target psp_recomp psprecomp_tests --parallel 2
+        run: cmake --build build --target psp_recomp psprecomp_tests ben10_psp_hle_core --parallel 2
       - name: Run PSPRecomp regression tests
         run: ctest --test-dir build/PSPRecomp --output-on-failure
