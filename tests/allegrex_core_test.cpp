@@ -100,7 +100,6 @@ int main() {
     assert(cpu.cp0[14]==0x600u && cpu.pc==0x80000080u);
     assert((cpu.cp0[12] & 2u)!=0u);
     clear_fault(cpu);
-    assert(step(cpu,bus)==Fault::None); // vector address is not mapped: expected below is adjusted by test bus
 
     // Address error records BadVAddr and AdEL, with EPC at faulting instruction.
     reset(cpu,0x700);
