@@ -40,8 +40,8 @@ class R4MSceneReferenceCrosscheckTests(unittest.TestCase):
             self.assertEqual(report["cross_instance_reference_candidate_count"], 1)
             cross = [r for r in report["matched_occurrences"]
                      if r["instance_index"] == 1 and r["word_index"] == 2][0]
-            self.assertIn("object_descriptor", cross["matched_reference_kinds"])
-            self.assertTrue(cross["is_self_object_offset"])
+            self.assertIn("instance_record", cross["matched_reference_kinds"])
+            self.assertFalse(cross["is_self_instance_offset"])
             self.assertTrue((root / "out" / "scene_instance_reference_crosscheck.json").is_file())
 
     def test_rejects_missing_instance_arrays(self):
