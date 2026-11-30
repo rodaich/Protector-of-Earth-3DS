@@ -10,6 +10,7 @@
 - Invalid/misaligned target, memory fault, stack underflow/overflow and command-limit reporting.
 - BJUMP is explicitly rejected until SIGNAL/condition semantics are implemented.
 - VTYPE layout calculation and bounded decoding for UV, color (5650/5551/4444/8888), normals and positions, including signed 8/16-bit and float components.
+- 8-bit and 16-bit indexed streams plus non-indexed sequential indices; PSP skinning weights are extracted with caller capacity and bounds checks.
 - Vertex stride and each attribute offset are calculated with overflow checks; indexed vertex reads are bounds-checked.
 - Triangle list, strip and fan assembly, with strip winding alternation and complete index validation before callbacks.
 - MVP transform to clip/NDC coordinates, homogeneous divide, clip-code generation and explicit viewport mapping; non-finite values and near-zero W are rejected.
