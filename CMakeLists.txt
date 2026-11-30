@@ -78,7 +78,7 @@ endif()
 
 # Portable Allegrex integer interpreter foundation. Kept independent of the
 # 3DS demo and the P3P3DS runner until memory-map/ABI validation is complete.
-add_library(ben10_allegrex_core STATIC runtime/ben10/allegrex_core.cpp)
+add_library(ben10_allegrex_core STATIC\n    runtime/ben10/allegrex_core.cpp\n    runtime/ben10/psp_memory.cpp\n)
 target_compile_features(ben10_allegrex_core PUBLIC cxx_std_17)
 target_include_directories(ben10_allegrex_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/ben10"
@@ -88,5 +88,5 @@ include(CTest)
 if(BUILD_TESTING)
     add_executable(ben10_allegrex_core_test tests/allegrex_core_test.cpp)
     target_link_libraries(ben10_allegrex_core_test PRIVATE ben10_allegrex_core)
-    add_test(NAME ben10_allegrex_core_test COMMAND ben10_allegrex_core_test)
+    add_test(NAME ben10_allegrex_core_test COMMAND ben10_allegrex_core_test)\n\n    add_executable(ben10_psp_memory_test tests/psp_memory_test.cpp)\n    target_link_libraries(ben10_psp_memory_test PRIVATE ben10_allegrex_core)\n    add_test(NAME ben10_psp_memory_test COMMAND ben10_psp_memory_test)
 endif()
