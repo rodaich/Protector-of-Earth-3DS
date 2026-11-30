@@ -32,9 +32,10 @@ PRX with explicit registrations in the pinned P3P3DS HLE source:
 | No upstream or Ben 10-native handler yet | 46 | Must be implemented or sourced separately |
 | **Total** | **195** | |
 
-The static matches represent approximately 68.2% of this BOOT.BIN import
-inventory after excluding the P3P-specific ModuleMgr source. This is not runtime
-coverage and does not imply that 133 imports already work in Ben 10.
+The 136 upstream registrations are candidate matches (69.7%); seven additional
+Ben 10-native handlers have been implemented and compiled (3.6%). Six P3P-specific
+registrations remain excluded (3.1%), and 46 imports still have no handler (23.6%).
+This is static inventory plus compile evidence, not runtime coverage.
 
 ### Largest remaining gaps
 
