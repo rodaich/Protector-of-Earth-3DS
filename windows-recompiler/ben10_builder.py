@@ -170,8 +170,25 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
     if not elf.get("relocation_total"):
         raise BuilderError("BOOT.BIN contains no inventoried PSP relocation entries; refusing AOT generation.")
 
+    relocation_image = None
+    relocation_error = None
+    try:
+        relocation_image = build_load_image(
+            boot_path, output / "relocated-boot", int(load_base, 0)
+        )
+    except (PrxLoadError, OSError, ValueError, struct.error) as exc:
+        relocation_error = str(exc)
+
+    blockers = [
+        "The PSPRecomp load base is provisional until the Ben 10 PRX load address is verified against the runtime.",
+        "The relocated PT_LOAD images are diagnostic only; imports/HLE, runtime bootstrap and ARM11 translation are still missing.",
+        "A CIA requires a validated Ben 10 3DS executable plus 3DS metadata/banner/icon; packaging a placeholder would not make the PSP game playable.",
+    ]
+    if relocation_error:
+        blockers.insert(0, "PSP PRX relocation image was not produced: " + relocation_error)
+
     report: dict[str, Any] = {
-        "schema": "ben10-builder-preflight-v1",
+        "schema": "ben10-builder-preflight-v2",
         "game": {"title": identity.get("TITLE", "Ben 10: Protector of Earth"),
                  "disc_id": disc_id, "version": identity.get("DISC_VERSION", "")},
         "source_iso": {"path": str(iso), "size_bytes": iso.stat().st_size, "sha256": sha256(iso)},
@@ -179,14 +196,12 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
                      "extracted_files": analysis["extracted_file_count"],
                      "r4_archives": len(analysis["r4_archives"])},
         "boot_elf": boot_report,
+        "relocation_image": relocation_image,
+        "relocation_error": relocation_error,
         "aot_codegen": None,
         "outputs": {"3dsx": "BLOCKED", "cia": "BLOCKED", "cmg": "UNSPECIFIED"},
-        "build_status": "PREFLIGHT_ONLY",
-        "blockers": [
-            "The P3P3DS 0.3.3 runtime objects and runner are not a Ben 10 game profile; game-specific boot, HLE bindings, input, GE behavior and asset integration must be implemented and validated.",
-            "The PSPRecomp load base is provisional until the Ben 10 PRX load address is verified against the runtime.",\n            "The relocated PT_LOAD images are diagnostic only; imports/HLE, runtime bootstrap and ARM11 translation are still missing.",
-            "A CIA requires a validated Ben 10 3DS executable plus 3DS metadata/banner/icon; packaging a placeholder would not make the PSP game playable."
-        ],
+        "build_status": "RELOCATION_IMAGE_READY_RUNTIME_PENDING" if relocation_image else "PREFLIGHT_ONLY",
+        "blockers": blockers,
     }
     if sdk_zip:
         sdk = safe_extract_sdk(sdk_zip.expanduser().resolve(), output / "sdk")
@@ -194,9 +209,14 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
                          if (sdk / "VERSION").is_file() else "unknown",
                          "psp_recomp": str(_tool_path(sdk)),
                          "p3p_specific_patches_excluded": True}
-        if generate_aot:
+        if generate_aot and relocation_image:
             report["aot_codegen"] = run_aot_codegen(boot_path, sdk, output, load_base)
             report["build_status"] = "AOT_GENERATED_RUNTIME_PROFILE_PENDING"
+        elif generate_aot:
+            report["aot_codegen"] = {
+                "status": "BLOCKED_RELOCATION_IMAGE",
+                "reason": relocation_error or "PSP relocation image is unavailable",
+            }
     report_path = output / "ben10-builder-report.json"
     report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return report
