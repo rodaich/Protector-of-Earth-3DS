@@ -1,6 +1,6 @@
 import sys, tempfile, unittest, struct
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from tools.inspect_psp_binary import inspect_psp_binary, PspBinaryError
 
 def make_elf(path,machine=8):
