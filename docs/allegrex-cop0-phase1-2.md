@@ -51,3 +51,23 @@ This remains a first-pass exception model, not a PSP MMU/kernel. TLB refill,
 interrupt priority/masking, nested exceptions, coprocessor-unusable details,
 and complete privilege semantics are not implemented. Misaligned store
 classification and all address-error edge cases still need dedicated tests.
+
+
+## PSP memory map foundation — phase 1.4
+
+Added a bounded physical-memory bus for the portions of the PSP address space
+needed to start loading and executing user modules:
+
+- Main RAM: 32 MiB at 0x08000000.
+- VRAM: 2 MiB at 0x04000000.
+- Scratchpad: 16 KiB at 0x00010000.
+- KSEG0/KSEG1 aliases normalize to the same physical regions.
+- Little-endian 8/16/32-bit accessors and a ready-to-connect Allegrex Bus.
+
+The map intentionally rejects unmapped addresses. It does not emulate MMIO,
+the PSP TLB, cache behaviour, DMA, GPU registers, or memory protection. The
+32 MiB RAM window is a capacity model; title-specific usable ranges and the
+actual BOOT.BIN load/relocation layout still need validation.
+
+The build now includes a separate memory-map regression test. A passing
+compile/test run is required before treating this as integrated runtime work.
