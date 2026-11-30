@@ -1,0 +1,148 @@
+#include "allegrex_core.hpp"
+
+#include <cstdint>
+#include <limits>
+
+namespace ben10::allegrex {
+namespace {
+constexpr std::uint32_t mask16 = 0xFFFFu;
+std::int32_t sx16(std::uint32_t v) { return static_cast<std::int16_t>(v & mask16); }
+std::uint32_t ror(std::uint32_t v, unsigned n) { return (v >> n) | (v << (32u - n)); }
+
+Fault fail(Cpu &c, Fault f, std::uint32_t pc, std::uint32_t ins) {
+    c.fault = f; c.fault_pc = pc; c.fault_instruction = ins; return f;
+}
+bool read32(const Bus &b, std::uint32_t a, std::uint32_t &v) {
+    return b.read32 && (a & 3u) == 0u && b.read32(b.user, a, &v);
+}
+bool read16(const Bus &b, std::uint32_t a, std::uint16_t &v) {
+    return b.read16 && (a & 1u) == 0u && b.read16(b.user, a, &v);
+}
+bool write32(const Bus &b, std::uint32_t a, std::uint32_t v) {
+    return b.write32 && (a & 3u) == 0u && b.write32(b.user, a, v);
+}
+bool write16(const Bus &b, std::uint32_t a, std::uint16_t v) {
+    return b.write16 && (a & 1u) == 0u && b.write16(b.user, a, v);
+}
+bool overflow_add(std::int32_t a, std::int32_t b, std::int32_t &out) {
+    const std::int64_t x = static_cast<std::int64_t>(a) + b;
+    if (x < std::numeric_limits<std::int32_t>::min() || x > std::numeric_limits<std::int32_t>::max()) return true;
+    out = static_cast<std::int32_t>(x); return false;
+}
+bool overflow_sub(std::int32_t a, std::int32_t b, std::int32_t &out) {
+    const std::int64_t x = static_cast<std::int64_t>(a) - b;
+    if (x < std::numeric_limits<std::int32_t>::min() || x > std::numeric_limits<std::int32_t>::max()) return true;
+    out = static_cast<std::int32_t>(x); return false;
+}
+}
+
+void reset(Cpu &cpu, std::uint32_t entry_pc) {
+    cpu = Cpu{}; cpu.pc = entry_pc;
+}
+
+Fault step(Cpu &c, const Bus &b) {
+    if (c.fault != Fault::None) return c.fault;
+    const std::uint32_t pc = c.pc;
+    std::uint32_t ins = 0;
+    if (!read32(b, pc, ins)) return fail(c, (pc & 3u) ? Fault::MisalignedAccess : Fault::Fetch, pc, 0);
+
+    const bool was_delay = c.delay_pending;
+    const std::uint32_t delayed_target = c.pending_target;
+    c.delay_pending = false;
+    c.pc = pc + 4u;
+    const unsigned op = ins >> 26, rs = (ins >> 21) & 31u, rt = (ins >> 16) & 31u;
+    const unsigned rd = (ins >> 11) & 31u, sh = (ins >> 6) & 31u, fn = ins & 63u;
+    const std::uint32_t a = c.gpr[rs], v = c.gpr[rt], imm = ins & mask16;
+    const std::int32_t simm = sx16(imm);
+    std::uint32_t result = 0, address = 0;
+    bool write_rt = false, write_rd = false, branch = false;
+    std::uint32_t target = 0;
+    auto branch_to = [&](bool take) {
+        if (!take) return Fault::None;
+        if (was_delay) return Fault::BranchInDelaySlot;
+        branch = true; target = c.pc + (static_cast<std::uint32_t>(simm) << 2); return Fault::None;
+    };
+    auto load_fault = [&]() { return fail(c, Fault::Load, pc, ins); };
+    auto store_fault = [&]() { return fail(c, Fault::Store, pc, ins); };
+
+    switch (op) {
+    case 0: // SPECIAL
+        switch (fn) {
+        case 0x00: result = v << sh; write_rd = true; break; // SLL
+        case 0x02: result = v >> sh; write_rd = true; break; // SRL
+        case 0x03: result = static_cast<std::uint32_t>(static_cast<std::int32_t>(v) >> sh); write_rd = true; break;
+        case 0x04: result = v << (a & 31u); write_rd = true; break;
+        case 0x06: result = v >> (a & 31u); write_rd = true; break;
+        case 0x07: result = static_cast<std::uint32_t>(static_cast<std::int32_t>(v) >> (a & 31u)); write_rd = true; break;
+        case 0x08: if (was_delay) return fail(c, Fault::BranchInDelaySlot, pc, ins); branch = true; target = a; break; // JR
+        case 0x09: if (was_delay) return fail(c, Fault::BranchInDelaySlot, pc, ins); c.gpr[rd ? rd : 31] = pc + 8u; branch = true; target = a; break;
+        case 0x0C: return fail(c, Fault::ReservedInstruction, pc, ins); // syscall: trap not yet wired
+        case 0x10: result = c.hi; write_rd = true; break;
+        case 0x11: c.hi = a; break;
+        case 0x12: result = c.lo; write_rd = true; break;
+        case 0x13: c.lo = a; break;
+        case 0x18: { const std::int64_t p = static_cast<std::int64_t>(static_cast<std::int32_t>(a)) * static_cast<std::int32_t>(v); c.lo = static_cast<std::uint32_t>(p); c.hi = static_cast<std::uint32_t>(static_cast<std::uint64_t>(p) >> 32); break; }
+        case 0x19: { const std::uint64_t p = static_cast<std::uint64_t>(a) * v; c.lo = static_cast<std::uint32_t>(p); c.hi = static_cast<std::uint32_t>(p >> 32); break; }
+        case 0x1A: if (v) { c.lo = static_cast<std::uint32_t>(static_cast<std::int32_t>(a) / static_cast<std::int32_t>(v)); c.hi = static_cast<std::uint32_t>(static_cast<std::int32_t>(a) % static_cast<std::int32_t>(v)); } break;
+        case 0x1B: if (v) { c.lo = a / v; c.hi = a % v; } break;
+        case 0x20: { std::int32_t x; if (overflow_add(static_cast<std::int32_t>(a), static_cast<std::int32_t>(v), x)) return fail(c, Fault::ArithmeticOverflow, pc, ins); result = static_cast<std::uint32_t>(x); write_rd = true; break; }
+        case 0x21: result = a + v; write_rd = true; break;
+        case 0x22: { std::int32_t x; if (overflow_sub(static_cast<std::int32_t>(a), static_cast<std::int32_t>(v), x)) return fail(c, Fault::ArithmeticOverflow, pc, ins); result = static_cast<std::uint32_t>(x); write_rd = true; break; }
+        case 0x23: result = a - v; write_rd = true; break;
+        case 0x24: result = a & v; write_rd = true; break;
+        case 0x25: result = a | v; write_rd = true; break;
+        case 0x26: result = a ^ v; write_rd = true; break;
+        case 0x27: result = ~(a | v); write_rd = true; break;
+        case 0x2A: result = static_cast<std::int32_t>(a) < static_cast<std::int32_t>(v); write_rd = true; break;
+        case 0x2B: result = a < v; write_rd = true; break;
+        default: return fail(c, Fault::ReservedInstruction, pc, ins);
+        }
+        break;
+    case 1: { // REGIMM
+        bool take;
+        switch (rt) { case 0: take = static_cast<std::int32_t>(a) < 0; break; case 1: take = static_cast<std::int32_t>(a) >= 0; break; default: return fail(c, Fault::ReservedInstruction, pc, ins); }
+        Fault f = branch_to(take); if (f != Fault::None) return fail(c, f, pc, ins); break;
+    }
+    case 2: case 3: // J / JAL
+        if (was_delay) return fail(c, Fault::BranchInDelaySlot, pc, ins);
+        if (op == 3) c.gpr[31] = pc + 8u;
+        branch = true; target = ((pc + 4u) & 0xF0000000u) | ((ins & 0x03FFFFFFu) << 2); break;
+    case 4: { Fault f = branch_to(a == v); if (f != Fault::None) return fail(c, f, pc, ins); break; }
+    case 5: { Fault f = branch_to(a != v); if (f != Fault::None) return fail(c, f, pc, ins); break; }
+    case 6: { Fault f = branch_to(static_cast<std::int32_t>(a) <= 0); if (f != Fault::None) return fail(c, f, pc, ins); break; }
+    case 7: { Fault f = branch_to(static_cast<std::int32_t>(a) > 0); if (f != Fault::None) return fail(c, f, pc, ins); break; }
+    case 8: { std::int32_t x; if (overflow_add(static_cast<std::int32_t>(a), simm, x)) return fail(c, Fault::ArithmeticOverflow, pc, ins); result = static_cast<std::uint32_t>(x); write_rt = true; break; }
+    case 9: result = a + static_cast<std::uint32_t>(simm); write_rt = true; break;
+    case 10: result = static_cast<std::int32_t>(a) < simm; write_rt = true; break;
+    case 11: result = a < static_cast<std::uint32_t>(simm); write_rt = true; break;
+    case 12: result = a & imm; write_rt = true; break;
+    case 13: result = a | imm; write_rt = true; break;
+    case 14: result = a ^ imm; write_rt = true; break;
+    case 15: result = imm << 16; write_rt = true; break;
+    case 32: case 36: // LB / LBU
+        address = a + static_cast<std::uint32_t>(simm);
+        if (!b.read8 || !b.read8(b.user, address, reinterpret_cast<std::uint8_t*>(&result))) return load_fault();
+        if (op == 32) result = static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int8_t>(result)));
+        write_rt = true; break;
+    case 33: case 37: { // LH / LHU
+        address = a + static_cast<std::uint32_t>(simm); std::uint16_t x;
+        if (!read16(b, address, x)) return fail(c, (address & 1u) ? Fault::MisalignedAccess : Fault::Load, pc, ins);
+        result = op == 33 ? static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(x))) : x; write_rt = true; break;
+    }
+    case 35: address = a + static_cast<std::uint32_t>(simm); if (!read32(b, address, result)) return fail(c, (address & 3u) ? Fault::MisalignedAccess : Fault::Load, pc, ins); write_rt = true; break;
+    case 40: address = a + static_cast<std::uint32_t>(simm); if (!b.write8 || !b.write8(b.user, address, static_cast<std::uint8_t>(v))) return store_fault(); break;
+    case 41: address = a + static_cast<std::uint32_t>(simm); if (!write16(b, address, static_cast<std::uint16_t>(v))) return fail(c, (address & 1u) ? Fault::MisalignedAccess : Fault::Store, pc, ins); break;
+    case 43: address = a + static_cast<std::uint32_t>(simm); if (!write32(b, address, v)) return fail(c, (address & 3u) ? Fault::MisalignedAccess : Fault::Store, pc, ins); break;
+    default: return fail(c, Fault::ReservedInstruction, pc, ins);
+    }
+
+    if (write_rd && rd) c.gpr[rd] = result;
+    if (write_rt && rt) c.gpr[rt] = result;
+    if (branch) { c.delay_pending = true; c.pending_target = target; }
+    else if (was_delay) c.pc = delayed_target;
+    c.gpr[0] = 0;
+    ++c.instructions;
+    return Fault::None;
+}
+
+} // namespace ben10::allegrex
