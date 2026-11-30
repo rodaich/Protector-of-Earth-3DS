@@ -73,3 +73,11 @@ Este projeto não é afiliado nem endossado pela Nintendo, pela desenvolvedora o
 O projeto agora inclui `windows-recompiler/`, com interface Tkinter e CLI para selecionar uma ISO PSP, validar a estrutura ISO-9660 e extrair o conteúdo localmente. O pipeline também chama os leitores BIGB/HVS já existentes e, quando encontra os arquivos correspondentes, valida contêineres R4M/R4S, extrai blocos, gera as texturas R4M e salva os payloads R4S brutos. Consulte [a documentação do recompilador Windows](windows-recompiler/README.md).
 
 **Limite atual:** esse aplicativo é um analisador/extrator real, não um recompilador de jogo completo. Não traduz EBOOT/PRX MIPS, não aplica relocations ainda não decodificadas, não converte áudio cujo codec não foi identificado e não gera CIA/3DSX jogável. A etapa Windows possui workflow próprio de testes e empacotamento; os testes automatizados ainda precisam passar no GitHub Actions antes de considerar esta versão validada em Windows.
+
+## Reconstrução PSP → ARM11/PICA200: ferramentas e compatibilidade
+
+Foi adicionado um inspetor estático de executáveis PSP em `tools/inspect_psp_binary.py`. Ele reconhece PBP, cabeçalhos PRX `~PSP` e ELF32 little-endian, valida limites de segmentos/seções e, em ELF MIPS, inventaria símbolos, relocations e seções de importação PSP. Ele não descriptografa PRX nem executa código.
+
+O runtime também recebeu `poe_psp_gum.c/.h`, uma camada matemática compatível com operações básicas de sceGum (matrizes column-major, multiplicação, translação, escala, rotação e perspectiva), destinada a mapear transformações PSP para a matriz usada pelo pipeline PICA200/Citro3D. Os testes host verificam transformações e entradas inválidas; o workflow compila e executa esse teste com GCC.
+
+**O que isso valida:** estruturas ELF/PRX identificáveis e a matemática de transformação isolada. **O que não valida:** equivalência completa do motor original, interpretação de comandos GU, NIDs/imports reais, animações, colisões, áudio, IA ou gameplay. Para avançar nesses pontos, o EBOOT.BIN e os módulos originais precisam ser analisados; se estiverem criptografados, é necessário obter uma imagem legalmente extraída e um ELF descriptografado por meio de uma cadeia de ferramentas legítima. Não incluí chaves, firmware ou conteúdo proprietário.
