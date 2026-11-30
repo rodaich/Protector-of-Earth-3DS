@@ -26,8 +26,8 @@ typedef enum {
  POE_GE_PIPELINE_TRANSFORM_ERROR=6
 } PoeGePipelineResult;
 /* CPU geometry stage: resolves state addresses, decodes indices/attributes,
- * applies MVP+viewport, and emits transformed triangles. Clipping and PICA
- * submission remain separate stages.
+ * applies MVP+viewport, clips against all six homogeneous planes, and emits
+ * transformed triangles. PICA200 submission remains a separate stage.
  */
 PoeGePipelineResult poe_ge_pipeline_draw(const PoeGeState *state,const PoeGumMatrix *mvp,
  const PoeGeViewport *viewport,PoeGeMemoryReadFn read_memory,void *memory_user,
