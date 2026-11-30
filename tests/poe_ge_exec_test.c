@@ -7,29 +7,38 @@ static int read_word(void *u,uint32_t a,uint32_t *w){Memory*m=u;if(a<m->base||((
 static void observe(void*u,uint8_t op,uint32_t p,uint32_t pc){Memory*m=u;(void)op;(void)p;(void)pc;m->seen++;}
 static int test_bbox(void*u,uint32_t payload,uint32_t pc){(void)u;(void)pc;return payload==1u?1:0;}
 int main(void){
- Memory m; PoeGeExecConfig c; PoeGeExecReport r; PoeGeAddressState address;
+ Memory m;PoeGeExecConfig c;PoeGeExecReport r;PoeGeAddressState address;
  memset(&m,0,sizeof(m));m.base=0x1000;
  /* ORIGIN; CALL relative 0x10; END; subroutine: command; RET */
  m.words[0]=0x14000000u;m.words[1]=0x0A000010u;m.words[2]=0x0C000000u;
  m.words[4]=0x13000001u;m.words[5]=0x0B000000u;
- poe_ge_address_reset(&address);
- memset(&c,0,sizeof(c));c.read_word=read_word;c.address_state=&address;c.on_command=observe;
- c.user=&m;c.start_address=0x1000;c.max_commands=16;c.max_call_depth=2;
+ poe_ge_address_reset(&address);memset(&c,0,sizeof(c));
+ c.read_word=read_word;c.address_state=&address;c.on_command=observe;c.user=&m;
+ c.start_address=0x1000;c.max_commands=16;c.max_call_depth=2;
  assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_OK);
- assert(r.ended&&r.calls==1&&r.returns==1&&r.commands_executed==5);assert(m.seen==5);
- c.start_address=0x1008;c.max_commands=1;assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_OK);
+ assert(r.ended&&r.calls==1&&r.returns==1&&r.commands_executed==5&&m.seen==5);
+ c.start_address=0x1008;c.max_commands=1;
+ assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_OK);
  c.start_address=0x1000;c.max_commands=1;poe_ge_address_reset(&address);
  assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_COMMAND_LIMIT);
- m.words[0]=0x0B000000u;c.start_address=0x1000;poe_ge_address_reset(&address);
+ m.words[0]=0x0B000000u;poe_ge_address_reset(&address);
  assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_STACK_UNDERFLOW);
- /* JUMP target low bits are ignored by PSP hardware. */
+ /* JUMP ignores the low two target bits. */
  m.words[0]=0x14000000u;m.words[1]=0x0800000Bu;m.words[2]=0x0C000000u;
  c.max_commands=16;poe_ge_address_reset(&address);
  assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_OK);assert(r.jumps==1&&r.ended);
- /* An overflowing OFFSET + JUMP target is rejected. */
+ /* Overflow in OFFSET + target is rejected. */
  m.words[0]=0x13FFFFFFu;m.words[1]=0x08000100u;poe_ge_address_reset(&address);
  assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_BAD_TARGET);
+ /* BJUMP without a successful BBOX callback is not guessed. */
  m.words[0]=0x09000000u;poe_ge_address_reset(&address);
  assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_UNSUPPORTED_FLOW);
+ /* Failed bounding box takes BJUMP; visible bounding box falls through. */
+ c.test_bounding_box=test_bbox;
+ m.words[0]=0x14000000u;m.words[1]=0x07000000u;m.words[2]=0x09000010u;m.words[4]=0x0C000000u;
+ poe_ge_address_reset(&address);
+ assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_OK);assert(r.jumps==1&&r.ended);
+ m.words[1]=0x07000001u;poe_ge_address_reset(&address);
+ assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_OK);assert(r.jumps==0&&r.ended);
  return 0;
 }
