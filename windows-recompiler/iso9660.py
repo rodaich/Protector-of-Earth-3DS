@@ -53,6 +53,10 @@ class Iso9660:
                 break
             if d[0] == 1:
                 self.volume_space = int.from_bytes(d[80:84], "little")
+                if int.from_bytes(d[84:88], "big") != self.volume_space:
+                    raise IsoError("Tamanho do volume ISO inconsistente.")
+                if int.from_bytes(d[128:130], "little") != SECTOR or int.from_bytes(d[130:132], "big") != SECTOR:
+                    raise IsoError("O ISO não usa blocos lógicos de 2048 bytes.")
                 rec = self._record(d[156:190], "")
                 if not rec or not rec.is_dir:
                     raise IsoError("Diretório raiz inválido no descritor ISO.")
@@ -76,6 +80,10 @@ class Iso9660:
         size_be = int.from_bytes(data[14:18], "big")
         if extent_le != extent_be or size_le != size_be:
             raise IsoError("Campos endian duplos inconsistentes.")
+        if data[26] or data[27]:
+            raise IsoError("Arquivos ISO intercalados não são suportados com segurança.")
+        if data[25] & 0x80:
+            raise IsoError("Entrada ISO multi-extent ainda não é suportada.")
         ident = data[33:33+n]
         if ident == b"\x00":
             name = ""
