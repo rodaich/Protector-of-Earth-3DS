@@ -1,0 +1,81 @@
+import struct
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.psp_prx_loader import PrxLoadError, relocate_prx, build_load_image
+
+
+def make_prx(relocation_types=(2, 4, 5, 6)):
+    phoff, phentsize, phnum = 52, 32, 2
+    shoff, shentsize, shnum = 0x180, 40, 2
+    first = bytearray(16)
+    struct.pack_into("<I", first, 0, 0x20)          # R_MIPS_32 addend
+    struct.pack_into("<I", first, 4, 0x0C000010)   # JAL target
+    struct.pack_into("<I", first, 8, 0x3C010001)   # LUI $at, 1
+    struct.pack_into("<I", first, 12, 0x24219000)  # ADDIU $at, $at, -0x7000
+    second = b"DATA"
+    relocs = bytearray()
+    for kind in relocation_types:
+        target = 0
+        relative = 1
+        info = kind | (target << 8) | (relative << 16)
+        relocs += struct.pack("<II", 0, info)
+    total = max(shoff + shentsize * shnum, 0x130 + len(relocs))
+    blob = bytearray(total)
+    ident = b"\x7fELF" + bytes([1, 1, 1]) + bytes(9)
+    header = struct.pack("<16sHHIIIIIHHHHHH", ident, 0xFFA0, 8, 1, 0,
+                         phoff, shoff, 0, 52, phentsize, phnum,
+                         shentsize, shnum, 0)
+    blob[:len(header)] = header
+    ph0 = struct.pack("<IIIIIIII", 1, 0x100, 0x0000, 0, len(first), len(first), 5, 4)
+    ph1 = struct.pack("<IIIIIIII", 1, 0x120, 0x1000, 0, len(second), len(second), 6, 4)
+    blob[phoff:phoff + 32] = ph0
+    blob[phoff + 32:phoff + 64] = ph1
+    blob[0x100:0x110] = first
+    blob[0x120:0x124] = second
+    blob[0x130:0x130 + len(relocs)] = relocs
+    # Null section, followed by SHT_PSP_REL.
+    struct.pack_into("<IIIIIIIIII", blob, shoff + shentsize,
+                     0, 0x700000A0, 0, 0, 0x130, len(relocs), 0, 0, 4, 8)
+    return bytes(blob)
+
+
+class PspPrxLoaderTests(unittest.TestCase):
+    def test_applies_32_26_hi16_and_lo16_relocations(self):
+        report, images = relocate_prx(make_prx(), 0x08804000)
+        self.assertEqual(report["relocation_total"], 4)
+        self.assertEqual(report["relocation_applied"], 4)
+        self.assertFalse(report["execution_ready"])
+        memory = {index: bytearray(data) for index, _address, data in images}
+        self.assertEqual(struct.unpack_from("<I", memory[0], 0)[0], 0x08805020)
+        self.assertEqual(struct.unpack_from("<I", memory[0], 4)[0],
+                         (0x0C000000 | ((0x10 + (0x08805000 >> 2)) & 0x03FFFFFF)))
+        self.assertEqual(struct.unpack_from("<I", memory[0], 8)[0], 0x3C010881)
+        self.assertEqual(struct.unpack_from("<I", memory[0], 12)[0], 0x2421E000)
+        self.assertEqual(report["entry_point_relocated"], "0x08804000")
+
+    def test_rejects_unknown_relocation_instead_of_emitting_partial_image(self):
+        with self.assertRaises(PrxLoadError):
+            relocate_prx(make_prx((13,)), 0x08804000)
+
+    def test_rejects_non_prx_elf(self):
+        raw = bytearray(make_prx())
+        struct.pack_into("<H", raw, 16, 2)
+        with self.assertRaises(PrxLoadError):
+            relocate_prx(bytes(raw), 0x08804000)
+
+    def test_writes_segment_images_and_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "BOOT.BIN"
+            source.write_bytes(make_prx())
+            out = Path(tmp) / "relocated"
+            report = build_load_image(source, out)
+            self.assertTrue((out / "relocated-load-image-report.json").is_file())
+            self.assertEqual(len(report["output_segments"]), 2)
+            self.assertTrue(all((out / item["file"]).is_file()
+                                for item in report["output_segments"]))
+
+
+if __name__ == "__main__":
+    unittest.main()
