@@ -6,7 +6,6 @@
 #include "p3p3ds/hle/hle_modules.hpp"
 #include "p3p3ds/hle/iofilemgr.hpp"
 #include "p3p3ds/hle/mpeg.hpp"
-#include "p3p3ds/hle/modulemgr.hpp"
 #include "p3p3ds/hle/sascore.hpp"
 #include "p3p3ds/hle/sysmem.hpp"
 #include "p3p3ds/hle/threadman.hpp"
@@ -28,7 +27,6 @@ void register_psp_hle_modules(psprecomp::Runtime &runtime, p3p3ds::KernelState &
     p3p3ds::hle::register_umd_module(runtime, kernel);
     p3p3ds::hle::register_audio_module(runtime, kernel);
     p3p3ds::hle::register_iofilemgr_module(runtime, kernel);
-    p3p3ds::hle::register_modulemgr_module(runtime, kernel);
     p3p3ds::hle::register_sascore_module(runtime, kernel);
     p3p3ds::hle::register_mpeg_module(runtime, kernel);
     p3p3ds::hle::register_utility_module(runtime, kernel);
