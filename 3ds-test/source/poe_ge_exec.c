@@ -7,6 +7,8 @@
 #define GE_CALL 0x0Au
 #define GE_RET 0x0Bu
 #define GE_END 0x0Cu
+#define GE_SIGNAL 0x0Eu
+#define GE_FINISH 0x0Fu
 #define GE_BASE 0x10u
 #define GE_OFFSET 0x13u
 #define GE_ORIGIN 0x14u
@@ -23,7 +25,8 @@ PoeGeExecResult poe_ge_execute_display_list(const PoeGeExecConfig *cfg,PoeGeExec
     typedef struct { uint32_t return_pc, offset; } PoeGeCallFrame;\n    PoeGeCallFrame *stack;
     size_t depth=0;
     uint32_t pc;
-    int bbox_known=0,bbox_failed=0;
+    int bbox_known=0,bbox_failed=0,signal_pending=0,finish_pending=0;
+    uint32_t signal_payload=0,finish_payload=0;
     PoeGeExecResult result=POE_GE_EXEC_OK;
     if(!cfg||!out||!cfg->read_word||(!cfg->resolve_target&&!cfg->address_state)||(cfg->ge_state&&!cfg->address_state)||
        cfg->max_commands==0u||cfg->max_call_depth==0u||cfg->max_call_depth>2u)
@@ -71,7 +74,13 @@ PoeGeExecResult poe_ge_execute_display_list(const PoeGeExecConfig *cfg,PoeGeExec
             if(depth==0u){result=POE_GE_EXEC_STACK_UNDERFLOW;goto done;}
             depth--;pc=stack[depth].return_pc;\n            if(cfg->address_state)cfg->address_state->offset=stack[depth].offset;\n            out->returns++;
             break;
+        case GE_SIGNAL:
+            signal_pending=1;signal_payload=payload;break;
+        case GE_FINISH:
+            finish_pending=1;finish_payload=payload;break;
         case GE_END:
+            if(cfg->on_event&&signal_pending){cfg->on_event(cfg->user,POE_GE_EVENT_SIGNAL,signal_payload);out->signals++;signal_pending=0;}
+            if(cfg->on_event&&finish_pending){cfg->on_event(cfg->user,POE_GE_EVENT_FINISH,finish_payload);out->finishes++;finish_pending=0;}
             out->ended=1u;goto done;
         default:
             break;
