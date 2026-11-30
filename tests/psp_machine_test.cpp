@@ -9,7 +9,7 @@ int main() {
     PspMachine machine;
     // addiu r2,r0,42 ; addiu r3,r2,1 ; sw r3,0(r4) ; loop: j loop ; nop
     const std::uint32_t words[] = {
-        0x2402002Au, 0x24430001u, 0xAC830000u, 0x08004003u, 0x00000000u
+        0x2402002Au, 0x24430001u, 0xAC830000u, 0x0A201003u, 0x00000000u
     };
     const auto *bytes = reinterpret_cast<const std::uint8_t *>(words);
     assert(machine.load_segment(0x08804000u, bytes, sizeof(words), sizeof(words) + 16));
