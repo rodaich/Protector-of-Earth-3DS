@@ -27,8 +27,8 @@ class PicaTextureExportTests(unittest.TestCase):
     def test_morton8_is_permutation(self):
         values = [morton8(x, y) for y in range(8) for x in range(8)]
         self.assertEqual(sorted(values), list(range(64)))
-        self.assertEqual(morton8(0, 1), 1)
-        self.assertEqual(morton8(1, 0), 2)
+        self.assertEqual(morton8(0, 1), 2)
+        self.assertEqual(morton8(1, 0), 1)
 
     def test_swizzle_places_pixels_and_pads_transparent(self):
         width, height = 3, 2
