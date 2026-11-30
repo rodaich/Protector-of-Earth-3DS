@@ -109,6 +109,21 @@ int main() {
     assert(cpu.cp0[8]==0x101u && cpu.cp0[14]==0x700u);
     assert(((cpu.cp0[13] >> 2) & 31u)==4u);
 
+    // Misaligned stores must raise AdES (5), not AdEL (4), and capture BadVAddr.
+    reset(cpu,0x740);
+    cpu.gpr[2]=0x101u; cpu.gpr[3]=0xAABBCCDDu;
+    put(mem,0x740,i(43,2,3,0));
+    assert(step(cpu,bus)==Fault::MisalignedStore);
+    assert(cpu.cp0[8]==0x101u && cpu.cp0[14]==0x740u);
+    assert(((cpu.cp0[13] >> 2) & 31u)==5u);
+
+    // BEV selects the bootstrap exception vector.
+    reset(cpu,0x780);
+    cpu.cp0[12]=(1u<<22);
+    put(mem,0x780,(0x7Fu<<26)); // unsupported opcode
+    assert(step(cpu,bus)==Fault::ReservedInstruction);
+    assert(cpu.pc==0xBFC00180u);
+
     std::cout << "Allegrex phase-1 tests passed\\n";
     return 0;
 }
