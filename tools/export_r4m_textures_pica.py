@@ -103,9 +103,9 @@ def next_power_of_two(value: int) -> int:
 def morton8(x: int, y: int) -> int:
     if not (0 <= x < TILE and 0 <= y < TILE):
         raise ValueError("Morton coordinate outside 8x8 tile")
-    return ((x & 1) | ((y & 1) << 1) |
-            ((x & 2) << 1) | ((y & 2) << 2) |
-            ((x & 4) << 2) | ((y & 4) << 3))
+    return ((y & 1) | ((x & 1) << 1) |
+            ((y & 2) << 1) | ((x & 2) << 2) |
+            ((y & 4) << 2) | ((x & 4) << 3))
 
 
 def swizzle_rgba8_tiled(pixels: bytes, width: int, height: int,
@@ -125,7 +125,8 @@ def swizzle_rgba8_tiled(pixels: bytes, width: int, height: int,
             pixel_index = tile_index * (TILE * TILE) + morton8(x % TILE, y % TILE)
             src = (y * width + x) * 4
             dst = pixel_index * 4
-            out[dst:dst + 4] = pixels[src:src + 4]
+            red, green, blue, alpha = pixels[src:src + 4]
+            out[dst:dst + 4] = bytes((alpha, blue, green, red))
     return bytes(out)
 
 
@@ -149,23 +150,25 @@ def export_manifest(manifest_path: pathlib.Path, output_dir: pathlib.Path) -> di
             padded_height = max(TILE, next_power_of_two(height))
             blob = swizzle_rgba8_tiled(rgba, width, height, padded_width, padded_height)
             stem = pathlib.Path(name).stem
-            output_name = stem + ".pica_rgba8.bin"
+            output_name = stem + ".pica_tex"
             target = output_dir / output_name
-            target.write_bytes(blob)
+            header = struct.pack("<4sHHHHHH", b"P2TX", 1, 1, width, height, padded_width, padded_height)
+            target.write_bytes(header + blob)
             outputs.append({
                 "source_png": name, "output": output_name,
                 "width": width, "height": height,
                 "gpu_width": padded_width, "gpu_height": padded_height,
-                "format": "GPU_TEXCOLOR_RGBA8",
-                "layout_hypothesis": "8x8 tiles, row-major tiles, Morton pixels",
+                "format": "GPU_RGBA8_ABGR_BYTE_ORDER",
+                "container": "P2TX v1",
+                "layout": "8x8 tiles, row-major tiles, Morton pixels (row bit first)",
                 "uv_scale": [width / padded_width, height / padded_height],
                 "bytes": len(blob), "sha256": hashlib.sha256(blob).hexdigest()
             })
     report = {
-        "format": "r4m-to-pica200-experimental-textures-v1",
+        "format": "r4m-to-pica200-textures-v2",
         "source_manifest": manifest_path.name,
         "texture_variants_exported": len(outputs),
-        "status": "experimental: verify PICA200 tile and channel order on hardware before use",
+        "status": "PICA200 8x8 Morton layout and ABGR byte order encoded; verify extracted source textures and UVs on hardware",
         "textures": outputs
     }
     (output_dir / "pica_textures_manifest.json").write_text(
