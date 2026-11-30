@@ -26,6 +26,10 @@ jobs:
         run: |
           gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_audit_test.c 3ds-test/source/poe_ge.c -o /tmp/poe-ge-audit-test
           /tmp/poe-ge-audit-test
+      - name: Test bounded PSP GE display-list executor on host
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_exec_test.c 3ds-test/source/poe_ge_exec.c -o /tmp/poe-ge-exec-test
+          /tmp/poe-ge-exec-test
       - name: Test PSP GUM compatibility math on host
         run: |
           gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/psp_gum_test.c 3ds-test/source/poe_psp_gum.c -lm -o /tmp/psp-gum-test
