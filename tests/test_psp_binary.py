@@ -30,5 +30,6 @@ class PspBinaryTests(unittest.TestCase):
             p=Path(d)/"EBOOT.BIN";b=bytearray(0x150);b[:4]=b"\x7ePSP";b[10:17]=b"BEN10\0\0";p.write_bytes(b)
             r=inspect_psp_binary(p)
             self.assertEqual(r["format"],"PSP_PRX")
-            self.assertTrue(r["encrypted"])
+            self.assertIsNone(r["encrypted"])
+            self.assertEqual(r["protection_status"], "undetermined")
 if __name__=="__main__":unittest.main()
