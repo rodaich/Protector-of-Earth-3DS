@@ -13,15 +13,15 @@ class Ben10HleCoverageTests(unittest.TestCase):
             hle = root / "core" / "src" / "hle"
             hle.mkdir(parents=True)
             (hle / "threadman.cpp").write_text(
-                'runtime.register_hle("sceCtrl", 0x12345678u, handler);\\n'
+                'runtime.register_hle("sceCtrl", 0x12345678u, handler);\n'
                 'const auto reg = [&runtime](std::uint32_t nid, HleFunction fn) { '
-                'runtime.register_hle("ThreadManForUser", nid, std::move(fn)); };\\n'
-                'reg(0xABCDEF01u, fn);\\n'
-                'for (const auto nid : {0x11111111u, 0x22222222u}) { reg(nid, fn); }\\n',
+                'runtime.register_hle("ThreadManForUser", nid, std::move(fn)); };\n'
+                'reg(0xABCDEF01u, fn);\n'
+                'for (const auto nid : {0x11111111u, 0x22222222u}) { reg(nid, fn); }\n',
                 encoding="utf-8",
             )
             (hle / "hle_modules.cpp").write_text(
-                'runtime.register_hle("sceImpose", 0x36AA6E91u, handler);\\n',
+                'runtime.register_hle("sceImpose", 0x36AA6E91u, handler);\n',
                 encoding="utf-8",
             )
             reusable, profile, _counts = _read_hle_bindings(root)
@@ -38,11 +38,11 @@ class Ben10HleCoverageTests(unittest.TestCase):
             hle = root / "core" / "src" / "hle"
             hle.mkdir(parents=True)
             (hle / "ctrl.cpp").write_text(
-                'runtime.register_hle("sceCtrl", 0x12345678u, handler);\\n',
+                'runtime.register_hle("sceCtrl", 0x12345678u, handler);\n',
                 encoding="utf-8",
             )
             (hle / "hle_modules.cpp").write_text(
-                'runtime.register_hle("sceImpose", 0x36AA6E91u, handler);\\n',
+                'runtime.register_hle("sceImpose", 0x36AA6E91u, handler);\n',
                 encoding="utf-8",
             )
             boot = root / "BOOT.BIN"
