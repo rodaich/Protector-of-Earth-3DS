@@ -7,7 +7,6 @@ namespace ben10::allegrex {
 namespace {
 constexpr std::uint32_t mask16 = 0xFFFFu;
 std::int32_t sx16(std::uint32_t v) { return static_cast<std::int16_t>(v & mask16); }
-std::uint32_t ror(std::uint32_t v, unsigned n) { return (v >> n) | (v << (32u - n)); }
 
 Fault fail(Cpu &c, Fault f, std::uint32_t pc, std::uint32_t ins) {
     c.fault = f; c.fault_pc = pc; c.fault_instruction = ins; return f;
@@ -83,7 +82,11 @@ Fault step(Cpu &c, const Bus &b) {
         case 0x13: c.lo = a; break;
         case 0x18: { const std::int64_t p = static_cast<std::int64_t>(static_cast<std::int32_t>(a)) * static_cast<std::int32_t>(v); c.lo = static_cast<std::uint32_t>(p); c.hi = static_cast<std::uint32_t>(static_cast<std::uint64_t>(p) >> 32); break; }
         case 0x19: { const std::uint64_t p = static_cast<std::uint64_t>(a) * v; c.lo = static_cast<std::uint32_t>(p); c.hi = static_cast<std::uint32_t>(p >> 32); break; }
-        case 0x1A: if (v) { c.lo = static_cast<std::uint32_t>(static_cast<std::int32_t>(a) / static_cast<std::int32_t>(v)); c.hi = static_cast<std::uint32_t>(static_cast<std::int32_t>(a) % static_cast<std::int32_t>(v)); } break;
+        case 0x1A: if (v) {
+            const std::int32_t lhs = static_cast<std::int32_t>(a), rhs = static_cast<std::int32_t>(v);
+            if (lhs == std::numeric_limits<std::int32_t>::min() && rhs == -1) { c.lo = a; c.hi = 0; }
+            else { c.lo = static_cast<std::uint32_t>(lhs / rhs); c.hi = static_cast<std::uint32_t>(lhs % rhs); }
+        } break;
         case 0x1B: if (v) { c.lo = a / v; c.hi = a % v; } break;
         case 0x20: { std::int32_t x; if (overflow_add(static_cast<std::int32_t>(a), static_cast<std::int32_t>(v), x)) return fail(c, Fault::ArithmeticOverflow, pc, ins); result = static_cast<std::uint32_t>(x); write_rd = true; break; }
         case 0x21: result = a + v; write_rd = true; break;
@@ -121,7 +124,7 @@ Fault step(Cpu &c, const Bus &b) {
     case 15: result = imm << 16; write_rt = true; break;
     case 32: case 36: // LB / LBU
         address = a + static_cast<std::uint32_t>(simm);
-        if (!b.read8 || !b.read8(b.user, address, reinterpret_cast<std::uint8_t*>(&result))) return load_fault();
+        { std::uint8_t x = 0; if (!b.read8 || !b.read8(b.user, address, &x)) return load_fault(); result = x; }
         if (op == 32) result = static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int8_t>(result)));
         write_rt = true; break;
     case 33: case 37: { // LH / LHU
