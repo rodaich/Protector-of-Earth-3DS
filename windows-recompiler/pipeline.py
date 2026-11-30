@@ -8,6 +8,11 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.inspect_r4_archive import inspect as inspect_r4
 from tools.extract_r4m_textures import extract as extract_r4m_textures
+from tools.extract_r4m_scene import extract as extract_r4m_scene
+from tools.extract_r4m_vertices import extract as extract_r4m_vertices
+from tools.extract_r4m_materials import extract as extract_r4m_materials
+from tools.extract_r4m_mesh_candidates import export as export_r4m_mesh
+from tools.split_r4m_candidate_obj import split_and_convert as split_r4m_obj
 from tools.extract_r4s_audio import parse_r4s
 
 def sha256(path: Path):
@@ -51,6 +56,26 @@ def run_pipeline(iso_path: Path, output: Path):
                 manifest=extract_r4m_textures(blocks/"file_info.bin",blocks/"relocations.bin",out)
                 item["texture_records_extracted"]=manifest.get("texture_count",0)
                 item["texture_output"]=str(out.relative_to(workspace))
+                scene_out=workspace/"decoded"/(archive.stem+"_scene")
+                scene=extract_r4m_scene(blocks/"file_info.bin",blocks/"relocations.bin",scene_out)
+                item["scene_instances"]=scene.get("instance_count",0)
+                vertices_out=workspace/"decoded"/(archive.stem+"_vertices")
+                vertices=extract_r4m_vertices(blocks/"file_info.bin",blocks/"relocations.bin",vertices_out)
+                item["candidate_vertex_streams"]=vertices.get("instance_streams_exported",0)
+                item["candidate_vertices"]=vertices.get("total_candidate_vertices",0)
+                materials_out=workspace/"decoded"/(archive.stem+"_materials")
+                materials=extract_r4m_materials(blocks/"file_info.bin",blocks/"relocations.bin",materials_out)
+                mesh_out=workspace/"decoded"/(archive.stem+"_mesh_candidates")
+                mesh=export_r4m_mesh(blocks/"file_info.bin",blocks/"relocations.bin",mesh_out,
+                    materials_out/"material_texture_map.json",out/"textures_manifest.json",out)
+                item["candidate_mesh_objects"]=mesh.get("object_count",0)
+                item["candidate_triangles_hypothesis"]=mesh.get("candidate_triangle_count",0)
+                ppmg_out=workspace/"decoded"/(archive.stem+"_ppmg_candidates")
+                ppmg=split_r4m_obj(mesh_out/"scene_candidate.obj",ppmg_out)
+                item["ppmg_converted"]=ppmg.get("converted_count",0)
+                item["ppmg_skipped"]=ppmg.get("skipped_count",0)
+                item["mesh_status"]="HYPOTHESIS_ONLY_NOT_GAME_VALIDATED"
+                item["candidate_asset_output"]=str(ppmg_out.relative_to(workspace))
             elif kind==".r4s":
                 out=workspace/"r4s"/"r4s_audio"
                 manifest=parse_r4s(archive,out)
