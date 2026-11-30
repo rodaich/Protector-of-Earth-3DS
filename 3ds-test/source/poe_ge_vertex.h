@@ -10,7 +10,7 @@ typedef struct {
     uint32_t vtype;
     size_t stride;
     size_t weight_offset, texcoord_offset, color_offset, normal_offset, position_offset;
-    uint8_t weight_type, weight_count, texcoord_type, color_type, normal_type, position_type;
+    uint8_t weight_type, weight_count, index_type, texcoord_type, color_type, normal_type, position_type;
 } PoeGeVertexLayout;
 
 typedef struct { float u, v; } PoeGeTexcoord;
@@ -29,7 +29,7 @@ typedef enum {
  * and PSP fixed-point interpretation belong to the game/profile layer.
  */
 PoeGeVertexResult poe_ge_vertex_layout(uint32_t vtype, PoeGeVertexLayout *out);
-PoeGeVertexResult poe_ge_decode_vertex(const PoeGeVertexLayout *layout,
+PoeGeVertexResult poe_ge_decode_indices(const PoeGeVertexLayout *layout,\n                                       const uint8_t *index_data, size_t data_size,\n                                       size_t index_count, uint32_t vertex_count,\n                                       uint16_t *out_indices);\nPoeGeVertexResult poe_ge_decode_vertex(const PoeGeVertexLayout *layout,
                                        const uint8_t *data, size_t data_size,
                                        size_t vertex_index,
                                        PoeGeTexcoord *texcoord,
