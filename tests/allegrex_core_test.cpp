@@ -50,6 +50,29 @@ int main() {
     assert(step(cpu,bus)==Fault::MisalignedAccess);
     assert(cpu.fault_pc==0x200 && cpu.fault_instruction==i(35,2,3,0));
 
+    // SYSCALL is a distinct host trap and preserves the encoded 20-bit code.
+    reset(cpu,0x300);
+    put(mem,0x300,(0x12345u << 6) | 0x0Cu);
+    assert(step(cpu,bus)==Fault::Syscall);
+    assert(cpu.trap_code==0x12345u && cpu.fault_pc==0x300);
+
+    // A host syscall callback can handle the trap and resume execution.
+    struct TrapState { unsigned calls=0; std::uint32_t code=0; };
+    TrapState trap;
+    Bus trap_bus=bus;
+    trap_bus.user=&trap;
+    trap_bus.read32=[](void *p,std::uint32_t a,std::uint32_t *v)->bool {
+        auto *t=static_cast<TrapState*>(p); if(a!=0x300u) return false;
+        *v=(0x54321u<<6)|0x0Cu; return true;
+    };
+    trap_bus.syscall=[](void *p,Cpu *c,std::uint32_t code)->bool {
+        auto *t=static_cast<TrapState*>(p); ++t->calls; t->code=code;
+        c->gpr[2]=0x8002013Au; return true;
+    };
+    reset(cpu,0x300);
+    assert(step(cpu,trap_bus)==Fault::None);
+    assert(trap.calls==1 && trap.code==0x54321u && cpu.gpr[2]==0x8002013Au);
+
     std::cout << "Allegrex phase-1 tests passed\\n";
     return 0;
 }
