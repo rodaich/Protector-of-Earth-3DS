@@ -53,12 +53,6 @@ jobs:
         shell: pwsh
         run: python -m compileall -q windows-recompiler tools tests
 
-      - name: Configure and compile reusable Ben 10 PSP HLE core
-        shell: pwsh
-        run: |
-          cmake -S . -B build -DBEN10_BUILD_PSPPRECOMP_TESTS=OFF
-          cmake --build build --target psp_recomp ben10_psp_hle_core --parallel 2
-
       - name: Build Windows GUI and CLI
         shell: pwsh
         run: |
