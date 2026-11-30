@@ -263,6 +263,17 @@ static int load_viewer_texture(int index) {
     viewer_uv_scale[1] = (float)asset.height / (float)asset.gpu_height;
     viewer_texture_loaded = 1;
     viewer_texture_selected = index;
+    /* Rebuild only UV fields so changing the preview texture updates padding scale. */
+    if (player_mesh_loaded && mesh_vbo) {
+        Vertex *dst = (Vertex*)mesh_vbo;
+        for (u32 i = 0; i < player_mesh.triangle_count; ++i)
+            for (u32 j = 0; j < 3; ++j) {
+                const PoeMeshVertex *src = &player_mesh.vertices[player_mesh.triangles[i].index[j]];
+                dst[i*3+j].u = src->uv[0] * viewer_uv_scale[0];
+                dst[i*3+j].v = src->uv[1] * viewer_uv_scale[1];
+            }
+        GSPGPU_FlushDataCache(mesh_vbo, player_mesh.triangle_count * 3 * sizeof(Vertex));
+    }
     poe_texture_free(&asset);
     return 1;
 }
@@ -435,7 +446,7 @@ int main(void) {
         switch (game_state) {
             case STATE_TITLE:
                 if (down & KEY_A) game_state = STATE_LEVELS;
-                if (down & KEY_SELECT) { scan_candidate_meshes(); scan_candidate_textures(); if (viewer_file_count > 0) load_viewer_mesh(0); if (viewer_texture_count > 0) load_viewer_texture(0); game_state = STATE_MESH_VIEWER; }
+                if (down & KEY_SELECT) { scan_candidate_meshes(); scan_candidate_textures(); if (viewer_texture_count > 0) load_viewer_texture(0); if (viewer_file_count > 0) load_viewer_mesh(0); game_state = STATE_MESH_VIEWER; }
                 break;
             case STATE_LEVELS:
                 if (down & KEY_UP) selected_stage = (selected_stage + 2) % 3;
