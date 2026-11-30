@@ -29,7 +29,8 @@ PoeGeVertexResult poe_ge_vertex_layout(uint32_t vtype,PoeGeVertexLayout*out){
     (l.texcoord_type && !scalar_size(l.texcoord_type)) ||
     (l.normal_type && !scalar_size(l.normal_type)) ||
     (l.weight_type && !scalar_size(l.weight_type)))return POE_GE_VERTEX_UNSUPPORTED_FORMAT;
- if(l.color_type!=0u && (l.color_type<4u || l.color_type>7u))return POE_GE_VERTEX_UNSUPPORTED_FORMAT;\n if(l.index_type==3u)return POE_GE_VERTEX_UNSUPPORTED_FORMAT;
+ if(l.color_type!=0u && (l.color_type<4u || l.color_type>7u))return POE_GE_VERTEX_UNSUPPORTED_FORMAT;
+ if(l.index_type==3u)return POE_GE_VERTEX_UNSUPPORTED_FORMAT;
  l.weight_offset=n;if(l.weight_type){s=scalar_size(l.weight_type);if(!add_size(&n,s*l.weight_count))return POE_GE_VERTEX_UNSUPPORTED_FORMAT;}
  l.texcoord_offset=n;if(l.texcoord_type&&!add_size(&n,scalar_size(l.texcoord_type)*2u))return POE_GE_VERTEX_UNSUPPORTED_FORMAT;
  l.color_offset=n;if(l.color_type&&!add_size(&n,l.color_type==7u?4u:2u))return POE_GE_VERTEX_UNSUPPORTED_FORMAT;
@@ -53,7 +54,8 @@ PoeGeVertexResult poe_ge_decode_indices(const PoeGeVertexLayout*l,const uint8_t*
  for(i=0;i<count;i++)out[i]=l->index_type==1u?(uint16_t)data[i]:rd16(data+i*2u);
  return POE_GE_VERTEX_OK;
 }
-\nPoeGeVertexResult poe_ge_decode_vertex(const PoeGeVertexLayout*l,const uint8_t*data,size_t size,size_t index,
+
+PoeGeVertexResult poe_ge_decode_vertex(const PoeGeVertexLayout*l,const uint8_t*data,size_t size,size_t index,
  PoeGeTexcoord*uv,PoeGeColor*rgba,PoeGeVec3*normal,PoeGeVec3*position){
  size_t offset;float v[3];
  if(!l||!data||l->stride==0u||!position)return POE_GE_VERTEX_INVALID_ARGUMENT;
