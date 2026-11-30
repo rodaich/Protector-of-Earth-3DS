@@ -38,6 +38,8 @@ class R4MSceneReferenceCrosscheckTests(unittest.TestCase):
             report = analyze(scene, materials, root / "out")
             self.assertEqual(report["matched_word_occurrence_count"], 7)
             self.assertEqual(report["cross_instance_reference_candidate_count"], 1)
+            self.assertEqual(report["field_evidence"][11]["assessment"], "OBJECT_DESCRIPTOR_REFERENCE_CONFIRMED_IN_SAMPLE")
+            self.assertEqual(report["field_evidence"][11]["self_object_descriptor_match_count"], 2)
             cross = [r for r in report["matched_occurrences"]
                      if r["instance_index"] == 1 and r["word_index"] == 2][0]
             self.assertIn("instance_record", cross["matched_reference_kinds"])
