@@ -80,6 +80,7 @@ without confirming the imported library, firmware version and call-site ABI.
   entry point and excludes P3P3DS's title-specific aggregator.
 - The seven local handlers cover RTC tick/local clock, system time, interrupt suspend/resume, total free memory and compiled SDK version. They compile, but are not yet runtime-validated.
 - The HLE core is **not yet connected to a complete Ben 10 execution runner**.
+- The test GE executor now reports SIGNAL/FINISH markers at END boundaries, but the PSP GE signal behavior modes and asynchronous interrupt scheduler are not implemented yet.
 - Missing imports, dynamic PRX module imports, module-specific arguments,
   Allegrex/VFPU behavior, GE rendering and the 3DS platform bootstrap remain
   outstanding.
