@@ -40,6 +40,19 @@ PoeGeVertexResult poe_ge_vertex_layout(uint32_t vtype,PoeGeVertexLayout*out){
 }
 
 
+PoeGeVertexResult poe_ge_decode_weights(const PoeGeVertexLayout*l,const uint8_t*data,size_t size,
+ size_t index,float*out,size_t capacity){
+ size_t offset,i,s;
+ if(!l||(!data&&l->weight_type)||(!out&&l->weight_type))return POE_GE_VERTEX_INVALID_ARGUMENT;
+ if(!l->weight_type)return POE_GE_VERTEX_OK;
+ if(capacity<l->weight_count||index>SIZE_MAX/l->stride)return POE_GE_VERTEX_INVALID_ARGUMENT;
+ offset=index*l->stride;
+ if(offset>size||l->stride>size-offset)return POE_GE_VERTEX_OUT_OF_BOUNDS;
+ s=scalar_size(l->weight_type);
+ for(i=0;i<l->weight_count;i++)out[i]=component(data+offset+l->weight_offset+i*s,l->weight_type);
+ return POE_GE_VERTEX_OK;
+}
+
 PoeGeVertexResult poe_ge_decode_indices(const PoeGeVertexLayout*l,const uint8_t*data,size_t size,
  size_t count,uint32_t vertices,uint16_t*out){
  size_t i,bytes;
