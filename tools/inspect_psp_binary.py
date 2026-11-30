@@ -72,9 +72,39 @@ def inspect_psp_binary(path: Path) -> dict:
             if n<len(table):
                 end=table.find(b"\0",n)
                 sec["name"]=table[n:end if end>=0 else len(table)].decode("ascii","replace")
+    symbols=[]
+    relocations=[]
+    import_sections=[]
+    for sec in sections:
+        if sec.get("name","") in (".lib.stub",".lib.ent",".rodata.sceModuleInfo",".sceStub.text",".sceStub.rodata"):
+            import_sections.append({"name":sec["name"],"offset":sec["offset"],"size":sec["size"]})
+        if sec["type"] in (2,11):
+            if sec["link"]>=len(shdrs) or sec["entsize"]<16 or sec["entsize"]==0:
+                raise PspBinaryError("Invalid ELF symbol table linkage/entry size")
+            strrow=shdrs[sec["link"]]
+            strings=raw[strrow[4]:strrow[4]+strrow[5]]
+            if sec["size"]%sec["entsize"]:
+                raise PspBinaryError("ELF symbol table size is not entry-aligned")
+            for pos in range(sec["offset"],sec["offset"]+sec["size"],sec["entsize"]):
+                name_off,value,size,info,other,shndx=struct.unpack_from("<IIIBBH",raw,pos)
+                if name_off>=len(strings): name=""
+                else:
+                    end=strings.find(b"\\0",name_off)
+                    name=strings[name_off:end if end>=0 else len(strings)].decode("ascii","replace")
+                if name:
+                    symbols.append({"name":name,"value":value,"size":size,"binding":info>>4,"type":info&15,"section_index":shndx})
+        if sec["type"] in (4,9):
+            entry_size=12 if sec["type"]==4 else 8
+            if sec["entsize"] not in (0,entry_size) or sec["size"]%entry_size:
+                raise PspBinaryError("Invalid MIPS relocation table size")
+            for pos in range(sec["offset"],sec["offset"]+sec["size"],entry_size):
+                address,info=struct.unpack_from("<II",raw,pos)
+                addend=struct.unpack_from("<i",raw,pos+8)[0] if sec["type"]==4 else None
+                relocations.append({"section_index":sec["index"],"offset":address,"symbol_index":info>>8,
+                                    "type":info&0xff,"addend":addend})
     result.update(format="ELF32",architecture="MIPS" if machine==8 else f"EM_{machine}",
                   elf_type=etype,entry=entry,flags=f"0x{flags:08x}",encrypted=False,
-                  loadable=machine==8 and bool(segments),segments=segments,sections=sections)
+                  loadable=machine==8 and bool(segments),segments=segments,sections=sections,\n                  symbols=symbols,relocations=relocations,psp_import_sections=import_sections)
     if machine!=8: result["warnings"].append("ELF machine is not EM_MIPS.")
     if machine==8 and etype==3: result["warnings"].append("ET_DYN/PRX-style ELF may require PSP relocations and imports before execution.")
     if not segments: result["warnings"].append("No program segments found.")
