@@ -108,3 +108,14 @@ A composição final não deve copiar a apresentação de Persona 3 Portable. Re
 - Foi acrescentada a suíte `windows-recompiler/tests/test_psp_binary.py` com ELF32 sintético para testar leitura de símbolo e rejeição de tabelas/nomes malformados.
 - A execução do workflow `Test Windows ISO recompiler` para esta alteração confirmou os testes unitários e a compilação Python; o empacotamento EXE ainda está sendo finalizado no momento desta atualização.
 - Isso melhora a porta de entrada para análise de um ELF descriptografado. Não implementa decriptação, parser completo de PRX, resolução de NIDs nem geração AOT.
+
+
+## Evidência do executável principal fornecida para análise
+
+O relatório de auditoria do conjunto ULUS10307 identifica `PSP_GAME/SYSDIR/BOOT.BIN` como ELF32 little-endian MIPS, com tipo ELF decimal `65440` (`0xFFA0`, perfil PSP PRX), entry point `611540` (`0x95594`) e dois segmentos `PT_LOAD`:
+- segmento 1: VMA `0x00000000`, 1.101.544 bytes em arquivo/memória;
+- segmento 2: VMA `0x0010C9A8`, 8.276 bytes em arquivo e 664.928 bytes em memória.
+
+Isso é uma descoberta mais útil do que a assinatura PRX isolada do EBOOT: há um ELF MIPS estruturado no BOOT.BIN que pode alimentar a próxima etapa de análise. Contudo, o relatório atual não encontrou tabela de símbolos nem relocations, e o tipo `ET_SCE_PRX` não equivale a um ELF `ET_EXEC` pronto para execução. O pipeline ainda precisa validar imports/NIDs, relocations e inicialização PSP antes de qualquer AOT confiável. O EBOOT.BIN principal continua registrado como contêiner `~PSP` sem estado de descriptografia confirmado.
+
+O inspetor agora nomeia explicitamente o tipo `ET_SCE_PRX`, separa a presença de segmentos de `execution_ready` e não promove um PRX relocável a executável pronto.
