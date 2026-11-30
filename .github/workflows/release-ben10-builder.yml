@@ -89,8 +89,10 @@ jobs:
           Ben 10 BOOT.BIN sample: 38,312 of 38,312 relocations processed, with no
           unsupported or invalid targets. It also includes the compiled reusable
           PSP HLE core from the pinned P3P3DS source and a Ben 10 import audit:
-          135 candidate matches, 4 P3P-specific entries excluded and 56 imports
-          still needing implementations. Windows Builder GUI/CLI, source, tests,
+          136 candidate upstream matches plus 7 compiled Ben 10-native handlers,
+          6 P3P-specific entries excluded and 46 imports still needing implementations.
+          The pinned NID catalog resolves 193 names and leaves 2 unresolved.
+          Windows Builder GUI/CLI, source, tests,
           documentation and PSPRecomp AOT tooling are included.
 
           It does NOT contain a playable Ben 10 3DSX or CIA. The title-specific PSP HLE,
