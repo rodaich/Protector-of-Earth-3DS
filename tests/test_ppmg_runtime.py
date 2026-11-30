@@ -41,6 +41,16 @@ class PpmgRuntimeTests(unittest.TestCase):
             bad.write_bytes(data)
             subprocess.run([str(exe), str(bad), "reject"], check=True, capture_output=True, text=True)
 
+            truncated = root / "truncated.ppmg"
+            truncated.write_bytes(mesh.read_bytes()[:-1])
+            subprocess.run([str(exe), str(truncated), "reject"], check=True,
+                           capture_output=True, text=True)
+
+            trailing = root / "trailing.ppmg"
+            trailing.write_bytes(mesh.read_bytes() + b"EXTRA")
+            subprocess.run([str(exe), str(trailing), "reject"], check=True,
+                           capture_output=True, text=True)
+
 
 if __name__ == "__main__":
     unittest.main()
