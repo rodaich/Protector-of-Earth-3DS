@@ -6,7 +6,7 @@ namespace ben10::allegrex {
 
 enum class Fault : std::uint8_t {
     None, Fetch, Load, Store, ReservedInstruction, ArithmeticOverflow,
-    MisalignedAccess, BranchInDelaySlot, Syscall, Breakpoint
+    MisalignedAccess, MisalignedStore, BranchInDelaySlot, Syscall, Breakpoint
 };
 
 struct Cpu;
