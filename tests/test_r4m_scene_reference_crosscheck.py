@@ -16,11 +16,13 @@ class R4MSceneReferenceCrosscheckTests(unittest.TestCase):
             words_a[0] = "0x00000100"
             words_a[1] = "0x00000200"
             words_a[2] = "0x00000300"
+            words_a[11] = "0x00000200"
             words_b = ["0"] * 12
             words_b[0] = "0x00000130"
             words_b[1] = "0x00000200"
             words_b[2] = "0x00000100"
             words_b[3] = "0x00000400"
+            words_b[11] = "0x00000400"
             scene.write_text(json.dumps({"instance_record_bytes": 0x30, "instances": [
                 {"name": "A", "instance_offset": 0x100, "object_offset": 0x200,
                  "instance_record_words": words_a},
