@@ -15,7 +15,7 @@ PoeGeResult poe_ge_audit_words(const uint32_t *words,size_t count,size_t limit,P
  if(count>limit) return POE_GE_COMMAND_LIMIT;
  for(i=0;i<count;i++){ uint32_t w=words[i],op=w>>24,p=w&0x00FFFFFFu; out->command_count++; out->opcode_count[op]++;
   switch(op){ case GE_VADDR: out->last_vertex_address=p; break; case GE_IADDR: out->last_index_address=p; break; case GE_VTYPE: out->last_vertex_type=p; break;
-  case GE_PRIM: out->last_primitive_type=p&7u; out->last_primitive_vertices=(p>>16)&0xFFu; out->primitive_count++; out->total_primitive_vertices+=out->last_primitive_vertices; break;
+  case GE_PRIM: out->last_primitive_type=(p>>16)&7u; out->last_primitive_vertices=p&0xFFFFu; out->primitive_count++; out->total_primitive_vertices+=out->last_primitive_vertices; break;
   case GE_JUMP: case GE_BJUMP: case GE_CALL: case GE_RET: out->control_flow_commands++; break;
   case GE_END: out->end_seen=1; break; case GE_FINISH: out->finish_seen=1; break; default: break; }
  }
