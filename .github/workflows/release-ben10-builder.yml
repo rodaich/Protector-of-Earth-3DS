@@ -7,7 +7,9 @@ on:
     paths:
       - ".github/workflows/release-ben10-builder.yml"
       - "windows-recompiler/**"
-      - "tools/psp_prx_inspect.py"\n      - "tools/psp_prx_loader.py"\n      - "tests/test_psp_prx_loader.py"
+      - "tools/psp_prx_inspect.py"
+      - "tools/psp_prx_loader.py"
+      - "tests/test_psp_prx_loader.py"
       - "profiles/ben10/**"
   workflow_dispatch:
 
@@ -33,16 +35,20 @@ jobs:
         shell: pwsh
         run: python -m unittest discover -s windows-recompiler/tests -v
 
-      - name: PRX loader tests\n        shell: pwsh\n        run: python -m unittest tests.test_psp_prx_loader -v\n\n      - name: Compile-check Python sources
+      - name: Run PSP PRX loader tests
         shell: pwsh
-        run: python -m compileall -q windows-recompiler tools
+        run: python -m unittest discover -s tests -p test_psp_prx_loader.py -v
+
+      - name: Compile-check Python sources
+        shell: pwsh
+        run: python -m compileall -q windows-recompiler tools tests
 
       - name: Build Windows GUI and CLI
         shell: pwsh
         run: |
           python -m pip install --upgrade pip pyinstaller
           pyinstaller --noconfirm --clean --paths . --hidden-import tools.psp_prx_inspect --hidden-import tools.psp_prx_loader --onefile --windowed --name Ben10-3DS-Builder windows-recompiler/builder_gui.py
-          pyinstaller --noconfirm --clean --paths . --hidden-import tools.psp_prx_inspect --onefile --console --name Ben10-3DS-Builder-CLI windows-recompiler/ben10_builder.py
+          pyinstaller --noconfirm --clean --paths . --hidden-import tools.psp_prx_inspect --hidden-import tools.psp_prx_loader --onefile --console --name Ben10-3DS-Builder-CLI windows-recompiler/ben10_builder.py
 
       - name: Package source and documentation
         shell: pwsh
@@ -50,23 +56,24 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Compress-Archive -Path README.md,CMakeLists.txt,.gitmodules,windows-recompiler,tools,profiles,docs,tests,3ds-test -DestinationPath dist/Ben10-3DS-Builder-Source.zip -Force
           @"
-          Ben 10 Native 3DS Builder v0.1.0-prealpha
+          Ben 10 Native 3DS Builder v0.2.0-prealpha
           Built from commit ${{ github.sha }}
 
-          This release packages the Windows Builder (GUI and CLI), source and documentation.
-          It performs ULUS10307 ISO validation, local extraction, PSP ELF/PRX inspection,
-          asset analysis and optional exploratory PSPRecomp AOT generation.
+          This release includes a PSP PRX PT_LOAD loader that applies the currently
+          supported PSP relocations to diagnostic memory images, plus the Windows
+          Builder GUI/CLI, ISO validation, local extraction and PSPRecomp AOT tooling.
 
           It does NOT contain a playable Ben 10 3DSX or CIA. The title-specific PSP HLE,
           Allegrex/VFPU runtime integration, GE-to-PICA200 renderer, verified relocation
-          and load-base validation, game logic and hardware validation remain incomplete.
+          and load-base validation against hardware, game logic and hardware validation
+          remain incomplete.
           "@ | Set-Content -Encoding UTF8 dist/RELEASE-NOTES.txt
 
       - name: Publish prerelease
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ben10-builder-v0.1.0-prealpha
-          name: Ben 10 Native 3DS Builder v0.1.0-prealpha
+          tag_name: ben10-builder-v0.2.0-prealpha
+          name: Ben 10 Native 3DS Builder v0.2.0-prealpha
           target_commitish: ${{ github.sha }}
           prerelease: true
           draft: false
