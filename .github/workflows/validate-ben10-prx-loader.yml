@@ -7,6 +7,7 @@ on:
     paths:
       - "tools/psp_prx_loader.py"
       - "tools/audit_ben10_hle_coverage.py"
+      - "third_party/psp-nid-db/**"
       - "tests/test_audit_ben10_hle_coverage.py"
       - "tests/test_psp_prx_loader.py"
       - ".github/workflows/validate-ben10-prx-loader.yml"
@@ -48,7 +49,7 @@ jobs:
       - name: Audit Ben 10 imports against reusable PSP HLE modules
         shell: pwsh
         run: |
-          python tools/audit_ben10_hle_coverage.py --boot "$env:RUNNER_TEMP\BOOT.BIN" --p3p3ds-root third_party/P3P3DS --output "$env:RUNNER_TEMP\ben10-hle-coverage.json"
+          python tools/audit_ben10_hle_coverage.py --boot "$env:RUNNER_TEMP\BOOT.BIN" --p3p3ds-root third_party/P3P3DS --nid-catalog third_party/psp-nid-db/ppsspp_niddb_combined_and_verified.xml --output "$env:RUNNER_TEMP\ben10-hle-coverage.json"
           Get-Content "$env:RUNNER_TEMP\ben10-hle-coverage.json"
       - name: Upload HLE coverage report only (no game binary)
         uses: actions/upload-artifact@v4
