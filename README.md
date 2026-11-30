@@ -102,7 +102,7 @@ Este projeto não é afiliado nem endossado pela Nintendo, pela desenvolvedora o
 
 O projeto inclui `windows-recompiler/`, com interface Tkinter e CLI para selecionar uma ISO PSP, validar a estrutura ISO-9660 e extrair o conteúdo localmente. O pipeline também chama os leitores BIGB/HVS já existentes e, quando encontra os arquivos correspondentes, valida contêineres R4M/R4S, extrai blocos, gera as texturas R4M e salva os payloads R4S brutos. Consulte [a documentação do recompilador Windows](windows-recompiler/README.md).
 
-**Limite atual:** esse aplicativo é um analisador/extrator real, não um recompilador de jogo completo. A árvore atual do repositório contém as amostras `11_01.r4m` e `11_01.r4s`, mas não contém `EBOOT.BIN`, `BOOT.BIN` nem módulos PRX originais. Sem esses executáveis e os dados completos das fases, não há base técnica para traduzir o código MIPS, mapear NIDs/imports reais, reconstruir scripts/IA ou declarar as fases originais funcionais. Não traduz EBOOT/PRX MIPS, não aplica relocations ainda não decodificadas, não converte áudio cujo codec não foi identificado e não gera CIA/3DSX jogável. A etapa Windows possui workflow próprio de testes e empacotamento; os testes automatizados ainda precisam passar no GitHub Actions antes de considerar esta versão validada em Windows.
+**Limite atual:** esse aplicativo é um analisador/extrator real, não um recompilador de jogo completo. A árvore atual do repositório contém as amostras `11_01.r4m` e `11_01.r4s`, mas não contém `EBOOT.BIN`, `BOOT.BIN` nem módulos PRX originais. Sem esses executáveis e os dados completos das fases, não há base técnica para traduzir o código MIPS, mapear NIDs/imports reais, reconstruir scripts/IA ou declarar as fases originais funcionais. Não traduz EBOOT/PRX MIPS, aplica 38.312 relocations PSP do BOOT.BIN de referência em uma imagem de memória diagnóstica, com load base ainda provisório, não converte áudio cujo codec não foi identificado e não gera CIA/3DSX jogável. A etapa Windows possui workflow próprio de testes e empacotamento; os testes automatizados ainda precisam passar no GitHub Actions antes de considerar esta versão validada em Windows.
 
 ## Reconstrução PSP → ARM11/PICA200: ferramentas e compatibilidade
 
@@ -129,3 +129,12 @@ substitui o perfil de runtime Ben 10, os bindings HLE, o bootstrap, a validaçã
 do renderer GE/Citro3D ou a integração dos recursos. O CIA só deve ser empacotado
 depois de existir um executável 3DS funcional. A extensão/formato dos arquivos
 “CMG” ainda precisa ser especificada.
+
+
+## Recompilação PSP e HLE — etapa atual
+
+O Builder agora possui um carregador PRX que aplica as 38.312 relocations identificadas no BOOT.BIN de referência, gerando imagens PT_LOAD separadas e relatório, sem modificar o executável original. A validação automatizada confirmou 38.312/38.312 processadas, sem relocations desconhecidas ou alvos inválidos.
+
+Também foi integrado um alvo CMake `ben10_psp_hle_core` que compila os módulos HLE reutilizáveis do submodule MIT P3P3DS. A função `ben10::register_psp_hle_modules()` evita o agregador com patches exclusivos de Persona 3 Portable. A auditoria estática encontrou 135 de 195 imports com correspondência candidata no mesmo nome de biblioteca; quatro correspondências são específicas de Persona 3 e foram excluídas, e 56 imports ainda não têm handler no código HLE auditado.
+
+Consulte [o plano e a cobertura HLE do Ben 10](docs/ben10-hle-integration.md). **O core HLE ainda não está conectado ao runner de gameplay**, o load base não foi validado em hardware e ainda não há 3DSX/CIA jogável. A compilação do core e os matches estáticos são etapas de integração, não comprovação de execução do jogo.
