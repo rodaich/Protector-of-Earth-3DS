@@ -1,4 +1,5 @@
 #include "poe_ge_pipeline.h"
+#include "poe_ge_primitive.h"
 #include <stdlib.h>
 #include <string.h>
 #define MAX_VERTEX_STRIDE 128u
