@@ -5,6 +5,7 @@ on:
     paths:
       - 'CMakeLists.txt'
       - 'runtime/ben10/**'
+      - 'tests/**'
       - '.gitmodules'
       - 'profiles/ben10/**'
       - 'third_party/P3P3DS'
@@ -13,6 +14,8 @@ on:
     branches: [main]
     paths:
       - 'CMakeLists.txt'
+      - 'runtime/ben10/**'
+      - 'tests/**'
       - '.gitmodules'
       - 'profiles/ben10/**'
       - 'third_party/P3P3DS'
