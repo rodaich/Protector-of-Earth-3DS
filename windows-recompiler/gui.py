@@ -37,11 +37,11 @@ class App(tk.Tk):
         if not self.iso.get(): messagebox.showwarning("ISO necessária","Selecione a ISO."); return
         self.run.configure(state="disabled")
         self.log.insert("end","Iniciando leitura...\n")
-        threading.Thread(target=self.worker,daemon=True).start()
-    def worker(self):
+        threading.Thread(target=self.worker,args=(Path(self.iso.get()),Path(self.out.get())),daemon=True).start()
+    def worker(self, iso_path, output_path):
         try:
-            r=run_pipeline(Path(self.iso.get()),Path(self.out.get()))
-            msg=f"Status: {r['pipeline_status']}\nArquivos extraídos: {r['extracted_file_count']}\nRelatório: {Path(self.out.get())/'analysis-report.json'}\n"
+            r=run_pipeline(iso_path,output_path)
+            msg=f"Status: {r['pipeline_status']}\nArquivos extraídos: {r['extracted_file_count']}\nRelatório: {output_path/'analysis-report.json'}\n"
             if r["missing_required"]: msg+="Arquivos obrigatórios ausentes: "+", ".join(r["missing_required"])+"\n"
             msg+="Build de jogo 3DS: ainda não implementada.\n"
             self.after(0,lambda:self.log.insert("end",msg))
