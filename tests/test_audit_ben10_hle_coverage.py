@@ -20,6 +20,15 @@ class Ben10HleCoverageTests(unittest.TestCase):
                 'for (const auto nid : {0x11111111u, 0x22222222u}) { reg(nid, fn); }\n',
                 encoding="utf-8",
             )
+            (hle / "utils.cpp").write_text(
+                'for (const auto nid : {0x617F3FE6u, 0xD97F94D8u}) { runtime.register_hle("sceDmac", nid, handler); }\n',
+                encoding="utf-8",
+            )
+            (hle / "display.cpp").write_text(
+                'const struct { std::uint32_t nid; bool callbacks; } waits[] = {{0x984C27E7u, false}};\n'
+                'for (const auto wait : waits) { runtime.register_hle("sceDisplay", wait.nid, handler); }\n',
+                encoding="utf-8",
+            )
             (hle / "modulemgr.cpp").write_text(
                 'runtime.register_hle("ModuleMgrForUser", 0xD8B73127u, handler);\n',
                 encoding="utf-8",
@@ -33,6 +42,9 @@ class Ben10HleCoverageTests(unittest.TestCase):
             self.assertIn(("ThreadManForUser", 0xABCDEF01), reusable)
             self.assertIn(("ThreadManForUser", 0x11111111), reusable)
             self.assertIn(("ThreadManForUser", 0x22222222), reusable)
+            self.assertIn(("sceDmac", 0x617F3FE6), reusable)
+            self.assertIn(("sceDmac", 0xD97F94D8), reusable)
+            self.assertIn(("sceDisplay", 0x984C27E7), reusable)
             self.assertIn(("sceImpose", 0x36AA6E91), profile)
             self.assertNotIn(("sceImpose", 0x36AA6E91), reusable)
             self.assertIn(("ModuleMgrForUser", 0xD8B73127), profile)
