@@ -334,6 +334,26 @@ static int load_viewer_mesh(int index) {
     return 1;
 }
 
+static void save_viewer_texture_assignment(void) {
+    if (viewer_selected < 0 || viewer_selected >= viewer_file_count ||
+        viewer_texture_selected < 0 || viewer_texture_selected >= viewer_texture_count) {
+        snprintf(viewer_message, sizeof(viewer_message), "Selecione uma malha e uma textura");
+        return;
+    }
+    FILE *f = fopen("sdmc:/3ds/ben10/candidates/visual_texture_assignments.tsv", "a+");
+    if (!f) {
+        snprintf(viewer_message, sizeof(viewer_message), "Falha ao salvar atribuicao no SD");
+        return;
+    }
+    fseek(f, 0, SEEK_END);
+    if (ftell(f) == 0)
+        fputs("mesh_file\\ttexture_file\\tstatus\\n", f);
+    fprintf(f, "%s\\t%s\\tVISUAL_MATCH_CONFIRMED_BY_USER\\n",
+            viewer_files[viewer_selected], viewer_textures[viewer_texture_selected]);
+    fclose(f);
+    snprintf(viewer_message, sizeof(viewer_message), "Vinculo visual salvo em visual_texture_assignments.tsv");
+}
+
 static void draw_viewer_mesh(void) {
     if (!player_mesh_loaded || !mesh_vbo) return;
     C3D_Mtx model;
@@ -473,6 +493,7 @@ int main(void) {
                 if (down & KEY_RIGHT && viewer_file_count > 0) load_viewer_mesh((viewer_selected + 1) % viewer_file_count);
                 if (down & KEY_X && viewer_texture_count > 0) load_viewer_texture((viewer_texture_selected + viewer_texture_count - 1) % viewer_texture_count);
                 if (down & KEY_Y && viewer_texture_count > 0) load_viewer_texture((viewer_texture_selected + 1) % viewer_texture_count);
+                if (down & KEY_A) save_viewer_texture_assignment();
                 if (held & KEY_UP) viewer_pitch -= 1.8f * dt;
                 if (held & KEY_DOWN) viewer_pitch += 1.8f * dt;
                 if (held & KEY_L) viewer_zoom = fmaxf(0.2f, viewer_zoom - 1.2f * dt);
@@ -508,7 +529,7 @@ int main(void) {
                 if (viewer_texture_selected >= 0 && viewer_texture_selected < viewer_texture_count)
                     printf("Textura: %d/%d %s\n", viewer_texture_selected + 1, viewer_texture_count, viewer_textures[viewer_texture_selected]);
                 else printf("Textura: sem textura (%d candidatas)\n", viewer_texture_count);
-                printf("\nD-Pad esquerda/direita: malha\nX/Y: textura anterior/proxima\nCircle Pad: rotacionar\nL/R: zoom\nB: voltar ao menu\n");
+                printf("\nD-Pad: malha | X/Y: textura\nA: salvar vinculo visual escolhido\nCircle Pad: rotacionar | L/R: zoom\nB: voltar ao menu\n");
             } else if (game_state == STATE_TITLE) {
                 printf("========== MENU PRINCIPAL =========\n\n");
                 printf("          BEN 10\n     PROTECTOR OF EARTH\n\n");
