@@ -57,6 +57,8 @@ def stage(ppmg_dir: Path, pica_dir: Path, mapping_path: Path, output: Path) -> d
         "On the 3DS test harness title screen, press SELECT to open the mesh viewer.\n"
         "D-Pad left/right selects a mesh; X/Y selects a texture; A appends a manual visual match to visual_texture_assignments.tsv; Circle Pad rotates; L/R zoom; B exits.\n"
         "Texture selection is manual and does not establish a verified material assignment.\n"
+        "After confirming matches, copy visual_texture_assignments.tsv from this folder back into the same output folder before rerunning rebuild_repository_samples.py.\n"
+        "The rebuild imports only rows marked VISUAL_MATCH_CONFIRMED_BY_USER and keeps them separate from material-derived candidates.\n"
         "assets.tsv preserves each mesh material ID. Texture assignments are intentionally blank.\n"
         "Do not rename or assign textures as the player until the object/material is visually verified.\n"
         "Mesh topology, coordinate system, texture decoding and UV interpretation remain experimental.\n",
@@ -71,6 +73,7 @@ def stage(ppmg_dir: Path, pica_dir: Path, mapping_path: Path, output: Path) -> d
         "texture_assignments": 0,
         "assignment_policy": "manual visual verification required; no guessed player material",
         "mapping_objects_with_texture_candidates": mapping.get("objects_with_texture_candidates", 0),
+        "user_visual_confirmations": mapping.get("objects_with_user_visual_confirmation", 0),
     }
     (output / "candidate_package_manifest.json").write_text(
         json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
