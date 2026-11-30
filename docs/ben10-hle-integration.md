@@ -7,11 +7,12 @@ now compiles its reusable PSP HLE/core source list into
 `ben10_psp_hle_core` and exposes `ben10::register_psp_hle_modules()`.
 
 The Ben 10 registration function calls the individual HLE module registrars
-for SysMem, ThreadMan, display, GE, UMD, audio, IoFileMgr, ModuleMgr, SAS,
-MPEG, utility, utils and controller services. It deliberately does not call
+for SysMem, ThreadMan, display, GE, UMD, audio, IoFileMgr, SAS, MPEG,
+utility, utils and controller services. It deliberately does not call
 P3P3DS's `register_all_hle_modules()`, because that aggregator also installs
-one-off Persona 3 Portable "first frame" overrides. The P3P3DS HLE aggregator
-source file is excluded from the Ben 10 library target.
+one-off Persona 3 Portable "first frame" overrides. Both that aggregator and
+the P3P3DS ModuleMgr implementation are excluded from the Ben 10 library:
+ModuleMgr contains a Persona 3-specific dynamic-module whitelist.
 
 The source remains in the pinned submodule; this project does not copy or
 modify upstream files. The submodule's MIT license is retained.
