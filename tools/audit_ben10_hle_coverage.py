@@ -8,6 +8,7 @@ The P3P3DS aggregator and its P3P-specific module manager are reported separatel
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -18,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.psp_prx_inspect import inspect_file
+from tools.resolve_psp_nids import parse_catalog
 
 DIRECT = re.compile(
     r'register_hle\s*\(\s*"([^"]+)"\s*,\s*(0x[0-9a-fA-F]+)u?'
@@ -81,8 +83,19 @@ def _read_ben10_imports(boot_path: Path):
     return report, imports
 
 
-def audit(boot_path: Path, p3p3ds_root: Path) -> dict:
+def audit(boot_path: Path, p3p3ds_root: Path, nid_catalog_path: Path | None = None) -> dict:
     source_report, imports = _read_ben10_imports(boot_path)
+    catalog = parse_catalog(nid_catalog_path) if nid_catalog_path else {}
+    catalog_info = None
+    if nid_catalog_path:
+        catalog_bytes = nid_catalog_path.read_bytes()
+        catalog_info = {
+            "source": "pspdev/psp-ghidra-scripts/ppsspp_niddb_combined_and_verified.xml",
+            "source_blob_sha": "bcd734e8a44d6fe84a906236c95fb41a529bca13",
+            "sha256": hashlib.sha256(catalog_bytes).hexdigest(),
+            "unique_nid_count": len(catalog),
+            "note": "Global NID names are candidates, not library-specific proof; collisions remain ambiguous.",
+        }
     reusable, profile_specific, by_source = _read_hle_bindings(p3p3ds_root)
     all_upstream = reusable | profile_specific
 
@@ -99,10 +112,15 @@ def audit(boot_path: Path, p3p3ds_root: Path) -> dict:
         else:
             status = "NO_UPSTREAM_HLE_MATCH"
         summary[status] += 1
+        names = catalog.get(nid, [])
+        name_resolution = "unresolved" if not names else ("single_candidate" if len(names) == 1 else "ambiguous")
+        summary["nid_name_" + name_resolution] += 1
         rows.append({
             "library": library,
             "nid": f"0x{nid:08X}",
             "kind": kind,
+            "name_candidates": names,
+            "name_resolution": name_resolution,
             "status": status,
         })
 
@@ -127,6 +145,7 @@ def audit(boot_path: Path, p3p3ds_root: Path) -> dict:
         "import_total": len(imports),
         "unique_library_nid_pairs": len({(lib, nid) for lib, nid, _kind in imports}),
         "summary": dict(sorted(summary.items())),
+        "nid_catalog": catalog_info,
         "by_library": by_library,
         "source_registration_counts": by_source,
         "imports": rows,
@@ -144,9 +163,10 @@ def main() -> int:
     parser.add_argument("--boot", required=True, type=Path)
     parser.add_argument("--p3p3ds-root", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--nid-catalog", type=Path, help="Optional pinned global PSP NID XML catalog")
     args = parser.parse_args()
     try:
-        result = audit(args.boot, args.p3p3ds_root)
+        result = audit(args.boot, args.p3p3ds_root, args.nid_catalog)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         print(json.dumps({
