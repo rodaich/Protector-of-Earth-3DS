@@ -9,20 +9,23 @@
 - BJUMP is explicitly rejected until SIGNAL/condition semantics are implemented.
 - VTYPE layout calculation and bounded decoding for UV, color (5650/5551/4444/8888), normals and positions, including signed 8/16-bit and float components.
 - Vertex stride and each attribute offset are calculated with overflow checks; indexed vertex reads are bounds-checked.
+- Triangle list, strip and fan assembly, with strip winding alternation and complete index validation before callbacks.
+- MVP transform to clip/NDC coordinates, homogeneous divide, clip-code generation and explicit viewport mapping; non-finite values and near-zero W are rejected.
 
 The address resolver is injected by the PSP memory/runtime layer. This avoids assuming that the low 24-bit command payload is a complete host pointer and lets the future implementation correctly apply PSP BASE/OFFSET state.
 
 ## Not yet a renderer
 
-Vertex layout and attribute extraction are now available, but there is still no primitive assembly, matrix-state command mapping, clipping, texture decoding, PICA200 state mapping, Citro3D submission, or image-equivalence test. The integer attribute values are exposed in source numeric units; per-game fixed-point scaling still needs confirmation. The module executes bounded display-list control flow only. No claim of game rendering or visual equivalence is made.
+Primitive assembly and a generic MVP/viewport transform stage are now available. However, GE command registers are not yet decoded into the matrices/viewport state; homogeneous clipping is classified but not polygon-clipped. Texture decoding, PICA200 state mapping, Citro3D submission, and image-equivalence tests remain unimplemented. The integer attribute values are exposed in source numeric units; per-game fixed-point scaling still needs confirmation. The module executes bounded display-list control flow only. No claim of game rendering or visual equivalence is made.
 
 ## Next milestones
 
 1. Implement PSP GE address BASE/OFFSET and SIGNAL/BJUMP semantics against the runtime memory map.
-2. Decode VTYPE and vertex/index streams safely, including PSP packed formats.
-3. Implement GUM matrix state, clipping, viewport/scissor and depth conversion.
-4. Map texture formats/swizzle, palette, wrap/filter and texture combiners.
-5. Map lighting, blending, alpha/depth/stencil tests and primitive assembly.
-6. Submit converted batches through Citro3D and compare deterministic captures.
+2. Decode VTYPE/index streams completely, including weight attributes and packed formats.
+3. Decode GE matrix/viewport/scissor/depth state commands into the transform stage.
+4. Implement polygon clipping and sprite/line/point primitive conversion.
+5. Map texture formats/swizzle, palette, wrap/filter, lighting and texture combiners.
+6. Map blending and alpha/depth/stencil tests, then submit batches through Citro3D.
+7. Compare deterministic captures against a trusted PSP reference.
 
 A milestone is complete only when CPU tests pass and a matching hardware or trusted reference capture demonstrates expected output.
