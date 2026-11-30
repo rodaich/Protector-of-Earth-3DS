@@ -79,8 +79,8 @@ PoeGeExecResult poe_ge_execute_display_list(const PoeGeExecConfig *cfg,PoeGeExec
         case GE_FINISH:
             finish_pending=1;finish_payload=payload;break;
         case GE_END:
-            if(cfg->on_event&&signal_pending){cfg->on_event(cfg->user,POE_GE_EVENT_SIGNAL,signal_payload);out->signals++;signal_pending=0;}
-            if(cfg->on_event&&finish_pending){cfg->on_event(cfg->user,POE_GE_EVENT_FINISH,finish_payload);out->finishes++;finish_pending=0;}
+            if(signal_pending){if(cfg->on_event)cfg->on_event(cfg->user,POE_GE_EVENT_SIGNAL,signal_payload);out->signals++;signal_pending=0;}
+            if(finish_pending){if(cfg->on_event)cfg->on_event(cfg->user,POE_GE_EVENT_FINISH,finish_payload);out->finishes++;finish_pending=0;}
             out->ended=1u;goto done;
         default:
             break;
