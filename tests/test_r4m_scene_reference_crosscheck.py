@@ -19,7 +19,8 @@ class R4MSceneReferenceCrosscheckTests(unittest.TestCase):
             words_b = ["0"] * 12
             words_b[0] = "0x00000130"
             words_b[1] = "0x00000200"
-            words_b[2] = "0x00000400"
+            words_b[2] = "0x00000100"
+            words_b[3] = "0x00000400"
             scene.write_text(json.dumps({"instance_record_bytes": 0x30, "instances": [
                 {"name": "A", "instance_offset": 0x100, "object_offset": 0x200,
                  "instance_record_words": words_a},
@@ -35,10 +36,10 @@ class R4MSceneReferenceCrosscheckTests(unittest.TestCase):
                  "texture_offset": 0x610},
             ]}), encoding="utf-8")
             report = analyze(scene, materials, root / "out")
-            self.assertEqual(report["matched_word_occurrence_count"], 5)
+            self.assertEqual(report["matched_word_occurrence_count"], 7)
             self.assertEqual(report["cross_instance_reference_candidate_count"], 1)
             cross = [r for r in report["matched_occurrences"]
-                     if r["instance_index"] == 1 and r["word_index"] == 1][0]
+                     if r["instance_index"] == 1 and r["word_index"] == 2][0]
             self.assertIn("object_descriptor", cross["matched_reference_kinds"])
             self.assertTrue(cross["is_self_object_offset"])
             self.assertTrue((root / "out" / "scene_instance_reference_crosscheck.json").is_file())
