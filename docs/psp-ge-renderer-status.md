@@ -6,6 +6,7 @@
 - Bounded display-list executor in `poe_ge_exec` with caller-provided PSP address translation and memory reads.
 - Dedicated GE address-state module for BASE (4-bit high address nibble), OFFSETADDR (24-bit value shifted by 8) and ORIGIN (current command address); overflow-safe 32-bit resolution.
 - CALL/RET stack (PSP hardware two-level limit), unconditional JUMP with low two target bits ignored, END termination, command budget and call-depth budget.
+- BBOX callback contract plus conditional BJUMP: branch only when a supplied bounding-box test reports the box outside; unknown results fail safely instead of guessing.
 - Invalid/misaligned target, memory fault, stack underflow/overflow and command-limit reporting.
 - BJUMP is explicitly rejected until SIGNAL/condition semantics are implemented.
 - VTYPE layout calculation and bounded decoding for UV, color (5650/5551/4444/8888), normals and positions, including signed 8/16-bit and float components.
@@ -21,7 +22,7 @@ Primitive assembly and a generic MVP/viewport transform stage are now available.
 
 ## Next milestones
 
-1. Connect the integrated BASE/OFFSET/ORIGIN executor to the runtime memory map and implement SIGNAL/BJUMP semantics.
+1. Connect the integrated address and BBOX callback contracts to the runtime vertex/memory state; implement SIGNAL/FINISH interrupt timing.
 2. Decode VTYPE/index streams completely, including weight attributes and packed formats.
 3. Decode GE matrix/viewport/scissor/depth state commands into the transform stage.
 4. Implement polygon clipping and sprite/line/point primitive conversion.
