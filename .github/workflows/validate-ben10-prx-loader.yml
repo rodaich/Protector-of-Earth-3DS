@@ -6,6 +6,8 @@ on:
       - builder/ben10-native-builder
     paths:
       - "tools/psp_prx_loader.py"
+      - "tools/audit_ben10_hle_coverage.py"
+      - "tests/test_audit_ben10_hle_coverage.py"
       - "tests/test_psp_prx_loader.py"
       - ".github/workflows/validate-ben10-prx-loader.yml"
   workflow_dispatch:
@@ -26,6 +28,10 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Test HLE coverage audit parser
+        shell: pwsh
+        run: python -m unittest discover -s tests -p test_audit_ben10_hle_coverage.py -v
 
       - name: Fetch BOOT.BIN sample from research branch without adding it to release
         shell: pwsh
