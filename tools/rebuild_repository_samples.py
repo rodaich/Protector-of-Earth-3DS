@@ -23,6 +23,7 @@ if str(ROOT) not in sys.path:
 from tools.inspect_r4_archive import inspect as inspect_r4
 from tools.extract_r4m_textures import extract as extract_textures
 from tools.extract_r4m_scene import extract as extract_scene
+from tools.analyze_r4m_scene_spatial import analyze as analyze_scene_spatial
 from tools.extract_r4m_vertices import extract as extract_vertices
 from tools.extract_r4m_materials import extract as extract_materials
 from tools.extract_r4m_mesh_candidates import export as export_mesh_candidates
@@ -124,6 +125,9 @@ def run_repository_samples(repo_root: Path, output: Path) -> dict:
             scene_dir = decoded_root / f"{archive.stem}_scene"
             scene_report = extract_scene(
                 block_dir / "file_info.bin", block_dir / "relocations.bin", scene_dir)
+            scene_spatial_dir = decoded_root / f"{archive.stem}_scene_spatial"
+            scene_spatial_report = analyze_scene_spatial(
+                scene_dir / "scene_instances.json", scene_spatial_dir)
             vertex_dir = decoded_root / f"{archive.stem}_vertices"
             vertex_report = extract_vertices(
                 block_dir / "file_info.bin", block_dir / "relocations.bin", vertex_dir)
@@ -172,6 +176,10 @@ def run_repository_samples(repo_root: Path, output: Path) -> dict:
                 "object_texture_unresolved_instances": len(object_texture_catalog.get("unresolved_instances", [])),
                 "object_texture_catalog_directory": str(catalog_dir.relative_to(output)),
                 "scene_instances": scene_report.get("instance_count", 0),
+                "scene_spatial_valid_coordinates": scene_spatial_report.get("valid_coordinate_count", 0),
+                "scene_spatial_unique_positions": scene_spatial_report.get("unique_position_count", 0),
+                "scene_spatial_duplicate_positions": len(scene_spatial_report.get("duplicate_positions", [])),
+                "scene_spatial_report": str((scene_spatial_dir / "scene_spatial_diagnostics.json").relative_to(output)),
                 "candidate_vertex_streams": vertex_report.get("instance_streams_exported", 0),
                 "candidate_vertices": vertex_report.get("total_candidate_vertices", 0),
                 "material_instances": material_report.get("instance_count", 0),
