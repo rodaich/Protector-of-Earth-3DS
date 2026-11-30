@@ -28,6 +28,8 @@ public:
     bool write16(std::uint32_t address, std::uint16_t value);
     bool write32(std::uint32_t address, std::uint32_t value);
     bool contains(std::uint32_t address, std::size_t length) const;
+    bool write_block(std::uint32_t address, const std::uint8_t *data, std::size_t length);
+    bool zero(std::uint32_t address, std::size_t length);
     std::uint8_t *ram_data() { return ram_.data(); }
     const std::uint8_t *ram_data() const { return ram_.data(); }
     static Bus make_bus(PspMemory &memory);
