@@ -2,6 +2,7 @@
 #define POE_GE_EXEC_H
 #include <stddef.h>
 #include <stdint.h>
+#include "poe_ge_address.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -12,7 +13,8 @@ typedef void (*PoeGeCommandFn)(void *user, uint8_t opcode, uint32_t payload, uin
 
 typedef struct {
     PoeGeReadWordFn read_word;
-    PoeGeResolveTargetFn resolve_target;
+    PoeGeResolveTargetFn resolve_target; /* optional when address_state is supplied */
+    PoeGeAddressState *address_state;
     PoeGeCommandFn on_command;
     void *user;
     uint32_t start_address;
