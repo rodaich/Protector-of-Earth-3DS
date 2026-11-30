@@ -25,6 +25,9 @@ struct Bus {
 
 struct Cpu {
     std::uint32_t gpr[32]{};
+    // Minimal architectural COP0 register bank. Only explicitly implemented
+    // registers/instructions are readable/writable; this is not a full PSP MMU.
+    std::uint32_t cp0[32]{};
     std::uint32_t hi = 0, lo = 0, pc = 0;
     std::uint32_t pending_target = 0;
     bool delay_pending = false;
