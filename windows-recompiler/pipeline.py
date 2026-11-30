@@ -22,6 +22,7 @@ def run_pipeline(iso_path: Path, output: Path):
     workspace=output/"workspace"
     if workspace.exists(): shutil.rmtree(workspace)
     workspace.mkdir(parents=True)
+    (workspace/"decoded").mkdir(parents=True, exist_ok=True)
     reader=Iso9660(iso_path)
     try: files=reader.extract(workspace/"umd")
     finally: reader.close()
