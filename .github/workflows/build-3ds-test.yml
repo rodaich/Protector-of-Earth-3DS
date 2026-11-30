@@ -23,6 +23,21 @@ jobs:
           gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/psp_gum_test.c 3ds-test/source/poe_psp_gum.c -lm -o /tmp/psp-gum-test
           /tmp/psp-gum-test
 
+  rebuild-committed-r4-assets:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Rebuild candidate assets from committed R4M/R4S samples
+        run: python3 tools/rebuild_repository_samples.py --repo-root . --output build/Ben10_Repository_Assets
+      - name: Upload reconstructed asset candidates and report
+        uses: actions/upload-artifact@v4
+        with:
+          name: ben10-repository-asset-candidates
+          path: build/Ben10_Repository_Assets/
+          if-no-files-found: error
+          retention-days: 14
+
   build:
     runs-on: ubuntu-latest
     container:
