@@ -45,6 +45,17 @@ Um PPMG convertido de um objeto candidato pode ser colocado no cartão SD em `/3
 | `tools/extract_r4m_materials.py` | Relaciona objetos, materiais, wrappers e texturas |
 | `tools/extract_r4m_mesh_candidates.py` | Gera OBJ/MTL com hipótese de triangle strip, sem declarar a malha validada |
 | `tools/split_r4m_candidate_obj.py` | Divide por objeto e converte candidatos para PPMG v1, para inspeção no 3DS |
+| `tools/rebuild_repository_samples.py` | Executa a cadeia diretamente sobre os R4M/R4S já versionados, sem exigir ISO |
+
+### Executar sem anexar ISO
+
+O repositório já contém as amostras `11_01.r4m` e `11_01.r4s`. Para reconstruir os candidatos localmente:
+
+```powershell
+py -3 tools/rebuild_repository_samples.py --repo-root . --output build/Ben10_Repository_Assets
+```
+
+O relatório `repository-assets-report.json` e os arquivos exportados serão gravados na pasta de saída. O workflow `Build Nintendo 3DS test harness` também executa essa cadeia automaticamente e publica o resultado como artefato `ben10-repository-asset-candidates`. Isso valida a extração dos arquivos que já estão no GitHub, não a fidelidade visual ou funcional do jogo.
 
 ## O que falta para uma recompilação funcional
 
@@ -70,7 +81,7 @@ Este projeto não é afiliado nem endossado pela Nintendo, pela desenvolvedora o
 
 ## Recompilador Windows (estágio de análise real)
 
-O projeto agora inclui `windows-recompiler/`, com interface Tkinter e CLI para selecionar uma ISO PSP, validar a estrutura ISO-9660 e extrair o conteúdo localmente. O pipeline também chama os leitores BIGB/HVS já existentes e, quando encontra os arquivos correspondentes, valida contêineres R4M/R4S, extrai blocos, gera as texturas R4M e salva os payloads R4S brutos. Consulte [a documentação do recompilador Windows](windows-recompiler/README.md).
+O projeto inclui `windows-recompiler/`, com interface Tkinter e CLI para selecionar uma ISO PSP, validar a estrutura ISO-9660 e extrair o conteúdo localmente. O pipeline também chama os leitores BIGB/HVS já existentes e, quando encontra os arquivos correspondentes, valida contêineres R4M/R4S, extrai blocos, gera as texturas R4M e salva os payloads R4S brutos. Consulte [a documentação do recompilador Windows](windows-recompiler/README.md).
 
 **Limite atual:** esse aplicativo é um analisador/extrator real, não um recompilador de jogo completo. Não traduz EBOOT/PRX MIPS, não aplica relocations ainda não decodificadas, não converte áudio cujo codec não foi identificado e não gera CIA/3DSX jogável. A etapa Windows possui workflow próprio de testes e empacotamento; os testes automatizados ainda precisam passar no GitHub Actions antes de considerar esta versão validada em Windows.
 
