@@ -89,4 +89,8 @@ if(BUILD_TESTING)
     add_executable(ben10_allegrex_core_test tests/allegrex_core_test.cpp)
     target_link_libraries(ben10_allegrex_core_test PRIVATE ben10_allegrex_core)
     add_test(NAME ben10_allegrex_core_test COMMAND ben10_allegrex_core_test)\n\n    add_executable(ben10_psp_memory_test tests/psp_memory_test.cpp)\n    target_link_libraries(ben10_psp_memory_test PRIVATE ben10_allegrex_core)\n    add_test(NAME ben10_psp_memory_test COMMAND ben10_psp_memory_test)
+
+    add_executable(ben10_psp_machine_test tests/psp_machine_test.cpp)
+    target_link_libraries(ben10_psp_machine_test PRIVATE ben10_allegrex_core)
+    add_test(NAME ben10_psp_machine_test COMMAND ben10_psp_machine_test)
 endif()
