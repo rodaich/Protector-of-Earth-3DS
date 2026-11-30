@@ -21,6 +21,7 @@ Projeto independente de pesquisa e desenvolvimento para estudar a adaptação de
 - [x] Runtime de teste nativo com libctru/Citro3D, leitor PPMG v1 e conversor OBJ para PPMG.
 - [x] Visualizador PPMG no 3DS: enumera malhas na pasta candidates/meshes, seleciona os objetos, centraliza/normaliza bounds, permite rotação e zoom.
 - [x] Inspeção manual de texturas PICA200 no visualizador: navegação independente por X/Y, aplicação experimental da textura e ajuste de UV pela dimensão útil/padded.
+- [x] Núcleo genérico de esqueleto/animação no runtime: hierarquia de até 64 ossos, validação de tracks, interpolação linear de TRS, slerp de quaternion e matrizes skinning; testes host incluídos. O formato de rig/animação proprietário do R4M ainda não foi decodificado nem ligado a esse núcleo.
 - [x] Fluxo inicial de interface: menu principal, seleção de três entradas de fase, pausa e tela de conclusão. Apenas Canyon Lookout está habilitada como arena de teste; as outras entradas permanecem bloqueadas até existirem dados reais.
 - [x] Build 3DSX/ELF e testes automatizados passando no GitHub Actions.
 
@@ -75,7 +76,7 @@ A reconstrução offline também gera `decoded/11_01_pica_textures/`, com contê
 
 1. Confirmar o formato de vértice (UV, cor, posição) e a topologia real dos submeshes contra o loader/renderizador original.
 2. Localizar e decodificar índices, normais, transformações, materiais, blend modes e iluminação.
-3. Reconstruir colisões, skeletons, animações, câmera, partículas e scripts de fase.
+3. Decodificar o formato proprietário de rig/animação e alimentar o núcleo genérico `poe_anim.c`; reconstruir também colisões, câmera, partículas e scripts de fase. O núcleo atual é infraestrutura matemática, não uma extração de animações do jogo.
 4. Identificar e decodificar o codec de áudio e relacionar os efeitos às chamadas do jogo.
 5. Mapear a lógica de gameplay, física, IA, combate, progressão e interface.
 6. Implementar os sistemas equivalentes no 3DS, otimizar memória/GPU e validar no Azahar e em hardware New 3DS/Old 3DS.
