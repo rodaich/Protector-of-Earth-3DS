@@ -31,7 +31,7 @@ REG_CALL = re.compile(r'\breg\s*\(\s*(0x[0-9a-fA-F]+)u?\s*[,)]')
 REG_LIST = re.compile(r'for\s*\([^)]*\{([^}]*)\}[^)]*\)\s*\{\s*reg\s*\(\s*nid\b', re.S)
 DIRECT_REG_LIST = re.compile(r'for\s*\([^)]*\{([^}]*)\}[^)]*\)\s*\{\s*runtime\.register_hle\s*\(\s*"([^"]+)"\s*,\s*nid\b', re.S)
 NID_ARRAY = re.compile(r'(?:const\s+)?struct\s*\{[^}]*\bnid\b[^}]*\}\s*(\w+)\[\]\s*=\s*\{(.*?)\};', re.S)
-NID_ARRAY_REGISTER = re.compile(r'register_hle\s*\(\s*"([^"]+)"\s*,\s*(\w+)\.nid\b')
+NID_ARRAY_REGISTER = re.compile(r'for\s*\(\s*(?:const\s+)?(?:auto|[\w:<>]+)\s*&?\s*(\w+)\s*:\s*(\w+)\s*\)\s*\{.*?register_hle\s*\(\s*"([^"]+)"\s*,\s*\1\.nid\b', re.S)
 HEX_NID = re.compile(r'0x[0-9a-fA-F]+')
 
 
@@ -68,7 +68,7 @@ def _read_hle_bindings(p3p3ds_root: Path, ben10_runtime_root: Path | None = None
                 target.add((library, int(token, 16)))
                 by_source[path.name] += 1
 
-        array_libraries = {array_name: library for library, array_name in NID_ARRAY_REGISTER.findall(source)}
+        array_libraries = {array_name: library for _item_name, array_name, library in NID_ARRAY_REGISTER.findall(source)}
         for match in NID_ARRAY.finditer(source):
             array_name, body = match.groups()
             library = array_libraries.get(array_name)
