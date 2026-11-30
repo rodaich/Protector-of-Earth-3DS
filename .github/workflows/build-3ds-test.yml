@@ -48,7 +48,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
       - name: Install Nintendo 3DS development libraries
-        run: dkp-pacman -S --noconfirm 3ds-dev
+        run: dkp-pacman -S --needed --noconfirm 3ds-dev
       - name: Compile 3DSX and ELF
         run: make -C 3ds-test clean all
       - name: Upload test executables
