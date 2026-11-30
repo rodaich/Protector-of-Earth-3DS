@@ -23,10 +23,10 @@ O framework PSPRecomp está sob MIT no repositório de referência. Antes de ven
 
 | Componente P3P3DS / PSPRecomp | Plano Ben 10 | Estado nesta etapa |
 |---|---|---|
-| ELF32/Allegrex decoder + analyzer | Base para análise do executável ULUS10307 | Avaliado no código/documentação upstream; ainda não integrado |
+| ELF32/Allegrex decoder + analyzer | Base para análise do executável ULUS10307 | PSPRecomp pinned integrado e compilado no host; análise AOT do jogo ainda precisa de validação |
 | AOT code generator | Gerar unidades nativas ARM11 a partir do ELF validado | Bloqueado até obter ELF MIPS descriptografado e validado |
-| PRX relocation/import support | Adaptar parser e resolver relocations/NIDs reais do jogo | Requisito obrigatório; não presumir compatibilidade total |
-| PSP HLE kernel | Implementar apenas imports e comportamentos observados no Ben 10 | Ainda não mapeado contra imports do jogo |
+| PRX relocation/import support | Adaptar parser e resolver relocations/NIDs reais do jogo | Loader próprio aplica 38.312/38.312 relocations do BOOT.BIN em imagem diagnóstica; load base provisório. Auditoria de imports executada |
+| PSP HLE kernel | Implementar apenas imports e comportamentos observados no Ben 10 | Core reutilizável P3P3DS compilado sem o agregador Persona 3; 135/195 matches candidatos, 56 imports sem handler e 4 overrides P3P excluídos |
 | VFS / UMD ISO9660 | Reutilizar a ideia de VFS; conectar aos leitores ISO existentes | Parcial: há leitor ISO e extração de recursos, não um VFS PSP runtime |
 | GE command executor | Adaptar comandos efetivamente emitidos pelo Ben 10 | Ainda sem captura/traço de display lists |
 | Software renderer de referência | Usar como oráculo para validar comandos e estados GE | Não integrado |
@@ -45,7 +45,7 @@ O perfil Ben 10 deve ser independente do perfil P3P:
 - EBOOT.BIN reportado: `1,419,872 bytes`
 - SHA-256 reportado do EBOOT.BIN: `0bf66b5aee4c74f03e31739a5520b65f11ae79c7ba083ac358d8702f50bcadec`
 
-O relatório anterior classificou a amostra como cabeçalho PSP PRX reconhecido, mas não determinou se o payload está descriptografado. Portanto, tamanho/hash e identificação do cabeçalho não bastam para alimentar o AOT. O primeiro gate é produzir/obter um ELF32 little-endian EM_MIPS válido, com segmentos e tabelas consistentes, a partir da cópia legítima do usuário.
+O relatório anterior classificou o EBOOT.BIN como contêiner PSP PRX sem estado de descriptografia confirmado. Separadamente, o BOOT.BIN disponível na branch de pesquisa é um ELF32 little-endian EM_MIPS ET_SCE_PRX válido. O novo loader processa as 38.312 relocations do BOOT.BIN de referência e grava imagens PT_LOAD diagnósticas; o load base ainda é provisório e não foi validado em hardware. Isso permite avançar na análise, mas não torna o módulo executável no 3DS.
 
 ## Sequência de integração
 
@@ -119,3 +119,13 @@ O relatório de auditoria do conjunto ULUS10307 identifica `PSP_GAME/SYSDIR/BOOT
 Isso é uma descoberta mais útil do que a assinatura PRX isolada do EBOOT: há um ELF MIPS estruturado no BOOT.BIN que pode alimentar a próxima etapa de análise. Contudo, o relatório atual não encontrou tabela de símbolos nem relocations, e o tipo `ET_SCE_PRX` não equivale a um ELF `ET_EXEC` pronto para execução. O pipeline ainda precisa validar imports/NIDs, relocations e inicialização PSP antes de qualquer AOT confiável. O EBOOT.BIN principal continua registrado como contêiner `~PSP` sem estado de descriptografia confirmado.
 
 O inspetor agora nomeia explicitamente o tipo `ET_SCE_PRX`, separa a presença de segmentos de `execution_ready` e não promove um PRX relocável a executável pronto.
+
+
+## Atualização de implementação — 30/11/2026
+
+- `tools/psp_prx_loader.py` implementa carregamento de segmentos PT_LOAD, zero-fill de BSS e aplicação conservadora de relocations MIPS PSP.
+- A validação reproduzível com o BOOT.BIN de referência confirmou 38.312/38.312 relocations processadas, zero tipos não suportados e zero alvos inválidos. O entry point relocacionado é 0x088994D4 sob o load base provisório 0x08804000.
+- `ben10_psp_hle_core` compila os módulos reutilizáveis do submodule MIT P3P3DS, e `ben10::register_psp_hle_modules` registra apenas os módulos individuais, sem executar o agregador com overrides de Persona 3.
+- O audit estático encontrou 135/195 NIDs com registro na mesma biblioteca no P3P3DS, 4 registros exclusivos do perfil Persona 3 e 56 sem match no código HLE auditado.
+- Esse core ainda não está conectado ao runner de gameplay Ben 10; match estático não é prova de compatibilidade ABI/semântica.
+
