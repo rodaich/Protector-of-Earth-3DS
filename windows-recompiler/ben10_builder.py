@@ -25,7 +25,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from pipeline import run_pipeline
-from tools.psp_prx_inspect import inspect_file
+from tools.psp_prx_inspect import inspect_file\nfrom tools.psp_prx_loader import build_load_image, PrxLoadError
 
 EXPECTED_DISC_ID = "ULUS10307"
 DEFAULT_LOAD_BASE = "0x08804000"  # PSPRecomp default; provisional for this title.
@@ -183,7 +183,7 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
         "build_status": "PREFLIGHT_ONLY",
         "blockers": [
             "The P3P3DS 0.3.3 runtime objects and runner are not a Ben 10 game profile; game-specific boot, HLE bindings, input, GE behavior and asset integration must be implemented and validated.",
-            "The PSPRecomp load base is provisional until the Ben 10 PRX load address is verified against the runtime.",
+            "The PSPRecomp load base is provisional until the Ben 10 PRX load address is verified against the runtime.",\n            "The relocated PT_LOAD images are diagnostic only; imports/HLE, runtime bootstrap and ARM11 translation are still missing.",
             "A CIA requires a validated Ben 10 3DS executable plus 3DS metadata/banner/icon; packaging a placeholder would not make the PSP game playable."
         ],
     }
