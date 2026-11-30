@@ -31,6 +31,7 @@ from tools.extract_r4s_audio import parse_r4s
 from tools.validate_r4m_texture_assets import validate_manifest as validate_texture_manifest
 from tools.export_r4m_textures_pica import export_manifest as export_pica_textures
 from tools.build_r4m_object_texture_catalog import build as build_object_texture_catalog
+from tools.build_ppmg_material_texture_map import build as build_ppmg_material_texture_map
 
 
 def sha256(path: Path) -> str:
@@ -140,6 +141,11 @@ def run_repository_samples(repo_root: Path, output: Path) -> dict:
                 texture_dir / "textures_manifest.json", texture_dir)
             ppmg_dir = decoded_root / f"{archive.stem}_ppmg_candidates"
             conversion = split_and_convert(mesh_dir / "scene_candidate.obj", ppmg_dir)
+            ppmg_material_map = build_ppmg_material_texture_map(
+                ppmg_dir / "ppmg_manifest.json",
+                catalog_dir / "r4m_object_texture_catalog.json",
+                ppmg_dir / "ppmg_material_texture_map.json",
+            )
             validations = [validate_ppmg(path) for path in sorted(ppmg_dir.glob("*.ppmg"))]
             item.update({
                 "texture_records": texture_manifest.get("texture_count", 0),
@@ -161,6 +167,8 @@ def run_repository_samples(repo_root: Path, output: Path) -> dict:
                 "candidate_triangles_hypothesis": mesh_report.get("candidate_triangle_count", 0),
                 "ppmg_converted": conversion.get("converted_count", 0),
                 "ppmg_skipped": conversion.get("skipped_count", 0),
+                "ppmg_objects_with_texture_candidates": ppmg_material_map.get("objects_with_texture_candidates", 0),
+                "ppmg_objects_unresolved_material": ppmg_material_map.get("unresolved_object_count", 0),
                 "ppmg_validated": len(validations),
                 "ppmg_validation": validations,
                 "mesh_semantics": "HYPOTHESIS_ONLY_NOT_GAME_VALIDATED",
