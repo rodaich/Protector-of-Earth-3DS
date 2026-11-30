@@ -81,10 +81,12 @@ def safe_extract_sdk(archive: Path, destination: Path) -> Path:
     with zipfile.ZipFile(archive) as bundle:
         selected = []
         for member in bundle.infolist():
-            normalized = member.filename.replaceAll(chr(92), "/")
+            normalized = member.filename.replace(chr(92), "/")
             if "/sdk/" not in normalized:
                 continue
             relative = normalized.split("/sdk/", 1)[1]
+            if ".." in Path(relative).parts or relative.startswith("/"):
+                raise BuilderError(f"Unsafe SDK archive path: {member.filename}")
             if (relative in ("bin/psp_recomp.exe", "bin/psp_recomp", "VERSION")
                     or relative.startswith("include/psprecomp/")
                     or relative.startswith("lib/")):
