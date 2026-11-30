@@ -88,7 +88,7 @@ static void clip_and_emit(DrawContext*c,const PoeGePipelineVertex*va,const PoeGe
   if(n<3u)break;
   memcpy(a,b,n*sizeof(a[0]));
  }
- if(n<3u){c->report->triangles_discarded++;return;}
+ if(n<3u){if(clipped)c->report->triangles_clipped++;c->report->triangles_discarded++;return;}
  if(clipped)c->report->triangles_clipped++;
  for(i=1;i+1u<n;i++){
   if(!finish_clip_vertex(&a[0],c->viewport)||!finish_clip_vertex(&a[i],c->viewport)||!finish_clip_vertex(&a[i+1u],c->viewport)){
