@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <dirent.h>
 #include "poe_mesh.h"
 #include "poe_texture.h"
 #include "ben10_shbin.h"
@@ -44,12 +45,22 @@ static float player_x = 0.0f, player_z = 0.0f;
 static float enemy_x = 2.2f, enemy_z = -1.5f;
 static int enemy_hp = 5;
 static float fps_estimate = 0.0f;
-typedef enum { STATE_TITLE, STATE_LEVELS, STATE_PLAYING, STATE_PAUSED, STATE_STAGE_CLEAR } GameState;
+typedef enum { STATE_TITLE, STATE_LEVELS, STATE_PLAYING, STATE_PAUSED, STATE_STAGE_CLEAR, STATE_MESH_VIEWER } GameState;
 static GameState game_state = STATE_TITLE;
 static int selected_stage = 0;
 static int unlocked_stage = 0;
 static const char *stage_names[] = {"Canyon Lookout", "City on Edge", "Null Void"};
 static const char *stage_status[] = {"DISPONIVEL (amostra R4M)", "BLOQUEADA (assets pendentes)", "BLOQUEADA (assets pendentes)"};
+
+#define CANDIDATE_DIR "sdmc:/3ds/ben10/candidates/meshes"
+#define VIEWER_MAX_CANDIDATES 128
+static char viewer_files[VIEWER_MAX_CANDIDATES][96];
+static int viewer_file_count = 0;
+static int viewer_selected = -1;
+static float viewer_yaw = 0.0f, viewer_pitch = 0.0f, viewer_zoom = 1.0f;
+static float viewer_center[3] = {0.0f, 0.0f, 0.0f};
+static float viewer_scale = 1.0f;
+static char viewer_message[96] = "Pressione SELECT no menu para abrir";
 
 
 static void draw_box(float x, float y, float z, float sx, float sy, float sz,
@@ -170,6 +181,106 @@ static int load_external_player_texture(void) {
     return 1;
 }
 
+static void scan_candidate_meshes(void) {
+    DIR *dir = opendir(CANDIDATE_DIR);
+    struct dirent *entry;
+    viewer_file_count = 0;
+    if (!dir) {
+        snprintf(viewer_message, sizeof(viewer_message), "Pasta candidates/meshes ausente");
+        return;
+    }
+    while ((entry = readdir(dir)) != NULL && viewer_file_count < VIEWER_MAX_CANDIDATES) {
+        size_t n = strlen(entry->d_name);
+        if (n < 6 || strcmp(entry->d_name + n - 5, ".ppmg") != 0) continue;
+        if (strchr(entry->d_name, '/') || strchr(entry->d_name, '\\\\')) continue;
+        snprintf(viewer_files[viewer_file_count], sizeof(viewer_files[0]), "%s", entry->d_name);
+        viewer_file_count++;
+    }
+    closedir(dir);
+    for (int i = 0; i < viewer_file_count; ++i)
+        for (int j = i + 1; j < viewer_file_count; ++j)
+            if (strcmp(viewer_files[i], viewer_files[j]) > 0) {
+                char temp[96];
+                memcpy(temp, viewer_files[i], sizeof(temp));
+                memcpy(viewer_files[i], viewer_files[j], sizeof(temp));
+                memcpy(viewer_files[j], temp, sizeof(temp));
+            }
+    snprintf(viewer_message, sizeof(viewer_message), "%d malhas encontradas", viewer_file_count);
+}
+
+static void unload_viewer_mesh(void) {
+    if (mesh_vbo) { linearFree(mesh_vbo); mesh_vbo = NULL; }
+    if (player_mesh_loaded) { poe_mesh_free(&player_mesh); player_mesh_loaded = 0; }
+    viewer_selected = -1;
+}
+
+static int load_viewer_mesh(int index) {
+    char path[192];
+    FILE *f;
+    if (index < 0 || index >= viewer_file_count) return 0;
+    unload_viewer_mesh();
+    snprintf(path, sizeof(path), "%s/%s", CANDIDATE_DIR, viewer_files[index]);
+    f = fopen(path, "rb");
+    if (!f) { snprintf(viewer_message, sizeof(viewer_message), "Falha ao abrir %s", viewer_files[index]); return 0; }
+    if (!poe_mesh_read(f, &player_mesh)) {
+        fclose(f);
+        snprintf(viewer_message, sizeof(viewer_message), "PPMG invalido: %.60s", viewer_files[index]);
+        return 0;
+    }
+    fclose(f);
+    mesh_vbo = linearAlloc(player_mesh.triangle_count * 3 * sizeof(Vertex));
+    if (!mesh_vbo) {
+        poe_mesh_free(&player_mesh);
+        snprintf(viewer_message, sizeof(viewer_message), "Memoria insuficiente para a malha");
+        return 0;
+    }
+    float mins[3] = {INFINITY, INFINITY, INFINITY};
+    float maxs[3] = {-INFINITY, -INFINITY, -INFINITY};
+    for (u32 i = 0; i < player_mesh.vertex_count; ++i)
+        for (int axis = 0; axis < 3; ++axis) {
+            float value = player_mesh.vertices[i].position[axis];
+            if (value < mins[axis]) mins[axis] = value;
+            if (value > maxs[axis]) maxs[axis] = value;
+        }
+    float longest = 0.0f;
+    for (int axis = 0; axis < 3; ++axis) {
+        viewer_center[axis] = (mins[axis] + maxs[axis]) * 0.5f;
+        float extent = maxs[axis] - mins[axis];
+        if (extent > longest) longest = extent;
+    }
+    if (!isfinite(longest) || longest < 1.0e-6f) longest = 1.0f;
+    viewer_scale = 2.4f / longest;
+    Vertex *dst = (Vertex*)mesh_vbo;
+    for (u32 i = 0; i < player_mesh.triangle_count; ++i)
+        for (u32 j = 0; j < 3; ++j) {
+            const PoeMeshVertex *src = &player_mesh.vertices[player_mesh.triangles[i].index[j]];
+            dst[i*3+j] = (Vertex){src->position[0], src->position[1], src->position[2], src->uv[0], src->uv[1]};
+        }
+    GSPGPU_FlushDataCache(mesh_vbo, player_mesh.triangle_count * 3 * sizeof(Vertex));
+    player_mesh_loaded = 1;
+    viewer_selected = index;
+    viewer_yaw = 0.0f; viewer_pitch = 0.0f; viewer_zoom = 1.0f;
+    snprintf(viewer_message, sizeof(viewer_message), "Malha %d/%d carregada", index + 1, viewer_file_count);
+    return 1;
+}
+
+static void draw_viewer_mesh(void) {
+    if (!player_mesh_loaded || !mesh_vbo) return;
+    C3D_Mtx model;
+    Mtx_Identity(&model);
+    Mtx_Translate(&model, 0.0f, 0.0f, -4.5f, true);
+    Mtx_RotateY(&model, viewer_yaw, true);
+    Mtx_RotateX(&model, viewer_pitch, true);
+    Mtx_Scale(&model, viewer_scale * viewer_zoom, viewer_scale * viewer_zoom, viewer_scale * viewer_zoom);
+    Mtx_Translate(&model, -viewer_center[0], -viewer_center[1], -viewer_center[2], true);
+    C3D_BufInfo *buf = C3D_GetBufInfo();
+    BufInfo_Init(buf);
+    BufInfo_Add(buf, mesh_vbo, sizeof(Vertex), 2, 0x20);
+    C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, u_model_view, &model);
+    C3D_FixedAttribSet(1, 0.72f, 0.84f, 0.96f, 1.0f);
+    C3D_DrawArrays(GPU_TRIANGLES, 0, player_mesh.triangle_count * 3);
+}
+
 static void draw_scene(void) {
     C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, u_projection, &projection);
     // A simple arena floor and boundary markers.
@@ -249,7 +360,10 @@ int main(void) {
         previous = now;
         if (dt > 0.05f) dt = 0.05f;
         switch (game_state) {
-            case STATE_TITLE: if (down & KEY_A) game_state = STATE_LEVELS; break;
+            case STATE_TITLE:
+                if (down & KEY_A) game_state = STATE_LEVELS;
+                if (down & KEY_SELECT) { scan_candidate_meshes(); if (viewer_file_count > 0) load_viewer_mesh(0); game_state = STATE_MESH_VIEWER; }
+                break;
             case STATE_LEVELS:
                 if (down & KEY_UP) selected_stage = (selected_stage + 2) % 3;
                 if (down & KEY_DOWN) selected_stage = (selected_stage + 1) % 3;
@@ -269,12 +383,25 @@ int main(void) {
                 if (down & KEY_B) game_state = STATE_LEVELS;
                 break;
             case STATE_STAGE_CLEAR: if (down & KEY_A) game_state = STATE_LEVELS; break;
+            case STATE_MESH_VIEWER:
+                if (down & KEY_B) { unload_viewer_mesh(); game_state = STATE_TITLE; }
+                if (down & KEY_LEFT && viewer_file_count > 0) load_viewer_mesh((viewer_selected + viewer_file_count - 1) % viewer_file_count);
+                if (down & KEY_RIGHT && viewer_file_count > 0) load_viewer_mesh((viewer_selected + 1) % viewer_file_count);
+                if (held & KEY_UP) viewer_pitch -= 1.8f * dt;
+                if (held & KEY_DOWN) viewer_pitch += 1.8f * dt;
+                if (held & KEY_L) viewer_zoom = fmaxf(0.2f, viewer_zoom - 1.2f * dt);
+                if (held & KEY_R) viewer_zoom = fminf(5.0f, viewer_zoom + 1.2f * dt);
+                circlePosition view_circle; hidCircleRead(&view_circle);
+                viewer_yaw += ((float)view_circle.dx / 156.0f) * 2.0f * dt;
+                viewer_pitch += ((float)view_circle.dy / 156.0f) * 2.0f * dt;
+                break;
         }
 
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
         C3D_RenderTargetClear(target, C3D_CLEAR_ALL, CLEAR_COLOR, 0);
         C3D_FrameDrawOn(target);
-        draw_scene();
+        if (game_state == STATE_MESH_VIEWER) draw_viewer_mesh();
+        else draw_scene();
         C3D_FrameEnd(0);
 
         fps_frames++;
@@ -286,10 +413,17 @@ int main(void) {
             consoleClear();
             printf("BEN 10: PROTECTOR OF EARTH | 3DS\n");
             printf("Citro3D / PICA200 | FPS: %.0f\n\n", fps_estimate);
-            if (game_state == STATE_TITLE) {
+            if (game_state == STATE_MESH_VIEWER) {
+                printf("========= VISUALIZADOR PPMG =========\n\n");
+                if (viewer_selected >= 0 && viewer_selected < viewer_file_count)
+                    printf("Objeto: %d / %d\n%s\n", viewer_selected + 1, viewer_file_count, viewer_files[viewer_selected]);
+                else printf("Nenhuma malha carregada.\n");
+                printf("\n%s\n", viewer_message);
+                printf("\nD-Pad esquerda/direita: objeto\nCircle Pad: rotacionar\nL/R: zoom\nB: voltar ao menu\n");
+            } else if (game_state == STATE_TITLE) {
                 printf("========== MENU PRINCIPAL =========\n\n");
                 printf("          BEN 10\n     PROTECTOR OF EARTH\n\n");
-                printf("       [ A ] INICIAR\nSTART: sair\n");
+                printf("       [ A ] INICIAR\nSELECT: VISUALIZADOR 108 OBJETOS\nSTART: sair\n");
             } else if (game_state == STATE_LEVELS) {
                 printf("========== SELECAO DE FASES =========\n\n");
                 for (int i = 0; i < 3; ++i)
