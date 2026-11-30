@@ -6,8 +6,10 @@ namespace ben10::allegrex {
 
 enum class Fault : std::uint8_t {
     None, Fetch, Load, Store, ReservedInstruction, ArithmeticOverflow,
-    MisalignedAccess, BranchInDelaySlot
+    MisalignedAccess, BranchInDelaySlot, Syscall, Breakpoint
 };
+
+struct Cpu;
 
 struct Bus {
     void *user = nullptr;
@@ -17,6 +19,8 @@ struct Bus {
     bool (*write8)(void *, std::uint32_t, std::uint8_t) = nullptr;
     bool (*write16)(void *, std::uint32_t, std::uint16_t) = nullptr;
     bool (*write32)(void *, std::uint32_t, std::uint32_t) = nullptr;
+    // Return true when the host handled the PSP syscall and updated CPU state.
+    bool (*syscall)(void *, Cpu *, std::uint32_t) = nullptr;
 };
 
 struct Cpu {
@@ -28,9 +32,12 @@ struct Cpu {
     Fault fault = Fault::None;
     std::uint32_t fault_pc = 0;
     std::uint32_t fault_instruction = 0;
+    std::uint32_t trap_code = 0;
 };
 
-// Executes one Allegrex/MIPS-I integer instruction. Branches use a real
+// Executes one Allegrex/MIPS-I integer instruction. SYSCALL/BREAK are surfaced
+// as distinct traps; a Bus::syscall callback may handle a syscall synchronously.
+// Branches use a real
 // delay slot. Unsupported COP/VFPU/Allegrex extensions return ReservedInstruction.
 Fault step(Cpu &cpu, const Bus &bus);
 void reset(Cpu &cpu, std::uint32_t entry_pc);
