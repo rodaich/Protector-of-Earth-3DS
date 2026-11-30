@@ -161,7 +161,7 @@ static int load_external_player_texture(void) {
         return 0;
     }
     memcpy(player_texture.data, asset.pixels, asset.data_size);
-    GSPGPU_FlushDataCache(player_texture.data, asset.data_size);
+    C3D_TexFlush(&player_texture);
     player_uv_scale[0] = (float)asset.width / (float)asset.gpu_width;
     player_uv_scale[1] = (float)asset.height / (float)asset.gpu_height;
     C3D_TexSetFilter(&player_texture, GPU_LINEAR, GPU_NEAREST);
