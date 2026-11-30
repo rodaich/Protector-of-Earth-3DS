@@ -1,5 +1,7 @@
 #include "psp_memory.hpp"
 
+#include <algorithm>
+
 namespace ben10::allegrex {
 namespace {
 std::uint32_t physical(std::uint32_t address) {
@@ -55,6 +57,22 @@ bool PspMemory::write16(std::uint32_t a,std::uint16_t v) {
 }
 bool PspMemory::write32(std::uint32_t a,std::uint32_t v) {
     if(a&3u)return false;return write16(a,static_cast<std::uint16_t>(v))&&write16(a+2u,static_cast<std::uint16_t>(v>>16));
+}
+bool PspMemory::write_block(std::uint32_t a,const std::uint8_t *data,std::size_t n) {
+    if ((n && !data) || !contains(a,n)) return false;
+    if (!n) return true;
+    Region r{}; std::size_t o=0;
+    if (!locate(a,n,r,o)) return false;
+    std::copy(data,data+n,r.data+o);
+    return true;
+}
+bool PspMemory::zero(std::uint32_t a,std::size_t n) {
+    if (!contains(a,n)) return false;
+    if (!n) return true;
+    Region r{}; std::size_t o=0;
+    if (!locate(a,n,r,o)) return false;
+    std::fill(r.data+o,r.data+o+n,0);
+    return true;
 }
 Bus PspMemory::make_bus(PspMemory &m) {
     Bus b{};b.user=&m;b.read8=bus_r8;b.read16=bus_r16;b.read32=bus_r32;
