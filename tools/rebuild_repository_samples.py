@@ -30,6 +30,7 @@ from tools.split_r4m_candidate_obj import split_and_convert
 from tools.extract_r4s_audio import parse_r4s
 from tools.validate_r4m_texture_assets import validate_manifest as validate_texture_manifest
 from tools.export_r4m_textures_pica import export_manifest as export_pica_textures
+from tools.build_r4m_object_texture_catalog import build as build_object_texture_catalog
 
 
 def sha256(path: Path) -> str:
@@ -125,6 +126,13 @@ def run_repository_samples(repo_root: Path, output: Path) -> dict:
             material_dir = decoded_root / f"{archive.stem}_materials"
             material_report = extract_materials(
                 block_dir / "file_info.bin", block_dir / "relocations.bin", material_dir)
+            catalog_dir = decoded_root / f"{archive.stem}_object_texture_catalog"
+            object_texture_catalog = build_object_texture_catalog(
+                material_dir / "material_texture_map.json",
+                texture_dir / "textures_manifest.json",
+                pica_texture_dir / "pica_textures_manifest.json",
+                catalog_dir,
+            )
             mesh_dir = decoded_root / f"{archive.stem}_mesh_candidates"
             mesh_report = export_mesh_candidates(
                 block_dir / "file_info.bin", block_dir / "relocations.bin", mesh_dir,
@@ -140,6 +148,10 @@ def run_repository_samples(repo_root: Path, output: Path) -> dict:
                 "pica_texture_variants_exported": pica_texture_report.get("texture_variants_exported", 0),
                 "pica_texture_status": pica_texture_report.get("status"),
                 "pica_texture_output_directory": str(pica_texture_dir.relative_to(output)),
+                "object_texture_pairs": object_texture_catalog.get("linked_material_texture_pairs", 0),
+                "object_texture_linked_instances": object_texture_catalog.get("linked_scene_instances", 0),
+                "object_texture_unresolved_instances": len(object_texture_catalog.get("unresolved_instances", [])),
+                "object_texture_catalog_directory": str(catalog_dir.relative_to(output)),
                 "scene_instances": scene_report.get("instance_count", 0),
                 "candidate_vertex_streams": vertex_report.get("instance_streams_exported", 0),
                 "candidate_vertices": vertex_report.get("total_candidate_vertices", 0),
