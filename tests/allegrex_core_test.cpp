@@ -89,6 +89,27 @@ int main() {
     assert(step(cpu,bus)==Fault::None);
     assert(cpu.pc==0x500u && (cpu.cp0[12] & 2u)==0u);
 
+    // Precise exception state: syscall in a branch delay slot sets BD and EPC=branch.
+    reset(cpu,0x600);
+    put(mem,0x600,i(4,0,0,1)); // BEQ -> 0x608
+    put(mem,0x604,(0x55u<<6)|0x0Cu); // SYSCALL in delay slot
+    assert(step(cpu,bus)==Fault::None);
+    assert(step(cpu,bus)==Fault::Syscall);
+    assert((cpu.cp0[13] & 0x80000000u)!=0u);
+    assert(((cpu.cp0[13] >> 2) & 31u)==8u);
+    assert(cpu.cp0[14]==0x600u && cpu.pc==0x80000080u);
+    assert((cpu.cp0[12] & 2u)!=0u);
+    clear_fault(cpu);
+    assert(step(cpu,bus)==Fault::None); // vector address is not mapped: expected below is adjusted by test bus
+
+    // Address error records BadVAddr and AdEL, with EPC at faulting instruction.
+    reset(cpu,0x700);
+    cpu.gpr[2]=0x101;
+    put(mem,0x700,i(35,2,3,0));
+    assert(step(cpu,bus)==Fault::MisalignedAccess);
+    assert(cpu.cp0[8]==0x101u && cpu.cp0[14]==0x700u);
+    assert(((cpu.cp0[13] >> 2) & 31u)==4u);
+
     std::cout << "Allegrex phase-1 tests passed\\n";
     return 0;
 }
