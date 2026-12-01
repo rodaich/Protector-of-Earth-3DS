@@ -1,61 +1,132 @@
 #!/usr/bin/env python3
-"""Tkinter GUI for the Ben 10 native-port Builder."""
+"""PS5-inspired Tkinter GUI for the Ben 10 native-port Builder."""
 from __future__ import annotations
+import math
+import random
 import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from ben10_builder import BuilderError, run_builder
+from ben10_builder import run_builder
+
+BG = "#090b12"
+PANEL = "#111521"
+PANEL2 = "#171d2b"
+WHITE = "#f4f6fb"
+MUTED = "#a8afc0"
+BLUE = "#7eb8ff"
+CYAN = "#b9dcff"
+LINE = "#343d50"
 
 class BuilderApp(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("Ben 10: Protector of Earth — 3DS Builder")
-        self.geometry("820x590")
-        self.minsize(760, 520)
+        self.title("BEN 10 · PSP2CTR")
+        self.geometry("960x720")
+        self.minsize(820, 650)
+        self.configure(bg=BG)
         self.iso = tk.StringVar()
         self.output = tk.StringVar(value=str(Path.cwd() / "Ben10_Builder_Output"))
         self.load_base = tk.StringVar(value="0x08804000")
         self.generate_aot = tk.BooleanVar(value=True)
         self.build_3ds = tk.BooleanVar(value=True)
+        self.percent = tk.IntVar(value=0)
+        self.stage = tk.StringVar(value="AGUARDANDO")
+        self.detail = tk.StringVar(value="Selecione a ISO do jogo para iniciar.")
         self._build_ui()
 
     def _build_ui(self):
-        root = ttk.Frame(self, padding=18)
-        root.pack(fill="both", expand=True)
-        ttk.Label(root, text="BEN 10 — NATIVE 3DS BUILDER",
-                  font=("Segoe UI", 17, "bold")).pack(anchor="w")
-        ttk.Label(root, text="Sua ISO ULUS10307 → BOOT.BIN próprio → AOT → jogo nativo ARM11 (.3dsx)",
-                  font=("Segoe UI", 10)).pack(anchor="w", pady=(2, 14))
-        self._path(root, "ISO original:", self.iso, self._pick_iso, "Selecionar ISO")
-        self._path(root, "Pasta de saída:", self.output, self._pick_output, "Selecionar pasta")
-        row = ttk.Frame(root); row.pack(fill="x", pady=6)
-        ttk.Label(row, text="PRX load base:", width=19).pack(side="left")
-        ttk.Entry(row, textvariable=self.load_base, width=18).pack(side="left")
-        ttk.Label(row, text="Base experimental; ainda não validada no jogo real.").pack(side="left", padx=8)
-        ttk.Checkbutton(root, text="Gerar código AOT com PSPRecomp após a análise",
-                        variable=self.generate_aot).pack(anchor="w", pady=4)
-        ttk.Checkbutton(root, text="Compilar automaticamente o executável ARM11 (.3dsx) com devkitPro",
-                        variable=self.build_3ds).pack(anchor="w", pady=4)
-        actions = ttk.Frame(root); actions.pack(fill="x", pady=8)
-        self.run_button = ttk.Button(actions, text="RECOMPILAR ISO E GERAR BUILD 3DS",
-                                     command=self._start)
+        style = ttk.Style(self)
+        style.theme_use("clam")
+        style.configure("TEntry", fieldbackground="#0d111b", foreground=WHITE,
+                        insertcolor=WHITE, bordercolor=LINE, lightcolor=LINE, darkcolor=LINE)
+        style.configure("TCheckbutton", background=PANEL, foreground=WHITE,
+                        font=("Segoe UI", 10))
+        style.map("TCheckbutton", background=[("active", PANEL)])
+        style.configure("TButton", background="#26364f", foreground=WHITE,
+                        padding=(12, 8), borderwidth=0, font=("Segoe UI", 9, "bold"))
+        style.map("TButton", background=[("active", "#38577f"), ("disabled", "#252b37")])
+        style.configure("Horizontal.TProgressbar", troughcolor="#252b39",
+                        background=BLUE, bordercolor="#252b39", lightcolor=BLUE,
+                        darkcolor=BLUE, thickness=13)
+
+        shell = tk.Frame(self, bg=BG)
+        shell.pack(fill="both", expand=True, padx=30, pady=22)
+
+        # Starfield inspired by the supplied PS5 PSP theme reference.
+        self.sky = tk.Canvas(shell, height=115, bg=BG, highlightthickness=0)
+        self.sky.pack(fill="x")
+        self.sky.create_text(460, 39, text="P S 2 C T R", fill=WHITE,
+                             font=("Segoe UI Light", 31), anchor="center")
+        self.sky.create_text(460, 83, text="B E N  1 0   ·   N A T I V E  3 D S   B U I L D E R",
+                             fill=MUTED, font=("Segoe UI", 9), anchor="center")
+        random.seed(31)
+        for _ in range(105):
+            x, y = random.randint(0, 900), random.randint(0, 112)
+            r = random.choice((1, 1, 2, 2, 3))
+            self.sky.create_oval(x-r, y-r, x+r, y+r, fill=random.choice(("#293044","#3b4051","#55566a")), outline="")
+
+        panel = tk.Frame(shell, bg=PANEL, highlightbackground=LINE, highlightthickness=1)
+        panel.pack(fill="both", expand=True)
+        top = tk.Frame(panel, bg=PANEL)
+        top.pack(fill="x", padx=24, pady=(20, 8))
+        tk.Label(top, text="◉   BEN 10: PROTECTOR OF EARTH", bg=PANEL,
+                 fg=WHITE, font=("Segoe UI", 15, "bold")).pack(anchor="w")
+        tk.Label(top, text="PSP ISO  →  EXTRAÇÃO  →  AOT  →  ARM11 / 3DSX",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=(4, 0))
+
+        self._path(panel, "ISO ORIGINAL", self.iso, self._pick_iso, "PROCURAR")
+        self._path(panel, "PASTA DE SAÍDA", self.output, self._pick_output, "PROCURAR")
+
+        options = tk.Frame(panel, bg=PANEL)
+        options.pack(fill="x", padx=24, pady=(8, 4))
+        tk.Label(options, text="PRX LOAD BASE", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 8, "bold")).grid(row=0, column=0, sticky="w")
+        ttk.Entry(options, textvariable=self.load_base, width=18).grid(row=0, column=1, padx=(12, 22), sticky="w")
+        ttk.Checkbutton(options, text="Gerar código AOT", variable=self.generate_aot).grid(row=0, column=2, padx=8, sticky="w")
+        ttk.Checkbutton(options, text="Compilar 3DSX", variable=self.build_3ds).grid(row=0, column=3, padx=8, sticky="w")
+
+        action = tk.Frame(panel, bg=PANEL)
+        action.pack(fill="x", padx=24, pady=13)
+        self.run_button = ttk.Button(action, text="▶   INICIAR RECOMPILAÇÃO", command=self._start)
         self.run_button.pack(side="left")
-        self.log = tk.Text(root, height=18, wrap="word", font=("Consolas", 9))
-        self.log.pack(fill="both", expand=True, pady=(8, 0))
+        tk.Label(action, text="New Nintendo 3DS XL · ARM11", bg=PANEL,
+                 fg=MUTED, font=("Segoe UI", 9)).pack(side="right", pady=8)
+
+        progress_box = tk.Frame(panel, bg=PANEL2, highlightbackground=LINE, highlightthickness=1)
+        progress_box.pack(fill="x", padx=24, pady=(2, 12))
+        line = tk.Frame(progress_box, bg=PANEL2)
+        line.pack(fill="x", padx=16, pady=(12, 4))
+        tk.Label(line, textvariable=self.stage, bg=PANEL2, fg=WHITE,
+                 font=("Segoe UI", 10, "bold")).pack(side="left")
+        self.percent_label = tk.Label(line, text="0%", bg=PANEL2, fg=CYAN,
+                                      font=("Segoe UI", 16, "bold"))
+        self.percent_label.pack(side="right")
+        self.bar = ttk.Progressbar(progress_box, maximum=100, variable=self.percent,
+                                   mode="determinate", style="Horizontal.TProgressbar")
+        self.bar.pack(fill="x", padx=16, pady=(3, 8))
+        tk.Label(progress_box, textvariable=self.detail, bg=PANEL2, fg=MUTED,
+                 font=("Segoe UI", 9), anchor="w").pack(fill="x", padx=16, pady=(0, 12))
+        self.percent.trace_add("write", lambda *_: self.percent_label.configure(text=f"{self.percent.get()}%"))
+
+        tk.Label(panel, text="LOG DE OPERAÇÃO", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=24, pady=(4, 5))
+        self.log = tk.Text(panel, height=10, wrap="word", bg="#080b12", fg="#dce5f5",
+                           insertbackground=WHITE, relief="flat", bd=0,
+                           font=("Consolas", 9), padx=12, pady=10)
+        self.log.pack(fill="both", expand=True, padx=24, pady=(0, 20))
         self.log.insert("end",
-            "Este Builder não aplica patches do Persona 3 ao Ben 10.\n"
-            "O PSPRecomp acompanha o pacote standalone do Builder.\n"
-            "A AOT é gerada do BOOT.BIN extraído da ISO que você selecionou; unidades antigas são removidas.\n"
-            "O Builder compila o alvo ben10_native_3dsx e rejeita o harness e arquivos .3dsx antigos.\n"
-            "A ISO não é embutida: use no SD a mesma ISO indicada no native-build-provenance.json.\n"
-            "O primeiro boot no New 3DS XL ainda precisa ser validado; linkagem não comprova gameplay.\n")
+            "Este Builder utiliza a ISO selecionada e não envia a imagem para a internet.\n"
+            "A porcentagem acompanha as etapas reportadas pelo pipeline; etapas internas sem telemetria avançam por marcos.\n"
+            "A compilação 3DSX não comprova que o jogo já inicia ou é jogável no console.\n")
 
     def _path(self, parent, label, var, command, button):
-        row = ttk.Frame(parent); row.pack(fill="x", pady=5)
-        ttk.Label(row, text=label, width=19).pack(side="left")
-        ttk.Entry(row, textvariable=var).pack(side="left", fill="x", expand=True, padx=7)
+        row = tk.Frame(parent, bg=PANEL)
+        row.pack(fill="x", padx=24, pady=6)
+        tk.Label(row, text=label, width=18, anchor="w", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 8, "bold")).pack(side="left")
+        ttk.Entry(row, textvariable=var).pack(side="left", fill="x", expand=True, padx=9)
         ttk.Button(row, text=button, command=command).pack(side="left")
 
     def _pick_iso(self):
@@ -66,38 +137,47 @@ class BuilderApp(tk.Tk):
         value = filedialog.askdirectory()
         if value: self.output.set(value)
 
+    def _progress(self, percent, stage, detail):
+        def update():
+            self.percent.set(max(self.percent.get(), min(100, int(percent))))
+            self.stage.set(stage)
+            self.detail.set(detail)
+        self.after(0, update)
+
     def _start(self):
         if not self.iso.get():
             messagebox.showwarning("ISO necessária", "Selecione a ISO ULUS-10307 do seu jogo.")
             return
         self.run_button.configure(state="disabled")
-        self.log.insert("end", "\nIniciando validação e análise local...\n")
+        self.percent.set(0)
+        self.stage.set("INICIALIZANDO")
+        self.detail.set("Preparando análise e compilação...")
+        self.log.insert("end", "\n▶ Nova execução iniciada.\n")
         threading.Thread(target=self._worker, daemon=True).start()
 
     def _worker(self):
         try:
             report = run_builder(Path(self.iso.get()), Path(self.output.get()),
-                                 None, self.load_base.get(), self.generate_aot.get(), self.build_3ds.get())
+                None, self.load_base.get(), self.generate_aot.get(),
+                self.build_3ds.get(), progress=self._progress)
             status = report["build_status"]
-            text = (f"\nStatus: {status}\n"
-                    f"DISC_ID: {report['game']['disc_id']}\n"
-                    f"Relatório: {Path(self.output.get()) / 'ben10-builder-report.json'}\n")
+            lines = [f"\nStatus: {status}",
+                     f"DISC_ID: {report['game']['disc_id']}",
+                     f"Relatório: {Path(self.output.get()) / 'ben10-builder-report.json'}"]
             if report.get("aot_codegen"):
                 aot = report["aot_codegen"]
-                text += (f"AOT: {aot.get('unique_emitted_instructions')} instruções; "
-                         f"{aot.get('translation_units')} unidades; "
-                         f"{aot.get('import_wrappers')} wrappers de importação.\n")
+                lines.append(f"AOT: {aot.get('unique_emitted_instructions')} instruções · {aot.get('translation_units')} unidades")
             native = report.get("native_3ds_build") or {}
             if native.get("artifact_3dsx"):
-                text += f"3DSX ARM11 do jogo: {native['artifact_3dsx']}\n"
-                text += f"Proveniência/hash da ISO e BOOT.BIN: {native.get('provenance_report')}\n"
-                text += "Copie para o SD a mesma ISO selecionada no Builder; o 3DSX não contém os arquivos da ISO.\n"
+                lines.append(f"3DSX ARM11: {native['artifact_3dsx']}")
+                lines.append(f"Proveniência: {native.get('provenance_report')}")
             elif native.get("error"):
-                text += f"Build 3DS: {native['error']}\\nLog: {native.get('build_log')}\n"
-            text += "CIA: aguardando validação do primeiro boot no console.\n"
-            self.after(0, lambda: self.log.insert("end", text))
-            self.after(0, lambda: messagebox.showinfo("Preparação concluída", status))
+                lines.append(f"Falha 3DS: {native['error']}")
+            lines.append("CIA: bloqueado até validação de primeiro boot no console.")
+            self.after(0, lambda: self.log.insert("end", "\n".join(lines) + "\n"))
+            self.after(0, lambda: messagebox.showinfo("Processo concluído", status))
         except Exception as exc:
+            self._progress(self.percent.get(), "ERRO", str(exc))
             self.after(0, lambda: self.log.insert("end", f"\nERRO: {exc}\n"))
             self.after(0, lambda: messagebox.showerror("Falha no Builder", str(exc)))
         finally:
