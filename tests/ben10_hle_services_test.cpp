@@ -2,6 +2,8 @@
 #include "ben10_hle_modules.hpp"
 #include "psp_ge_hle_renderer.hpp"
 #include "p3p3ds/kernel_state.hpp"
+#include "p3p3ds/ge/renderer.hpp"
+#include "psprecomp/guest_memory.hpp"
 #include "psprecomp/runtime.hpp"
 
 #include <bit>
@@ -10,10 +12,17 @@
 #include <cstring>
 
 namespace {
-struct GeCapture { unsigned triangles{}; };
+struct GeCapture { unsigned triangles{}; unsigned states{}; };
 void capture_triangle(void *user, const PoeGePipelineVertex *,
                       const PoeGePipelineVertex *, const PoeGePipelineVertex *) {
     ++static_cast<GeCapture *>(user)->triangles;
+}
+void capture_state(void *user, psprecomp::GuestMemory &,
+                   const p3p3ds::ge::GeRegisters &, const PoeGeState &state) {
+    auto &capture=*static_cast<GeCapture *>(user);
+    ++capture.states;
+    assert(state.has_vertex_type && state.vertex_layout_valid);
+    assert(state.morph_weights[0]==1.0f);
 }
 std::uint32_t f24(float value) {
     std::uint32_t bits{}; std::memcpy(&bits,&value,sizeof(bits)); return bits>>8u;
@@ -23,7 +32,7 @@ int main() {
     psprecomp::Runtime runtime;
     p3p3ds::KernelState kernel;
     GeCapture ge_capture{};
-    ben10::register_psp_hle_modules(runtime, kernel, &capture_triangle, &ge_capture);
+    ben10::register_psp_hle_modules(runtime, kernel, &capture_triangle, &ge_capture, &capture_state, &ge_capture);
 
     // The reusable P3P3DS GE HLE module installs the real sceGe_user NIDs.
     // Verify dispatch through PSPRecomp's import table (not just NID audit data).
@@ -73,7 +82,7 @@ int main() {
     ge_ctx.gpr[6]=0xFFFFFFFFu; ge_ctx.gpr[7]=0u;
     runtime.invoke_import("sceGe_user",0xAB49E76Au,ge_ctx); // sceGeListEnQueue
     assert(static_cast<std::int32_t>(ge_ctx.gpr[2])>0);
-    assert(ge_capture.triangles==1u);
+    assert(ge_capture.triangles==1u);\n    assert(ge_capture.states==1u);
 
     constexpr std::uint32_t sema_info = 0x08000100u;
     constexpr std::uint32_t event_info = 0x08000200u;
