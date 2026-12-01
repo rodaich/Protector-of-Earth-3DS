@@ -136,7 +136,7 @@ def run_aot_codegen(boot_elf: Path, tool: Path, output: Path,
     generated = output / "aot-generated"
     generated.mkdir(parents=True, exist_ok=True)
     command = [str(tool), str(boot_elf), "--auto", str(generated),
-               load_base, str(DEFAULT_UNIT_SPAN)]
+               load_base, str(DEFAULT_UNIT_SPAN), "--no-transfer-records"]
     log_path = output / "psp-recomp.log"
     with log_path.open("w", encoding="utf-8", errors="replace") as log:
         completed = subprocess.run(command, cwd=output, stdout=log,
