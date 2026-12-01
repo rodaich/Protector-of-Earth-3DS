@@ -107,10 +107,12 @@ class Ben10BuilderTests(unittest.TestCase):
                     (build_dir / "ben10.smdh").write_bytes(b"GAME-SMDH")
                 return SimpleNamespace(returncode=0)
 
-            with patch("ben10_builder._find_devkitpro", return_value=devkit), \\
-                 patch("ben10_builder._find_builder_source", return_value=source), \\
-                 patch("ben10_builder.shutil.which", side_effect=lambda name, path=None: str(cmake) if name == "cmake" else None), \\
-                 patch("ben10_builder.subprocess.run", side_effect=fake_run):
+            with (
+                patch("ben10_builder._find_devkitpro", return_value=devkit),
+                patch("ben10_builder._find_builder_source", return_value=source),
+                patch("ben10_builder.shutil.which", side_effect=lambda name, path=None: str(cmake) if name == "cmake" else None),
+                patch("ben10_builder.subprocess.run", side_effect=fake_run),
+            ):
                 result = build_native_3ds(aot, iso, boot, output)
 
             build_call = next(call for call in calls if "--build" in call)
