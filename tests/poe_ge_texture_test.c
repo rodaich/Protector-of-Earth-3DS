@@ -17,7 +17,7 @@ int main(void){
   assert(poe_ge_texture_decode(dxt1,sizeof(dxt1),4,4,4,8,0,0,0,0,0,out,sizeof(out))==POE_GE_TEX_OK);
   assert(out[0]>245&&out[1]<5&&out[2]<5&&out[3]==255);}
  /* DXT3 explicit alpha nibble 0xF and red block. */
- {uint8_t dxt3[16];memset(dxt3,0xFF,sizeof(dxt3));dxt3[8]=0x00;dxt3[9]=0xF8;
+ {uint8_t dxt3[16];memset(dxt3,0xFF,sizeof(dxt3));dxt3[8]=0x00;dxt3[9]=0xF8;dxt3[12]=dxt3[13]=dxt3[14]=dxt3[15]=0;
   assert(poe_ge_texture_decode(dxt3,sizeof(dxt3),4,4,4,9,0,0,0,0,0,out,sizeof(out))==POE_GE_TEX_OK);
   assert(out[0]>245&&out[3]==255);}
  /* DXT5 alpha endpoint 255 with selector zero and red block. */
