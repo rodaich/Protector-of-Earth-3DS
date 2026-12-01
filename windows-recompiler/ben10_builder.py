@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -128,6 +129,49 @@ def find_bundled_recompiler() -> Path | None:
     return next((path for path in candidates if path.is_file()), None)
 
 
+def audit_aot_unsupported(generated_dir: Path, sample_limit: int = 256) -> dict[str, Any]:
+    """Extract exact instruction PCs that PSPRecomp emitted as runtime traps."""
+    pattern = re.compile(
+        r'rt\\.unsupported\\(\\s*(0x[0-9A-Fa-f]+)u,\\s*'
+        r'(0x[0-9A-Fa-f]+)u,\\s*"([^"]*)"\\s*\\)'
+    )
+    by_mnemonic: dict[str, int] = {}
+    records = []
+    total = 0
+    vfpu_total = 0
+    for source in sorted(generated_dir.glob("generated_unit_*.cpp")):
+        text_source = source.read_text(encoding="utf-8", errors="replace")
+        for match in pattern.finditer(text_source):
+            pc_text, word_text, message = match.groups()
+            mnemonic = message.removesuffix(" not lowered yet")
+            total += 1
+            by_mnemonic[mnemonic] = by_mnemonic.get(mnemonic, 0) + 1
+            if mnemonic.startswith(("vfpu", "cop2", "v")) or mnemonic in {
+                "bvf", "bvt", "bvfl", "bvtl", "mfv", "mtv"
+            }:
+                vfpu_total += 1
+            if len(records) < max(0, sample_limit):
+                records.append({
+                    "pc": pc_text.upper(),
+                    "word": word_text.upper(),
+                    "mnemonic": mnemonic,
+                    "source": source.name,
+                })
+    return {
+        "status": "UNSUPPORTED_INSTRUCTIONS_PRESENT" if total else "NO_UNSUPPORTED_TRAPS_EMITTED",
+        "unsupported_instruction_count": total,
+        "unlowered_vfpu_instruction_count": vfpu_total,
+        "unsupported_mnemonic_frequency": dict(sorted(by_mnemonic.items())),
+        "samples": records,
+        "sample_limit": max(0, sample_limit),
+        "limitations": [
+            "This counts explicit rt.unsupported traps emitted in generated AOT C++.",
+            "It does not detect runtime faults in otherwise lowered instructions.",
+            "Only instructions reached by PSPRecomp's static CFG are represented.",
+        ],
+    }
+
+
 def run_aot_codegen(boot_elf: Path, tool: Path, output: Path,
                     load_base: str = DEFAULT_LOAD_BASE) -> dict[str, Any]:
     tool = tool.expanduser().resolve()
@@ -156,6 +200,7 @@ def run_aot_codegen(boot_elf: Path, tool: Path, output: Path,
     report["input_elf_path"] = str(boot_elf.resolve())
     report["input_elf_sha256"] = sha256(boot_elf)
     report["command"] = command
+    report["aot_unsupported_audit"] = audit_aot_unsupported(generated)
     # Persist the enriched provenance: build_native_3ds validates this on-disk
     # report, not the in-memory object returned to run_builder().
     report_path.write_text(
