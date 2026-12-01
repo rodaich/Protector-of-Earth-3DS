@@ -20,18 +20,16 @@ public:
         // forwarding the same decoded scene to the 3DS PICA200 sink.
         software_.draw(memory, regs, prim, count, vertex_address, index_address);
         if (!sink_ || count < 3u) return;
-        if (state_callback_) {
-            PoeGeState state{};
-            decode_psp_ge_hle_state(regs, state);
-            state_callback_(state_user_, memory, regs, state);
-        }
+        PoeGeState state{};
+        decode_psp_ge_hle_state(regs, state);
+        if (state_callback_) state_callback_(state_user_, memory, regs, state);
         p3p3ds::ge::decode_screen_vertices(memory, regs, count, vertex_address,
                                             index_address, vertices_);
         auto emit = [&](std::uint32_t ia, std::uint32_t ib, std::uint32_t ic) {
             if (ia >= vertices_.size() || ib >= vertices_.size() || ic >= vertices_.size()) return;
             const auto &a = vertices_[ia]; const auto &b = vertices_[ib]; const auto &c = vertices_[ic];
             if (a.clipped || b.clipped || c.clipped) return;
-            const auto va = convert(a), vb = convert(b), vc = convert(c);
+            const auto va = convert(a,state), vb = convert(b,state), vc = convert(c,state);
             sink_(sink_user_, &va, &vb, &vc);
         };
         switch (prim) {
@@ -57,12 +55,14 @@ public:
     void drain() override { software_.drain(); }
     const p3p3ds::ge::DrawStats &stats() const override { return software_.stats(); }
 private:
-    static PoeGePipelineVertex convert(const p3p3ds::ge::ScreenVertex &v) {
+    static PoeGePipelineVertex convert(const p3p3ds::ge::ScreenVertex &v,const PoeGeState &state) {
         PoeGePipelineVertex out{};
         out.transformed.screen[0]=v.x; out.transformed.screen[1]=v.y; out.transformed.screen[2]=v.z;
         out.transformed.ndc[0]=v.x/240.0f-1.0f;
         out.transformed.ndc[1]=1.0f-v.y/136.0f;
-        out.transformed.ndc[2]=1.0f-2.0f*(v.z/65535.0f);
+        out.transformed.ndc[2]=state.viewport.scale_z!=0.0f
+            ? (v.z-state.viewport.offset_z)/state.viewport.scale_z
+            : 1.0f-2.0f*(v.z/65535.0f);
         out.transformed.clip[3]=v.w;
         out.texcoord.u=v.u; out.texcoord.v=v.v;
         out.color.r=v.color[0]; out.color.g=v.color[1];
