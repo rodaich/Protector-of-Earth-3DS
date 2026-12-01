@@ -156,6 +156,12 @@ def run_aot_codegen(boot_elf: Path, tool: Path, output: Path,
     report["input_elf_path"] = str(boot_elf.resolve())
     report["input_elf_sha256"] = sha256(boot_elf)
     report["command"] = command
+    # Persist the enriched provenance: build_native_3ds validates this on-disk
+    # report, not the in-memory object returned to run_builder().
+    report_path.write_text(
+        json.dumps(report, indent=2, ensure_ascii=False) + "\\n",
+        encoding="utf-8",
+    )
     return report
 
 
