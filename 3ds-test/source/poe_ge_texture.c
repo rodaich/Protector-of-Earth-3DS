@@ -31,6 +31,16 @@ static void decode_dxt_color(const uint8_t*b,int force_four,uint8_t colors[4][4]
  if(c0>c1||force_four){mix_color(colors[0],colors[1],2,1,3,colors[2]);mix_color(colors[0],colors[1],1,2,3,colors[3]);}
  else {mix_color(colors[0],colors[1],1,1,2,colors[2]);memset(colors[3],0,4);}
 }
+static size_t dxt_block_offset(uint32_t bx,uint32_t by,uint32_t blocks_x,size_t block_bytes,int sw){
+ if(!sw)return ((size_t)by*blocks_x+bx)*block_bytes;
+ {
+  const size_t row_bytes=(size_t)blocks_x*block_bytes;
+  const size_t tiles_per_row=(row_bytes+15u)/16u;
+  const size_t byte_x=(size_t)bx*block_bytes;
+  const size_t tile=(size_t)(by/8u)*tiles_per_row+byte_x/16u;
+  return tile*128u+(size_t)(by&7u)*16u+(byte_x&15u);
+ }
+}
 static PoeGeTextureResult decode_dxt(const uint8_t*src,size_t src_size,uint32_t w,uint32_t h,uint32_t bw,uint8_t fmt,int sw,uint8_t*out,size_t out_size){
  uint32_t bx,by,blocks_x=(bw+3u)/4u,blocks_y=(h+3u)/4u;size_t block_bytes=fmt==8?8u:16u;
  if(sw)return POE_GE_TEX_UNSUPPORTED;
@@ -38,7 +48,7 @@ static PoeGeTextureResult decode_dxt(const uint8_t*src,size_t src_size,uint32_t 
  if(blocks_x>SIZE_MAX/block_bytes||blocks_x*block_bytes>SIZE_MAX/blocks_y)return POE_GE_TEX_BOUNDS;
  if((size_t)blocks_x*blocks_y*block_bytes>src_size)return POE_GE_TEX_BOUNDS;
  for(by=0;by<blocks_y;by++)for(bx=0;bx<blocks_x;bx++){
-  const uint8_t*b=src+((size_t)by*blocks_x+bx)*block_bytes;const uint8_t*cb=fmt==8?b:b+8;
+  const uint8_t*b=src+dxt_block_offset(bx,by,blocks_x,block_bytes,sw);const uint8_t*cb=fmt==8?b:b+8;
   uint8_t colors[4][4];uint32_t selectors=rd32(cb+4);unsigned py,px;
   decode_dxt_color(cb,fmt!=8,colors);
   for(py=0;py<4;py++)for(px=0;px<4;px++){
