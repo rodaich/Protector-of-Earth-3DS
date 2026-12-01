@@ -234,6 +234,11 @@ int main() {
         wait_for_exit("The game did not reach the guest runtime.");
     }
 
+    std::filesystem::create_directories(kRoot);
+    if (std::FILE *report = std::fopen("sdmc:/3ds/ben10/ge-calibration-report.txt", "w")) {
+        ben10::psp_ge_c3d_write_calibration_report(report, ge_context);
+        std::fclose(report);
+    }
     poe_ge_c3d_destroy(&renderer);
     C3D_RenderTargetDelete(target);
     C3D_Fini();
