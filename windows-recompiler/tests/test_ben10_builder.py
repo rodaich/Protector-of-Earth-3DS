@@ -9,8 +9,8 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "windows-recompiler"))
-from ben10_builder import (BuilderError, build_native_3ds, find_bundled_recompiler,
-                             parse_param_sfo, safe_extract_sdk, sha256)
+from ben10_builder import (BuilderError, audit_vfpu_candidates, build_native_3ds,
+                             find_bundled_recompiler, parse_param_sfo, safe_extract_sdk, sha256)
 
 
 def make_sfo():
@@ -176,6 +176,28 @@ class Ben10BuilderTests(unittest.TestCase):
                  patch("ben10_builder.shutil.which", side_effect=lambda name, path=None: str(cmake) if name == "cmake" else None):
                 with self.assertRaisesRegex(BuilderError, "does not match BOOT.BIN"):
                     build_native_3ds(aot, root / "game.iso", boot, root / "out")
+
+    def test_vfpu_audit_inventories_cop2_words_only_in_executable_segments(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "BOOT.BIN"
+            data = bytearray(52 + 32 + 12)
+            data[:4] = b"\\x7fELF"
+            data[4] = 1  # ELF32
+            data[5] = 1  # little-endian
+            struct.pack_into("<H", data, 18, 8)  # EM_MIPS
+            struct.pack_into("<I", data, 28, 52)  # e_phoff
+            struct.pack_into("<HH", data, 42, 32, 1)  # phentsize, phnum
+            struct.pack_into("<IIIIIIII", data, 52,
+                             1, 84, 0x08800000, 0, 12, 12, 5, 4)
+            struct.pack_into("<III", data, 84, 0x48000000, 0x24020001, 0x4A000000)
+            path.write_bytes(data)
+
+            report = audit_vfpu_candidates(path)
+            self.assertEqual(report["status"], "INVENTORIED")
+            self.assertEqual(report["executable_word_count"], 3)
+            self.assertEqual(report["cop2_candidate_word_count"], 2)
+            self.assertEqual(len(report["samples"]), 2)
+            self.assertIn("not decode VFPU mnemonics", " ".join(report["limitations"]))
 
     def test_rejects_sdk_archive_without_recompiler(self):
         with tempfile.TemporaryDirectory() as directory:
