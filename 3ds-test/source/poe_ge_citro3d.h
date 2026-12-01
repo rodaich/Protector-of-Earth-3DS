@@ -26,6 +26,7 @@ void poe_ge_c3d_set_texgen(PoeGeC3DRenderer *renderer,const PoeGumMatrix *matrix
 void poe_ge_c3d_bind_texture(PoeGeC3DRenderer *renderer,C3D_Tex *texture,int linear_filter,PoeGeC3DCombiner combiner);
 void poe_ge_c3d_apply_state(const PoeGeState *state,uint16_t target_width,uint16_t target_height,int depth_test);
 void poe_ge_c3d_set_psp_state(PoeGeC3DRenderer *renderer,const PoeGeState *state,uint16_t target_width,uint16_t target_height,int depth_test);
+int poe_ge_c3d_apply_psp_texture_function(const PoeGeState *state);
 int poe_ge_c3d_flush(PoeGeC3DRenderer *renderer);
 void poe_ge_c3d_destroy(PoeGeC3DRenderer *renderer);
 #ifdef __cplusplus
