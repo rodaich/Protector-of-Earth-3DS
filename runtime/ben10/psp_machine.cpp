@@ -50,7 +50,7 @@ bool PspMachine::load_segment(std::uint32_t address,
     if (!memory_.contains(address, memory_size))
         return false;
 
-    const std::uint64_t begin = address;
+    const std::uint64_t begin = PspMemory::normalize_address(address);
     const std::uint64_t end = begin + memory_size;
     if (end > (std::uint64_t{1} << 32))
         return false;
@@ -70,8 +70,60 @@ bool PspMachine::load_segment(std::uint32_t address,
                       memory_size - file_size))
         return false;
 
-    loaded_segments_.push_back({address, memory_size, flags});
+    loaded_segments_.push_back({static_cast<std::uint32_t>(begin), memory_size, flags});
     return true;
+}
+
+bool PspMachine::load_module(const SegmentImage *segments, std::size_t segment_count,
+                             std::uint32_t entry_address,
+                             std::uint32_t global_pointer,
+                             std::uint32_t stack_pointer) {
+    if (!segments || segment_count == 0 || !loaded_segments_.empty())
+        return false;
+    if ((entry_address & 3u) != 0u)
+        return false;
+    if (global_pointer != 0u && !memory_.contains_ram(global_pointer, 1u))
+        return false;
+    if (stack_pointer != 0u &&
+        ((stack_pointer & 7u) != 0u || stack_pointer < 16u ||
+         !memory_.contains_ram(stack_pointer - 16u, 16u)))
+        return false;
+
+    const std::uint64_t entry = PspMemory::normalize_address(entry_address);
+    bool executable_entry = false;
+    std::vector<std::pair<std::uint64_t, std::uint64_t>> ranges;
+    ranges.reserve(segment_count);
+    for (std::size_t i = 0; i < segment_count; ++i) {
+        const auto &segment = segments[i];
+        if (segment.memory_size == 0 || segment.file_size > segment.memory_size ||
+            (segment.file_size != 0 && segment.file_data == nullptr) ||
+            !memory_.contains(segment.address, segment.memory_size))
+            return false;
+        const std::uint64_t begin = PspMemory::normalize_address(segment.address);
+        const std::uint64_t end = begin + segment.memory_size;
+        if (end > (std::uint64_t{1} << 32))
+            return false;
+        for (const auto &other : ranges) {
+            if (begin < other.second && other.first < end)
+                return false;
+        }
+        ranges.emplace_back(begin, end);
+        if ((segment.flags & kSegmentExecutable) != 0u &&
+            entry >= begin && entry + 4u <= end)
+            executable_entry = true;
+    }
+    if (!executable_entry)
+        return false;
+
+    // All guest ranges and startup registers are validated before the first
+    // byte is written. load_segment then performs the same checks per segment.
+    for (std::size_t i = 0; i < segment_count; ++i) {
+        const auto &segment = segments[i];
+        if (!load_segment(segment.address, segment.file_data, segment.file_size,
+                          segment.memory_size, segment.flags))
+            return false;
+    }
+    return start(entry_address, global_pointer, stack_pointer);
 }
 
 bool PspMachine::start(std::uint32_t entry_address) {
@@ -85,10 +137,10 @@ bool PspMachine::start(std::uint32_t entry_address,
         return false;
 
     bool executable_entry = false;
+    const std::uint64_t entry = PspMemory::normalize_address(entry_address);
     for (const auto &segment : loaded_segments_) {
         const std::uint64_t begin = segment.address;
         const std::uint64_t end = begin + segment.size;
-        const std::uint64_t entry = entry_address;
         if ((segment.flags & kSegmentExecutable) != 0u &&
             entry >= begin && entry + 4u <= end) {
             executable_entry = true;
