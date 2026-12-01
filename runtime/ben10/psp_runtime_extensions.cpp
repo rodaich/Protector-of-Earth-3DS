@@ -20,8 +20,8 @@ bool ImportResolver::bind_syscall(std::uint32_t c,const ImportKey &k) {
 bool ImportResolver::dispatch(allegrex::Cpu &cpu,std::uint32_t code) const {
     auto b=syscall_to_key_.find(code); if(b==syscall_to_key_.end()) return false;
     auto h=handlers_.find(b->second); if(h==handlers_.end()) return false;
-    std::array<std::uint32_t,8> args{};
-    for(std::size_t i=0;i<8;++i) args[i]=cpu.gpr[4+i];
+    std::array<std::uint32_t,4> args{};
+    for(std::size_t i=0;i<4;++i) args[i]=cpu.gpr[4+i];
     std::uint32_t result=0;
     if(!h->second.fn(h->second.user,cpu,args,result)) return false;
     cpu.gpr[2]=result; cpu.gpr[0]=0; return true;
