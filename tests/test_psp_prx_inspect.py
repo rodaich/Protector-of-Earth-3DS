@@ -100,6 +100,16 @@ class InspectorTests(unittest.TestCase):
         self.assertTrue(entry["pointers_resolved"]["nid_table"])
 
 
+    def test_library_name_string_must_terminate_inside_its_section(self):
+        image = bytearray(make_elf_with_psp_import())
+        # The .rodata section starts at 0x120 and contains the name followed by NIDs.
+        # Remove the terminator: a zero later in the ELF must not be accepted.
+        image[0x127] = ord("X")
+        result = inspect_elf(bytes(image))
+        entry = result["psp_imports"][0]
+        self.assertIsNone(entry["library_name"])
+        self.assertTrue(entry["pointers_resolved"]["library_name"])
+
     def test_decodes_psp_export_library_nids_and_addresses(self):
         result = inspect_elf(make_elf_with_psp_export())
         self.assertEqual(result["psp_export_library_count"], 1)
