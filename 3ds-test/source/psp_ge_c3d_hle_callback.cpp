@@ -9,21 +9,17 @@ void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
     auto *context=static_cast<PspGeC3DStartupContext *>(user);
     if(!context || !context->renderer)return;
     poe_ge_c3d_set_performance_mode(context->renderer,context->performance.performance_mode()?1:0);
-    poe_ge_c3d_bind_psp_texture(context->renderer,
-        texture.valid?texture.rgba:nullptr,
+    poe_ge_c3d_bind_psp_texture(context->renderer,texture.valid?texture.rgba:nullptr,
         texture.valid?texture.width:0,texture.valid?texture.height:0,
-        texture.valid?texture.hash:0,&state,
-        context->target_width,context->target_height,context->depth_test);
+        texture.valid?texture.hash:0,&state,context->target_width,context->target_height,context->depth_test);
     ++context->draws;
     if(texture.valid) {
         ++context->textured_draws;
         if(texture.hash!=context->last_texture_hash) {
-            ++context->texture_hash_changes;
-            context->last_texture_hash=texture.hash;
+            ++context->texture_hash_changes; context->last_texture_hash=texture.hash;
         }
     }
-    if(state.has_primitive && state.primitive_type<7u)
-        ++context->primitive_draws[state.primitive_type];
+    if(state.has_primitive && state.primitive_type<7u) ++context->primitive_draws[state.primitive_type];
     if(state.depth_test_enabled) ++context->depth_test_draws;
     if(state.scissor_valid) {
         ++context->scissored_draws;
@@ -50,9 +46,10 @@ void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
 }
 void psp_ge_c3d_write_calibration_report(std::FILE *out,const PspGeC3DStartupContext &c) {
     if(!out)return;
-    std::fprintf(out,"target_fps=30\nestimated_fps=%.2f\nlast_frame_interval_ms=%.2f\nmeasured_frames=%llu\nperformance_mode=%u\n",
+    std::fprintf(out,"target_fps=60\nminimum_fps=30\nestimated_fps=%.2f\nlast_frame_interval_ms=%.2f\nmeasured_frames=%llu\nperformance_mode=%u\nbelow_minimum=%u\n",
         c.performance.estimated_fps(),c.performance.last_frame_ms(),
-        (unsigned long long)c.performance.measured_frames(),c.performance.performance_mode()?1u:0u);
+        (unsigned long long)c.performance.measured_frames(),c.performance.performance_mode()?1u:0u,
+        c.performance.below_minimum()?1u:0u);
     std::fprintf(out,"draws=%llu\ntextured_draws=%llu\ntexture_hash_changes=%llu\ndepth_test_draws=%llu\nscissored_draws=%llu\n",
         (unsigned long long)c.draws,(unsigned long long)c.textured_draws,
         (unsigned long long)c.texture_hash_changes,(unsigned long long)c.depth_test_draws,
@@ -62,8 +59,7 @@ void psp_ge_c3d_write_calibration_report(std::FILE *out,const PspGeC3DStartupCon
         (unsigned long long)c.primitive_draws[2],(unsigned long long)c.primitive_draws[3],
         (unsigned long long)c.primitive_draws[4],(unsigned long long)c.primitive_draws[5],
         (unsigned long long)c.primitive_draws[6]);
-    if(c.has_scissor_sample)std::fprintf(out,"scissor_bounds=%u,%u-%u,%u\n",
-        c.min_scissor_x,c.min_scissor_y,c.max_scissor_x,c.max_scissor_y);
+    if(c.has_scissor_sample)std::fprintf(out,"scissor_bounds=%u,%u-%u,%u\n",c.min_scissor_x,c.min_scissor_y,c.max_scissor_x,c.max_scissor_y);
     if(c.has_depth_sample)std::fprintf(out,"near_z_min=%u\nfar_z_max=%u\n",c.min_near_z,c.max_far_z);
 }
 }
