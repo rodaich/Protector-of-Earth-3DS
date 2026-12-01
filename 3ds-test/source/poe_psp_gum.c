@@ -1,4 +1,5 @@
 #include "poe_psp_gum.h"
+#include "poe_ge_float.h"
 #include <math.h>
 #include <string.h>
 
@@ -13,7 +14,7 @@ void poe_gum_multiply(PoeGumMatrix *out,const PoeGumMatrix *a,const PoeGumMatrix
     for (int col=0;col<4;col++)
         for (int row=0;row<4;row++) {
             float v=0.0f;
-            for (int k=0;k<4;k++) v+=a->m[k*4+row]*b->m[col*4+k];
+            for (int k=0;k<4;k++) v=poe_ge_float24_round(v+poe_ge_float24_round(a->m[k*4+row]*b->m[col*4+k]));
             t.m[col*4+row]=v;
         }
     *out=t;
@@ -57,5 +58,5 @@ void poe_gum_transform_point(const PoeGumMatrix *m,const float in[3],float out[4
     if (!m || !in || !out) return;
     float v[4]={in[0],in[1],in[2],1.0f};
     for (int row=0;row<4;row++)
-        out[row]=m->m[row]*v[0]+m->m[4+row]*v[1]+m->m[8+row]*v[2]+m->m[12+row]*v[3];
+        {float acc=0.0f;for(int col=0;col<4;col++)acc=poe_ge_float24_round(acc+poe_ge_float24_round(m->m[col*4+row]*v[col]));out[row]=acc;}
 }
