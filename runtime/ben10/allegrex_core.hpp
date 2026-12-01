@@ -39,10 +39,11 @@ struct Cpu {
     bool in_delay_slot = false;
 };
 
-// Executes one Allegrex/MIPS-I integer instruction. SYSCALL/BREAK are surfaced
-// as distinct traps; a Bus::syscall callback may handle a syscall synchronously.
-// Branches use a real
-// delay slot. Unsupported COP/VFPU/Allegrex extensions return ReservedInstruction.
+// Executes one instruction from the implemented MIPS-I/MIPS32 integer subset.
+// Includes selected Allegrex operations (ROTR/ROTRV, SPECIAL2 and SPECIAL3).
+// SYSCALL/BREAK are surfaced as traps; a Bus::syscall callback may handle a
+// syscall synchronously. Branches use a real delay slot. Unsupported VFPU,
+// COP1/COP2, LL/SC and other unimplemented operations return ReservedInstruction.
 Fault step(Cpu &cpu, const Bus &bus);
 void reset(Cpu &cpu, std::uint32_t entry_pc);
 // Clears the interpreter stop flag after the host has inspected/handled a trap.
