@@ -19,6 +19,8 @@ ELF_MAGIC = b"\x7fELF"
 ET_SCE_PRX = 0xFFA0
 EM_MIPS = 8
 PT_LOAD = 1
+PT_PSPREL1 = 0x700000A0
+PT_PSPREL2 = 0x700000A1
 SHT_PSP_REL = 0x700000A0
 
 R_MIPS_NONE = 0
@@ -129,8 +131,7 @@ def relocate_prx(data: bytes, load_base: int) -> tuple[dict, list[tuple[int, int
     if entry_segment is None:
         raise PrxLoadError(f"entry point {entry:#x} is not inside a loaded PT_LOAD segment")
 
-    relocation_reports = []
-    total = 0
+    relocation_sources = []
     for section_index, sh in enumerate(shdrs):
         _name, sh_type, _flags, _addr, offset, size, _link, _info, _align, entsize = sh
         if sh_type != SHT_PSP_REL:
@@ -138,9 +139,31 @@ def relocate_prx(data: bytes, load_base: int) -> tuple[dict, list[tuple[int, int
         stride = entsize or 8
         if stride < 8 or size % stride:
             raise PrxLoadError(f"SHT_PSP_REL section {section_index} has invalid entry size")
-        raw = _slice(data, offset, size, f"SHT_PSP_REL section {section_index}")
+        relocation_sources.append(("section", section_index, _slice(
+            data, offset, size, f"SHT_PSP_REL section {section_index}"), stride))
+
+    # PSP PRX files may omit the ELF section table and carry relocation records
+    # in dedicated program headers. Use segment relocations only when sections
+    # are absent, matching the PSP loader's PT_PSPREL1 discovery convention.
+    if not shdrs:
+        for ph_index, ph in enumerate(phdrs):
+            p_type, p_offset, _vaddr, _paddr, filesz, _memsz, _flags, _align = ph
+            if p_type == PT_PSPREL1:
+                if filesz % 8:
+                    raise PrxLoadError(f"PT_PSPREL1 program header {ph_index} has a truncated record")
+                relocation_sources.append(("program_header", ph_index, _slice(
+                    data, p_offset, filesz, f"PT_PSPREL1 program header {ph_index}"), 8))
+            elif p_type == PT_PSPREL2:
+                raise PrxLoadError(
+                    f"PT_PSPREL2 program header {ph_index} uses compressed PSP relocations; "
+                    "REL2 decoding is not implemented yet"
+                )
+
+    relocation_reports = []
+    total = 0
+    for source_kind, source_index, raw, stride in relocation_sources:
         relocs = []
-        for pos in range(0, size, stride):
+        for pos in range(0, len(raw), stride):
             r_offset, r_info = struct.unpack_from("<II", raw, pos)
             relocs.append({
                 "index": pos // stride, "offset": r_offset, "info": r_info,
@@ -148,25 +171,25 @@ def relocate_prx(data: bytes, load_base: int) -> tuple[dict, list[tuple[int, int
                 "target_segment": (r_info >> 8) & 0xFF,
                 "relative_segment": (r_info >> 16) & 0xFF,
             })
-        # Snapshot all source words before applying any relocation in this section.
+        # Snapshot every target word before patching. Multiple HI16 records may
+        # intentionally share the next LO16/R_MIPS_16 record.
         originals = []
         for rel in relocs:
-            seg = rel["target_segment"]
-            image = segments.get(seg)
+            image = segments.get(rel["target_segment"])
             addr_off = rel["offset"]
             if image is None or addr_off + 4 > len(image):
                 originals.append(None)
             else:
                 originals.append(_read_u32(image, addr_off))
 
-        section_counts: dict[str, int] = {}
+        counts: dict[str, int] = {}
         applied = 0
         unsupported = []
         invalid = []
         for i, rel in enumerate(relocs):
             kind = rel["type"]
             name = NAMES.get(kind, f"R_MIPS_UNKNOWN_{kind}")
-            section_counts[name] = section_counts.get(name, 0) + 1
+            counts[name] = counts.get(name, 0) + 1
             if kind not in SUPPORTED:
                 unsupported.append({"index": i, "type": kind, "offset": f"0x{rel['offset']:X}"})
                 continue
@@ -179,7 +202,6 @@ def relocate_prx(data: bytes, load_base: int) -> tuple[dict, list[tuple[int, int
                 continue
             relative_base = segment_bases[relative_seg] if relative_seg < len(segment_bases) else None
             if relative_base is None:
-                # PSP loaders treat relocations against non-loaded segments as zero in PPSSPP.
                 relative_base = 0
             value = original
             if kind == R_MIPS_32:
@@ -198,9 +220,12 @@ def relocate_prx(data: bytes, load_base: int) -> tuple[dict, list[tuple[int, int
                 if low_index is None:
                     invalid.append({"index": i, "reason": "HI16 has no later LO16/R_MIPS_16 candidate"})
                     continue
-                low_rel = relocs[low_index]
                 low_value = originals[low_index]
                 assert low_value is not None
+                low_rel = relocs[low_index]
+                if low_rel["relative_segment"] != relative_seg:
+                    invalid.append({"index": i, "reason": "HI16/LO16 relative segment mismatch"})
+                    continue
                 combined = ((original & 0xFFFF) << 16) + _sign16(low_value) + relative_base
                 high, _low = _hi_lo(combined & 0xFFFFFFFF)
                 value = (original & 0xFFFF0000) | high
@@ -214,13 +239,14 @@ def relocate_prx(data: bytes, load_base: int) -> tuple[dict, list[tuple[int, int
             applied += 1
         total += len(relocs)
         relocation_reports.append({
-            "section_index": section_index, "entry_count": len(relocs),
-            "type_counts": section_counts, "applied_count": applied,
-            "unsupported_count": len(unsupported), "invalid_count": len(invalid),
-            "unsupported_samples": unsupported[:20], "invalid_samples": invalid[:20],
+            "source_kind": source_kind, "source_index": source_index,
+            "entry_count": len(relocs), "type_counts": counts,
+            "applied_count": applied, "unsupported_count": len(unsupported),
+            "invalid_count": len(invalid), "unsupported_samples": unsupported[:20],
+            "invalid_samples": invalid[:20],
         })
     if total == 0:
-        raise PrxLoadError("no SHT_PSP_REL relocation entries were found")
+        raise PrxLoadError("no supported PSP relocation entries were found (SHT_PSP_REL or PT_PSPREL1)")
     unsupported_total = sum(x["unsupported_count"] for x in relocation_reports)
     invalid_total = sum(x["invalid_count"] for x in relocation_reports)
     if unsupported_total or invalid_total:
@@ -242,6 +268,7 @@ def relocate_prx(data: bytes, load_base: int) -> tuple[dict, list[tuple[int, int
         "entry_segment_index": entry_segment,
         "segments": segment_meta,
         "relocation_sections": relocation_reports,
+        "relocation_sources": sorted({item["source_kind"] for item in relocation_reports}),
         "relocation_total": total,
         "relocation_applied": total - unsupported_total - invalid_total,
         "relocation_unsupported": unsupported_total,
