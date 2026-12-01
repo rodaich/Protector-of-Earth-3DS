@@ -7,7 +7,7 @@ static void convert_vertex(PoeGeC3DRenderer *r, PoeGeC3DVertex *o,
     o->x = v->transformed.ndc[0];
     o->y = v->transformed.ndc[1];
     /* PICA200 uses reverse-Z clip coordinates in [-w, 0]. */
-    o->z = -(v->transformed.ndc[2] + 1.0f) * 0.5f;
+    if (r->has_depth_mapping && r->depth_far != r->depth_near) {\n        const float screen_z = r->viewport_offset_z + r->viewport_scale_z * v->transformed.ndc[2];\n        o->z = -1.0f + (screen_z - r->depth_near) / (r->depth_far - r->depth_near);\n    } else {\n        o->z = -(v->transformed.ndc[2] + 1.0f) * 0.5f;\n    }
     o->r = (float)v->color.r / 255.0f;
     o->g = (float)v->color.g / 255.0f;
     o->b = (float)v->color.b / 255.0f;
@@ -139,7 +139,7 @@ void poe_ge_c3d_apply_state(const PoeGeState *s, uint16_t w, uint16_t h,
     C3D_DepthTest(depth != 0, GPU_GEQUAL, GPU_WRITE_ALL);
 }
 
-int poe_ge_c3d_flush(PoeGeC3DRenderer *r) {
+void poe_ge_c3d_set_psp_state(PoeGeC3DRenderer *r,const PoeGeState *s,uint16_t w,uint16_t h,int depth) {\n    if (r && s) {\n        r->has_depth_mapping = s->depth_range_valid && s->viewport_valid;\n        if (r->has_depth_mapping) {\n            r->depth_near = (float)s->near_z; r->depth_far = (float)s->far_z;\n            r->viewport_offset_z = s->viewport.offset_z; r->viewport_scale_z = s->viewport.scale_z;\n        }\n    }\n    poe_ge_c3d_apply_state(s,w,h,depth);\n}\n\nint poe_ge_c3d_flush(PoeGeC3DRenderer *r) {
     C3D_BufInfo *buf;
     if (!r || !r->initialized || r->count == 0) return 0;
     if (r->count > 0x7FFFFFFFu) return 0;
