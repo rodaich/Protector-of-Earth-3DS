@@ -101,30 +101,29 @@ jobs:
           submodules: recursive
       - name: Install Nintendo 3DS development libraries
         run: dkp-pacman -S --needed --noconfirm 3ds-dev
-      - name: Create compile-only AOT registry
+      - name: Build host PSPRecomp code generator
         run: |
-          mkdir -p build/empty-aot
-          cat > build/empty-aot/generated_units.hpp <<'EOF'
-          #pragma once
-          EOF
-          cat > build/empty-aot/generated_registry.cpp <<'EOF'
-          #include "psprecomp/runtime.hpp"
-          namespace psprecomp {
-          void register_generated_functions(Runtime &) {}
-          void apply_generated_patches(GuestMemory &) {}
-          }
-          EOF
-      - name: Compile native Ben 10 runner and runtime (no game AOT)
+          cmake -S . -B build/host -DBUILD_TESTING=OFF -DBEN10_BUILD_PSPRECOMP_TESTS=OFF -DBEN10_BUILD_REUSABLE_PSP_HLE=OFF
+          cmake --build build/host --target psp_recomp --parallel 2
+      - name: Generate AOT from the audited Ben 10 BOOT.BIN
         run: |
-          cmake -S platform/3ds-ben10 -B build/ben10-native -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake -DBEN10_AOT_DIR=$PWD/build/empty-aot -DBEN10_ALLOW_EMPTY_AOT_FOR_CI=ON -DCMAKE_BUILD_TYPE=Release
+          git fetch --no-tags --depth=1 origin rodaich-patch-1
+          git show FETCH_HEAD:BOOT.BIN > "$RUNNER_TEMP/BOOT.BIN"
+          echo "054be091039b35e2418dcbf767aab1a5b4ed755d286b2184c7c7d016f0398cee  $RUNNER_TEMP/BOOT.BIN" | sha256sum -c -
+          PSP_RECOMP="$(find build/host -type f -name psp_recomp -perm -111 | head -n 1)"
+          test -n "$PSP_RECOMP"
+          "$PSP_RECOMP" "$RUNNER_TEMP/BOOT.BIN" --auto "$PWD/build/ben10-aot" 0x08804000 16384 --no-transfer-records
+          test -s build/ben10-aot/generated_registry.cpp
+          test -s build/ben10-aot/generated_units.hpp
+          test "$(find build/ben10-aot -maxdepth 1 -name 'generated_unit_*.cpp' | wc -l)" -gt 0
+      - name: Compile and link actual Ben 10 AOT with ARM11 runtime and Citro3D
+        run: |
+          cmake -S platform/3ds-ben10 -B build/ben10-native -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake -DBEN10_AOT_DIR=$PWD/build/ben10-aot -DBEN10_LOAD_BASE=0x08804000 -DCMAKE_BUILD_TYPE=Release
           cmake --build build/ben10-native --target ben10_native --parallel 2
-      - name: Upload compile-only runner artifact (not a game build)
-        uses: actions/upload-artifact@v4
-        with:
-          name: ben10-native-runner-compile-check
-          path: build/ben10-native/Ben10-Protector-of-Earth.3dsx
-          if-no-files-found: error
-          retention-days: 7
+      - name: Confirm native executable exists (do not publish game code)
+        run: |
+          test -s build/ben10-native/Ben10-Protector-of-Earth.3dsx
+          echo "Real game AOT linked with the New 3DS ARM11 runtime; artifact intentionally not uploaded."
 
   build:
     runs-on: ubuntu-latest
