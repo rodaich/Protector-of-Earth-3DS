@@ -188,7 +188,6 @@ int main() {
 
         kernel.display().on_vblank = [&](const p3p3ds::hle::DisplayFramebufInfo &) {
             if (frame_open) {
-                psp_ge_c3d_write_calibration_report(nullptr, ge_context);
                 poe_ge_c3d_end_frame(&renderer);
                 frame_open = false;
             }
