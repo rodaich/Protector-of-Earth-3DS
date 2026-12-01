@@ -27,7 +27,11 @@ if(BEN10_ALLOW_EMPTY_AOT_FOR_CI AND NOT BEN10_AOT_SOURCES)
 endif()
 list(APPEND BEN10_AOT_SOURCES "${BEN10_AOT_DIR}/generated_registry.cpp")
 
-include("${BEN10_ROOT}/third_party/P3P3DS/cmake/p3p3ds_sources.cmake")
+set(BEN10_P3P3DS_ROOT "${BEN10_ROOT}/third_party/P3P3DS")
+if(NOT EXISTS "${BEN10_P3P3DS_ROOT}/cmake/p3p3ds_sources.cmake")
+  message(FATAL_ERROR "Pinned P3P3DS submodule is missing; initialize submodules recursively.")
+endif()
+include("${BEN10_P3P3DS_ROOT}/cmake/p3p3ds_sources.cmake")
 set(BEN10_CORE_SOURCES ${P3P3DS_CORE_SOURCES})
 list(REMOVE_ITEM BEN10_CORE_SOURCES
   "core/src/hle/hle_modules.cpp"
