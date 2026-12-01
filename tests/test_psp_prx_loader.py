@@ -67,7 +67,54 @@ def make_prx_rel2():
     return bytes(blob)
 
 
+def make_prx_with_module_info():
+    phoff, phentsize, phnum = 52, 32, 2
+    shoff, shentsize, shnum = 0x200, 40, 4
+    blob = bytearray(0x200 + shentsize * shnum)
+    ident = b"\\x7fELF" + bytes([1, 1, 1]) + bytes(9)
+    header = struct.pack("<16sHHIIIIIHHHHHH", ident, 0xFFA0, 8, 1, 0,
+                         phoff, shoff, 0, 52, phentsize, phnum,
+                         shentsize, shnum, 2)
+    blob[:len(header)] = header
+
+    # PT_LOAD[0] contains SceModuleInfo at vaddr 0x20.
+    ph0 = struct.pack("<IIIIIIII", 1, 0x100, 0x0000, 0, 0x60, 0x60, 5, 4)
+    ph1 = struct.pack("<IIIIIIII", 1, 0x160, 0x1000, 0, 4, 4, 6, 4)
+    blob[phoff:phoff + 32] = ph0
+    blob[phoff + 32:phoff + 64] = ph1
+
+    # Module info: attributes/version, name[28], GP at +0x20, then tables.
+    blob[0x124:0x124 + 9] = b"Ben10Test"
+    struct.pack_into("<I", blob, 0x140, 0x20)  # original GP value
+    # R_MIPS_32 at module-info GP field; relative segment 1.
+    struct.pack_into("<II", blob, 0x164, 0x40, 2 | (1 << 16))
+
+    names = b"\\0.shstrtab\\0.rodata.sceModuleInfo\\0"
+    blob[0x170:0x170 + len(names)] = names
+    # SHT_PSP_REL
+    struct.pack_into("<IIIIIIIIII", blob, shoff + shentsize,
+                     0, 0x700000A0, 0, 0, 0x164, 8, 0, 0, 4, 8)
+    # .shstrtab
+    struct.pack_into("<IIIIIIIIII", blob, shoff + 2 * shentsize,
+                     1, 3, 0, 0, 0x170, len(names), 0, 0, 1, 0)
+    # .rodata.sceModuleInfo
+    struct.pack_into("<IIIIIIIIII", blob, shoff + 3 * shentsize,
+                     11, 1, 2, 0x20, 0x120, 52, 0, 0, 4, 0)
+    return bytes(blob)
+
+
 class PspPrxLoaderTests(unittest.TestCase):
+    def test_extracts_relocated_gp_from_sce_module_info(self):
+        report, images = relocate_prx(make_prx_with_module_info(), 0x08804000)
+        info = report["module_info"]
+        self.assertEqual(info["status"], "located")
+        self.assertEqual(info["module_name"], "Ben10Test")
+        self.assertEqual(info["gp_original"], "0x00000020")
+        self.assertEqual(info["gp_relocated"], "0x08805020")
+        self.assertTrue(info["gp_relocation_changed"])
+        self.assertEqual(info["gp_status"], "mapped-to-PT_LOAD")
+        self.assertEqual(info["gp_segment_index"], 1)
+
     def test_multiple_hi16_records_share_the_next_lo16_addend(self):
         blob = bytearray(make_prx((5, 5, 6)))
         struct.pack_into("<III", blob, 0x100, 0x3C010001, 0x3C020002, 0x24219000)
