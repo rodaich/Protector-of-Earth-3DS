@@ -21,6 +21,7 @@ public:
     static constexpr std::size_t kScratchSize = 16u * 1024u;
 
     PspMemory();
+    static std::uint32_t normalize_address(std::uint32_t address);
     bool read8(std::uint32_t address, std::uint8_t &value) const;
     bool read16(std::uint32_t address, std::uint16_t &value) const;
     bool read32(std::uint32_t address, std::uint32_t &value) const;
