@@ -65,6 +65,72 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
             ctx.set_gpr(3, static_cast<std::uint32_t>(value >> 32));
         });
 
+
+    // ThreadManForUser::sceKernelReferSemaStatus (PSPSDK SceKernelSemaInfo,
+    // 56 bytes: size, name[32], attr, init/current/max counts, waiters).
+    runtime.register_hle("ThreadManForUser", 0xBC6FEBC5u,
+        [&kernel](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+            constexpr std::uint32_t kInfoSize = 56u;
+            const auto uid = static_cast<std::int32_t>(ctx.gpr[4]);
+            const auto address = ctx.gpr[5];
+            auto &memory = rt.memory();
+            if (address == 0u || !memory.contains(address, 4u) ||
+                memory.load32(address) < kInfoSize ||
+                !memory.contains(address, kInfoSize)) {
+                ctx.set_gpr(2, static_cast<std::uint32_t>(kIllegalAddress));
+                return;
+            }
+            const auto *sema = kernel.threads().get_sema(uid);
+            if (sema == nullptr) {
+                ctx.set_gpr(2, 0x80020199u); // SCE_KERNEL_ERROR_UNKNOWN_SEMID
+                return;
+            }
+            memory.store32(address + 0u, kInfoSize);
+            for (std::uint32_t i = 0; i < 32u; ++i) {
+                const auto ch = i < sema->name.size()
+                    ? static_cast<std::uint8_t>(sema->name[i]) : 0u;
+                memory.store8(address + 4u + i, ch);
+            }
+            memory.store32(address + 36u, sema->attr);
+            memory.store32(address + 40u, static_cast<std::uint32_t>(sema->init));
+            memory.store32(address + 44u, static_cast<std::uint32_t>(sema->count));
+            memory.store32(address + 48u, static_cast<std::uint32_t>(sema->max));
+            memory.store32(address + 52u, static_cast<std::uint32_t>(sema->waiters.size()));
+            ctx.set_gpr(2, kSuccess);
+        });
+
+    // ThreadManForUser::sceKernelReferEventFlagStatus (PSPSDK
+    // SceKernelEventFlagInfo, 52 bytes).
+    runtime.register_hle("ThreadManForUser", 0xA66B0120u,
+        [&kernel](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+            constexpr std::uint32_t kInfoSize = 52u;
+            const auto uid = static_cast<std::int32_t>(ctx.gpr[4]);
+            const auto address = ctx.gpr[5];
+            auto &memory = rt.memory();
+            if (address == 0u || !memory.contains(address, 4u) ||
+                memory.load32(address) < kInfoSize ||
+                !memory.contains(address, kInfoSize)) {
+                ctx.set_gpr(2, static_cast<std::uint32_t>(kIllegalAddress));
+                return;
+            }
+            const auto *flag = kernel.threads().get_event_flag(uid);
+            if (flag == nullptr) {
+                ctx.set_gpr(2, 0x8002019Au); // SCE_KERNEL_ERROR_UNKNOWN_EVFID
+                return;
+            }
+            memory.store32(address + 0u, kInfoSize);
+            for (std::uint32_t i = 0; i < 32u; ++i) {
+                const auto ch = i < flag->name.size()
+                    ? static_cast<std::uint8_t>(flag->name[i]) : 0u;
+                memory.store8(address + 4u + i, ch);
+            }
+            memory.store32(address + 36u, flag->attr);
+            memory.store32(address + 40u, flag->init);
+            memory.store32(address + 44u, flag->bits);
+            memory.store32(address + 48u, static_cast<std::uint32_t>(flag->waiters.size()));
+            ctx.set_gpr(2, kSuccess);
+        });
+
     // sceRtcGetCurrentTick writes a SceRtcTick (u64) to a0.
     runtime.register_hle("sceRtc", 0x3F7AD767u,
         [&kernel](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
