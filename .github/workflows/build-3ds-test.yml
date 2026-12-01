@@ -120,12 +120,10 @@ jobs:
       - name: Audit exact AOT instructions that remain runtime traps
         run: |
           python3 - <<'PY'
-          import importlib.util, json, pathlib
-          module_path = pathlib.Path("windows-recompiler/ben10_builder.py")
-          spec = importlib.util.spec_from_file_location("ben10_builder", module_path)
-          module = importlib.util.module_from_spec(spec)
-          spec.loader.exec_module(module)
-          report = module.audit_aot_unsupported(pathlib.Path("build/ben10-aot"), sample_limit=4096)
+          import json, pathlib, sys
+          sys.path.insert(0, str(pathlib.Path("windows-recompiler").resolve()))
+          from ben10_builder import audit_aot_unsupported
+          report = audit_aot_unsupported(pathlib.Path("build/ben10-aot"), sample_limit=4096)
           output = pathlib.Path("build/ben10-aot/unsupported-instruction-audit.json")
           output.write_text(json.dumps(report, indent=2) + "\\n", encoding="utf-8")
           print(json.dumps({
