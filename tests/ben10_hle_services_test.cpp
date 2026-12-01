@@ -27,7 +27,7 @@ void capture_state(void *user, psprecomp::GuestMemory &,
     capture.last_texaddr=registers.reg[0xA0];
     capture.last_texsize=registers.reg[0xB8];
     capture.last_texformat=registers.reg[0xC3];
-    capture.last_uv_format=state.vertex_layout.uv_format;
+    capture.last_uv_format=state.vertex_layout.texcoord_type;
     assert(state.has_vertex_type && state.vertex_layout_valid);
     if(state.has_primitive && state.primitive_type<7u) ++capture.primitives[state.primitive_type];
     assert(state.morph_weights[0]==1.0f);
