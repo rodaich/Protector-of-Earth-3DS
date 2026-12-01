@@ -66,7 +66,7 @@ jobs:
           New-Item -ItemType Directory -Force dist/tools | Out-Null
           Copy-Item $tool.FullName dist/tools/psp_recomp.exe
 
-      - name: Build Windows GUI and CLI
+      - name: Build the single Windows GUI Builder
         shell: pwsh
         run: |
           python -m pip install --upgrade pip pyinstaller
@@ -99,7 +99,7 @@ jobs:
           136 candidate upstream matches plus 7 compiled Ben 10-native handlers,
           6 P3P-specific entries excluded and 46 imports still needing implementations.
           The pinned NID catalog resolves 193 names and leaves 2 unresolved.
-          The portable package contains the Windows GUI/CLI, PSPRecomp and complete
+          The portable package contains the single Windows GUI, PSPRecomp and complete
           native 3DS runtime source tree. With devkitPro installed, the Builder can
           compile generated AOT units together with the ARM11 runtime and Citro3D renderer.
 
@@ -141,7 +141,6 @@ jobs:
           generate_release_notes: true
           files: |
             dist/Ben10-3DS-Builder.exe
-            dist/Ben10-3DS-Builder-CLI.exe
             dist/Ben10-3DS-Builder-Portable.zip
             dist/tools/psp_recomp.exe
             dist/Ben10-3DS-Builder-Source.zip
