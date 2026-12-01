@@ -10,7 +10,7 @@ game.
 - 32 GPRs with hard-wired r0, HI/LO and an instruction counter.
 - MIPS-I integer arithmetic, shifts, comparisons, signed/unsigned multiply and
   divide, immediate operations and byte/halfword/word memory access.
-- Conditional branches, jumps/calls and one real delay slot.
+- Conditional branches (including BLTZAL/BGEZAL link semantics), jumps/calls, JALR destination handling and one real delay slot.
 - Little-endian LWL/LWR/SWL/SWR merge operations.
 - Selected MIPS32/Allegrex integer extensions:
   - ROTR/ROTRV, MOVZ/MOVN;
