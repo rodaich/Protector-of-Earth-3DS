@@ -36,9 +36,10 @@ public:
 
 private:
     struct Region { std::uint8_t *data; std::size_t size; std::uint32_t base; };
+    struct ConstRegion { const std::uint8_t *data; std::size_t size; std::uint32_t base; };
     bool locate(std::uint32_t address, std::size_t length, Region &region,
                 std::size_t &offset);
-    bool locate(std::uint32_t address, std::size_t length, const Region &region,
+    bool locate(std::uint32_t address, std::size_t length, ConstRegion &region,
                 std::size_t &offset) const;
     std::vector<std::uint8_t> ram_, vram_, scratch_;
 };
