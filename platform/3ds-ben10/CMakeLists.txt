@@ -27,7 +27,7 @@ if(BEN10_ALLOW_EMPTY_AOT_FOR_CI AND NOT BEN10_AOT_SOURCES)
 endif()
 list(APPEND BEN10_AOT_SOURCES "${BEN10_AOT_DIR}/generated_registry.cpp")
 
-include("${BEN10_ROOT}/cmake/p3p3ds_sources.cmake")
+include("${BEN10_ROOT}/third_party/P3P3DS/cmake/p3p3ds_sources.cmake")
 set(BEN10_CORE_SOURCES ${P3P3DS_CORE_SOURCES})
 list(REMOVE_ITEM BEN10_CORE_SOURCES
   "core/src/hle/hle_modules.cpp"
