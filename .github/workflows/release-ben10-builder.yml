@@ -140,6 +140,8 @@ jobs:
           files: |
             dist/Ben10-3DS-Builder.exe
             dist/Ben10-3DS-Builder-CLI.exe
+            dist/Ben10-3DS-Builder-Portable.zip
+            dist/tools/psp_recomp.exe
             dist/Ben10-3DS-Builder-Source.zip
             dist/RELEASE-NOTES.txt
             dist/Ben10-HLE-Coverage.json
