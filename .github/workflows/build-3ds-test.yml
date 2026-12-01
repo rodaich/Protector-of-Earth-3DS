@@ -26,6 +26,14 @@ jobs:
         run: |
           gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_float_test.c 3ds-test/source/poe_ge_float.c -lm -o /tmp/poe-ge-float-test
           /tmp/poe-ge-float-test
+      - name: Test PSP GE texture and CLUT decoder on host
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_texture_test.c 3ds-test/source/poe_ge_texture.c -o /tmp/poe-ge-texture-test
+          /tmp/poe-ge-texture-test
+      - name: Test PSP GE morph target blending on host
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_morph_test.c 3ds-test/source/poe_ge_morph.c -lm -o /tmp/poe-ge-morph-test
+          /tmp/poe-ge-morph-test
       - name: Test PSP GE CPU geometry pipeline on host
         run: |
           gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_pipeline_test.c 3ds-test/source/poe_ge_pipeline.c 3ds-test/source/poe_ge_state.c 3ds-test/source/poe_ge_address.c 3ds-test/source/poe_ge_vertex.c 3ds-test/source/poe_ge_primitive.c 3ds-test/source/poe_ge_transform.c 3ds-test/source/poe_psp_gum.c 3ds-test/source/poe_ge_float.c 3ds-test/source/poe_ge_matrix.c -lm -o /tmp/poe-ge-pipeline-test
