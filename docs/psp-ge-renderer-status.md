@@ -1,40 +1,31 @@
 # PSP GE to PICA200 renderer: staged implementation
 
-## Implemented and tested
+## Implemented and host-tested
 
-- Bounded linear command-word audit in `poe_ge`.
-- Bounded display-list executor in `poe_ge_exec` with caller-provided PSP address translation and memory reads.
-- Dedicated GE address-state module for BASE (4-bit high address nibble), OFFSETADDR (24-bit value shifted by 8) and ORIGIN (current command address); overflow-safe 32-bit resolution.
-- CALL/RET stack with the PSP two-slot limit, including preservation/restoration of OFFSET across subroutine calls (BASE is not restored), unconditional JUMP with low two target bits ignored, END termination, command budget and call-depth budget. A third nested CALL is ignored, matching the PSP GE behavior.
-- BBOX callback contract plus conditional BJUMP: branch only when a supplied bounding-box test reports the box outside; unknown results fail safely instead of guessing.
-- SIGNAL and FINISH markers are retained and dispatched to the host callback when the matching END is reached. Signal behavior modes and asynchronous interrupt scheduling are not yet emulated.
-- Invalid/misaligned target, memory fault, stack underflow/overflow and command-limit reporting.
-- BJUMP is explicitly rejected until SIGNAL/condition semantics are implemented.
-- VTYPE layout calculation and bounded decoding for UV, color (5650/5551/4444/8888), normals and positions, including signed 8/16-bit and float components.
-- 8-bit and 16-bit indexed streams plus non-indexed sequential indices. PSP unsigned bone weights are decoded using the documented scales (u8 / 128, u16 / 32768); the CPU triangle path applies up to eight 4x3 bone matrices to positions and normals before the world/view/projection transform. Host tests cover two-bone blending. This is floating-point host emulation, not yet bit-exact GE float24 arithmetic.
-- GE register state now tracks resolved VADDR/IADDR, VTYPE layout validity, PRIM type/count and all six viewport scale/center registers decoded from PSP 24-bit floats. The display-list executor can update this state automatically as commands execute. The command auditor's PRIM bitfields were corrected to count in bits 0–15 and type in bits 16–18.
-- Added conversion of PSP GE 24-bit command floats into IEEE-754 single precision for matrix/register decoding.
-- GE matrix state (`poe_ge_matrix`): WORLD/VIEW/TGEN 4x3 matrices, PROJ 4x4, and eight 4x3 bone matrices are decoded from GE NUMBER/DATA commands. Values are stored column-major as `PoeGumMatrix`; `poe_ge_matrix_mvp()` composes projection × view × world. Per-matrix dirty flags and overflow counters are exposed. Host tests cover transforms, indexing, projection composition inputs, bones and overflow. Hardware behavior for matrix-index overflow remains unverified.
-- CPU geometry pipeline connects GE state, indexed/non-indexed vertex reads, attribute decoding, MVP/viewport transformation and triangle emission.
-- Homogeneous Sutherland–Hodgman clipping against all six canonical clip planes; generated vertices interpolate UV/color/normal/weights and are viewport-transformed before triangle fan emission.
-- Vertex stride and each attribute offset are calculated with overflow checks; indexed vertex reads are bounds-checked.
-- Triangle list, strip and fan assembly, with strip winding alternation and complete index validation before callbacks.
-- MVP transform to clip/NDC coordinates, homogeneous divide, clip-code generation and explicit viewport mapping; non-finite values and near-zero W are rejected.
+- Bounded display-list executor, address-state resolution, CALL/RET, JUMP/BJUMP contracts, SIGNAL/FINISH markers and command budgets.
+- VTYPE layout and bounded UV/color/normal/position/index/weight decoding; PSP unsigned bone-weight scales and CPU skinning against up to eight 4x3 bone matrices.
+- WORLD/VIEW/PROJ/TGEN and eight BONE matrix register streams; MVP composition, viewport decode and homogeneous clipping.
+- Optional PRIM-to-CPU-triangle pipeline with host memory-reader and triangle callback contracts.
+- SCISSOR1/SCISSOR2 decode packed 10-bit X/Y coordinates and track whether both endpoints were written.
+- NEARZ/FARZ retain their 16-bit register values and validity. Target depth conversion and depth testing remain backend work.
+- Texture/CLUT register capture: TBP0-7, TBW0-7, TSIZE0-7, CBP/CBW, TMAP, TPF, CLOAD, CLUT, TFILTER, TWRAP and TFUNC. Texture base registers are aligned to 16 bytes. This stage only records values; it does not access guest texture memory or perform sampling.
+- Regression tests cover scissor/depth bitfields, validity, texture level capture and CLUT address alignment.
 
-The executor now applies BASE, OFFSETADDR and ORIGIN internally when an address-state object is supplied; CALL/RET save and restore the offset register. A custom resolver remains available for integration with a PSP memory map. This avoids treating the low 24-bit command payload as a complete host pointer. The memory reader remains injected by the PSP runtime.
+## Limitations
 
-## Not yet a renderer
+This remains a CPU geometry frontend, not a functioning game renderer. Scissor/depth and texture/CLUT work is register-state capture only, not rasterization or PICA200 application. Texture decode/swizzle, CLUT expansion, filtering, wrapping, texture generation mode, through-mode, morph blending, float24 arithmetic throughout the transform/lighting pipeline, Citro3D submission and visual comparison are not implemented.
 
-Primitive assembly, MVP/viewport transformation, and CPU-side homogeneous clipping are implemented as modular stages. Matrix and viewport commands are now decoded into `PoeGeState`, but the executor can now optionally invoke the CPU triangle pipeline on triangle PRIM commands when the runtime supplies a PSP memory reader and triangle callback. This is not yet a Citro3D submission backend. Texture decoding, PICA200 state mapping, Citro3D submission, and image-equivalence tests remain unimplemented. The integer attribute values are exposed in source numeric units; per-game fixed-point scaling still needs confirmation. The module executes bounded display-list control flow only. No claim of game rendering or visual equivalence is made.
+The GE command-float decoder converts 24-bit values to IEEE single precision for register/matrix capture. The arithmetic pipeline still uses host float and is not bit-exact.
 
 ## Next milestones
 
-1. Connect the integrated address and BBOX callback contracts to the runtime vertex/memory state; implement SIGNAL behavior modes and asynchronous interrupt scheduling.
-2. Decode VTYPE/index streams completely, including weight attributes and packed formats.
-3. Matrix/viewport decoding is host-tested. Remaining: implement scissor/depth state, through-mode and texgen, then map emitted triangles into Citro3D.
-4. Implement polygon clipping and sprite/line/point primitive conversion.
-5. Map texture formats/swizzle, palette, wrap/filter, lighting and texture combiners.
-6. Map blending and alpha/depth/stencil tests, then submit batches through Citro3D.
-7. Compare deterministic captures against a trusted PSP reference.
+1. Implement documented through-mode, texture-coordinate generation and remaining raster state using reference-backed opcode semantics.
+2. Add morph-target vertex streams and weighted morph blending using the documented VTYPE morph count/layout.
+3. Implement PSP float24 arithmetic primitives and route GE transform/lighting math through them, with boundary and differential tests.
+4. Resolve texture/CLUT guest addresses through the PSP memory map; decode PSP formats and swizzle rules.
+5. Implement filtering/wrapping/combiner semantics and map GE state to Citro3D/PICA200.
+6. Submit clipped triangle batches to Citro3D and validate on hardware; preserve the existing harness unchanged.
+7. Connect GE guest-memory reads and display-list execution to the loaded PSP module and runtime scheduler.
+8. Continue exact-library/NID HLE coverage, real CPU context switching, and reference-backed VFPU instruction decoding.
 
-Reference for PSP vertex formats, unsigned weight scaling and skinning order: PPSSPP GE vertex pipeline documentation (https://www.ppsspp.org/docs/psp-hardware/gpu/ge-vertex-pipeline/). A milestone is complete only when CPU tests pass and a matching hardware or trusted reference capture demonstrates expected output.
+References: PSP developer documentation for SCISSOR1/2 and NEARZ/FARZ (https://hitmen.c02.at/files/yapspd/psp_doc/chap11.html); emuDocs GE texture and CLUT register descriptions (https://emudocs.layle.dev/PSP/GE/). Register decoding is not a claim of pixel rendering.

@@ -16,11 +16,19 @@ typedef struct {
  uint8_t viewport_valid_mask;
  int viewport_valid;
  PoeGeMatrixState matrices;
+ uint16_t scissor_x1,scissor_y1,scissor_x2,scissor_y2,near_z,far_z;
+ uint8_t scissor_valid_mask,depth_range_valid_mask;
+ int scissor_valid,depth_range_valid;
+ uint32_t texture_base[8],texture_buffer_width[8],texture_size[8];
+ uint32_t clut_base,clut_buffer_width,texture_map_mode,texture_pixel_format;
+ uint32_t clut_load,clut_format,texture_filter,texture_wrap,texture_function;
+ uint8_t texture_base_valid,texture_width_valid,texture_size_valid;
+ int has_clut_base,has_clut_buffer_width,has_texture_map_mode,has_texture_pixel_format;
+ int has_clut_load,has_clut_format,has_texture_filter,has_texture_wrap,has_texture_function;
 } PoeGeState;
-typedef enum { POE_GE_STATE_OK=0,POE_GE_STATE_INVALID_ARGUMENT=1,POE_GE_STATE_BAD_ADDRESS=2 } PoeGeStateResult;
+typedef enum { POE_GE_STATE_OK=0, POE_GE_STATE_INVALID_ARGUMENT=1, POE_GE_STATE_BAD_ADDRESS=2 } PoeGeStateResult;
 void poe_ge_state_reset(PoeGeState *state);
-PoeGeStateResult poe_ge_state_command(PoeGeState *state,const PoeGeAddressState *addresses,
- uint8_t opcode,uint32_t payload);
+PoeGeStateResult poe_ge_state_command(PoeGeState *state,const PoeGeAddressState *addresses,uint8_t opcode,uint32_t payload);
 #ifdef __cplusplus
 }
 #endif
