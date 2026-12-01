@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Conservative PSP PRX loader and SHT_PSP_REL relocation applicator.
+"""Conservative PSP PRX loader for SHT_PSP_REL and PT_PSPREL1 relocations.
 
 This creates a diagnostic, relocated PT_LOAD memory image. It does not execute
 MIPS code, resolve imported NIDs, decrypt SCE containers, or claim PSP bootability.
-Relocation behavior is aligned with the documented PSP PRX layout and PPSSPP's
-ElfReader relocation handling.
+Relocation behavior is cross-checked against PSP PRX conventions and PPSSPP's
+ElfReader. PT_PSPREL2 is detected but not yet decoded.
 """
 from __future__ import annotations
 
