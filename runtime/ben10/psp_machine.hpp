@@ -20,6 +20,9 @@ public:
     const Cpu &cpu() const { return cpu_; }
     Bus &bus() { return bus_; }
 
+    using SyscallHandler = bool (*)(void *user, Cpu *cpu, std::uint32_t code);
+    void set_syscall_handler(SyscallHandler handler, void *user = nullptr);
+
     static constexpr std::uint32_t kSegmentExecutable = 1u;
 
     // flags uses the ELF PT_LOAD p_flags bit layout (PF_X == bit 0).
@@ -34,6 +37,9 @@ public:
     Fault run(std::size_t max_instructions);
 
 private:
+    static bool dispatch_syscall(void *user, Cpu *cpu, std::uint32_t code);
+    SyscallHandler syscall_handler_ = nullptr;
+    void *syscall_user_ = nullptr;
     struct LoadedSegment { std::uint32_t address; std::size_t size; std::uint32_t flags; };
     PspMemory memory_;
     std::vector<LoadedSegment> loaded_segments_;
