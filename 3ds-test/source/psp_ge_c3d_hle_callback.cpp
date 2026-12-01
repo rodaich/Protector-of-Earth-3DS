@@ -9,6 +9,7 @@ void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
     auto *context=static_cast<PspGeC3DStartupContext *>(user);
     if(!context || !context->renderer)return;
     poe_ge_c3d_set_performance_mode(context->renderer,context->performance.performance_mode()?1:0);
+    poe_ge_c3d_set_performance_mode(context->renderer,context->performance.performance_mode()?1:0);
     poe_ge_c3d_bind_psp_texture(context->renderer,
         texture.valid?texture.rgba:nullptr,
         texture.valid?texture.width:0,texture.valid?texture.height:0,
@@ -50,6 +51,9 @@ void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
 }
 void psp_ge_c3d_write_calibration_report(std::FILE *out,const PspGeC3DStartupContext &c) {
     if(!out)return;
+    std::fprintf(out,"target_fps=30\nestimated_fps=%.2f\nlast_frame_interval_ms=%.2f\nmeasured_frames=%llu\nperformance_mode=%u\n",
+        c.performance.estimated_fps(),c.performance.last_frame_ms(),
+        (unsigned long long)c.performance.measured_frames(),c.performance.performance_mode()?1u:0u);
     std::fprintf(out,"draws=%llu\ntextured_draws=%llu\ntexture_hash_changes=%llu\ndepth_test_draws=%llu\nscissored_draws=%llu\n",
         (unsigned long long)c.draws,(unsigned long long)c.textured_draws,
         (unsigned long long)c.texture_hash_changes,(unsigned long long)c.depth_test_draws,
