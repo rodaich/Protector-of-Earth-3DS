@@ -21,7 +21,8 @@ void capture_state(void *user, psprecomp::GuestMemory &,
                    const p3p3ds::ge::GeRegisters &, const PoeGeState &state, const ben10::PspGeHleTextureView &texture) {
     auto &capture=*static_cast<GeCapture *>(user);
     ++capture.states;
-    assert(state.has_vertex_type && state.vertex_layout_valid);\n    if(state.has_primitive && state.primitive_type<7u) ++capture.primitives[state.primitive_type];
+    assert(state.has_vertex_type && state.vertex_layout_valid);
+    if(state.has_primitive && state.primitive_type<7u) ++capture.primitives[state.primitive_type];
     assert(state.morph_weights[0]==1.0f);
     (void)texture;
 }
