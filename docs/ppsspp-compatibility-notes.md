@@ -24,14 +24,16 @@ relocation, and reports HI16/LO16 segment mismatches as diagnostics. This
 behavior was cross-checked against PPSSPP's `ElfReader::LoadRelocations()`
 and segment relocation discovery.
 
-`PT_PSPREL2` is detected but deliberately rejected with a clear diagnostic.
-PPSSPP's compressed REL2 stream has packed flag/type/segment fields, variable
-width offsets and stateful HI16 low-part handling. It must be implemented and
-tested as its own decoder rather than mistaken for ordinary 8-byte REL1
-records.
+`PT_PSPREL2` now has a separate bounded decoder. It handles the lookup tables,
+packed flag/segment/type fields, compact and extended offsets, absolute offset
+commands, and the stateful HI16 low-part modes. It is kept separate from the
+ordinary 8-byte REL1 parser so malformed compressed streams cannot be mistaken
+for fixed-size relocation records. The decoder is still at an early validation
+stage and needs comparison against a larger corpus of real PSP PRX files.
 
 Automated tests cover section-based relocations, segment-based `PT_PSPREL1`,
-multiple HI16 records sharing a LO16, and explicit rejection of `PT_PSPREL2`.
+multiple HI16 records sharing a LO16, a compressed `PT_PSPREL2` relocation,
+and truncated REL2 input.
 
 ## Reuse boundaries
 
@@ -49,7 +51,7 @@ repository's overall distribution licensing reviewed before merging.
 
 ## Next PPSSPP-informed engineering steps
 
-1. Implement and test the `PT_PSPREL2` compressed relocation decoder.
+1. Expand `PT_PSPREL2` tests to cover extended offsets and HI16 low-part reuse.
 2. Compare the PRX loader against a corpus of legally extracted PSP ELF/PRX
    files, including relocation counts and patched-word snapshots.
 3. Use PPSSPP's HLE module/NID tables to cross-check import inventories, but
