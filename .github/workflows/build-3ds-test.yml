@@ -28,11 +28,15 @@ jobs:
           /tmp/poe-ge-float-test
       - name: Test PSP GE CPU geometry pipeline on host
         run: |
-          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_pipeline_test.c 3ds-test/source/poe_ge_pipeline.c 3ds-test/source/poe_ge_state.c 3ds-test/source/poe_ge_address.c 3ds-test/source/poe_ge_vertex.c 3ds-test/source/poe_ge_primitive.c 3ds-test/source/poe_ge_transform.c 3ds-test/source/poe_psp_gum.c 3ds-test/source/poe_ge_float.c -lm -o /tmp/poe-ge-pipeline-test
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_pipeline_test.c 3ds-test/source/poe_ge_pipeline.c 3ds-test/source/poe_ge_state.c 3ds-test/source/poe_ge_address.c 3ds-test/source/poe_ge_vertex.c 3ds-test/source/poe_ge_primitive.c 3ds-test/source/poe_ge_transform.c 3ds-test/source/poe_psp_gum.c 3ds-test/source/poe_ge_float.c 3ds-test/source/poe_ge_matrix.c -lm -o /tmp/poe-ge-pipeline-test
           /tmp/poe-ge-pipeline-test
+      - name: Test PSP GE matrix state (WORLD/VIEW/PROJ/TGEN/BONES) on host
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_matrix_test.c 3ds-test/source/poe_ge_matrix.c 3ds-test/source/poe_ge_float.c 3ds-test/source/poe_psp_gum.c -lm -o /tmp/poe-ge-matrix-test
+          /tmp/poe-ge-matrix-test
       - name: Test PSP GE register state on host
         run: |
-          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_state_test.c 3ds-test/source/poe_ge_state.c 3ds-test/source/poe_ge_address.c 3ds-test/source/poe_ge_vertex.c 3ds-test/source/poe_ge_float.c -o /tmp/poe-ge-state-test
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_state_test.c 3ds-test/source/poe_ge_state.c 3ds-test/source/poe_ge_address.c 3ds-test/source/poe_ge_vertex.c 3ds-test/source/poe_ge_float.c 3ds-test/source/poe_ge_matrix.c 3ds-test/source/poe_psp_gum.c -lm -o /tmp/poe-ge-state-test
           /tmp/poe-ge-state-test
       - name: Test bounded PSP GE command decoder on host
         run: |
@@ -44,7 +48,7 @@ jobs:
           /tmp/poe-ge-address-test
       - name: Test bounded PSP GE display-list executor on host
         run: |
-          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_exec_test.c 3ds-test/source/poe_ge_exec.c 3ds-test/source/poe_ge_address.c 3ds-test/source/poe_ge_state.c 3ds-test/source/poe_ge_vertex.c 3ds-test/source/poe_ge_float.c -o /tmp/poe-ge-exec-test
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_exec_test.c 3ds-test/source/poe_ge_exec.c 3ds-test/source/poe_ge_address.c 3ds-test/source/poe_ge_state.c 3ds-test/source/poe_ge_vertex.c 3ds-test/source/poe_ge_float.c 3ds-test/source/poe_ge_matrix.c 3ds-test/source/poe_psp_gum.c -lm -o /tmp/poe-ge-exec-test
           /tmp/poe-ge-exec-test
       - name: Test bounded PSP GE vertex decoder on host
         run: |

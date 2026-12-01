@@ -25,5 +25,7 @@ int main(void){
  assert(s.viewport.scale_x==1.0f&&s.viewport.scale_y==1.0f&&s.viewport.scale_z==0.5f);
  assert(s.viewport.offset_x==160.0f&&s.viewport.offset_y==120.0f&&s.viewport.offset_z==0.5f);
  assert(poe_ge_state_command(0,&a,0x01u,0)==POE_GE_STATE_INVALID_ARGUMENT);
+ /* Matrix commands flow through the same GE state decoder. */
+ assert(s.matrices.world.m[0]==1.0f);
  return 0;
 }

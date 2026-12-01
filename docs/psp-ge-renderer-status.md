@@ -13,7 +13,8 @@
 - VTYPE layout calculation and bounded decoding for UV, color (5650/5551/4444/8888), normals and positions, including signed 8/16-bit and float components.
 - 8-bit and 16-bit indexed streams plus non-indexed sequential indices; PSP skinning weights are extracted with caller capacity and bounds checks.
 - GE register state now tracks resolved VADDR/IADDR, VTYPE layout validity, PRIM type/count and all six viewport scale/center registers decoded from PSP 24-bit floats. The display-list executor can update this state automatically as commands execute. The command auditor's PRIM bitfields were corrected to count in bits 0–15 and type in bits 16–18.
-- Added conversion of PSP GE 24-bit command floats into IEEE-754 single precision for later matrix/register decoding.
+- Added conversion of PSP GE 24-bit command floats into IEEE-754 single precision for matrix/register decoding.
+- GE matrix state (`poe_ge_matrix`): WORLD/VIEW/TGEN 4x3 matrices, PROJ 4x4, and eight 4x3 bone matrices are decoded from GE NUMBER/DATA commands. Values are stored column-major as `PoeGumMatrix`; `poe_ge_matrix_mvp()` composes projection × view × world. Per-matrix dirty flags and overflow counters are exposed. Host tests cover transforms, indexing, projection composition inputs, bones and overflow. Hardware behavior for matrix-index overflow remains unverified.
 - CPU geometry pipeline connects GE state, indexed/non-indexed vertex reads, attribute decoding, MVP/viewport transformation and triangle emission.
 - Homogeneous Sutherland–Hodgman clipping against all six canonical clip planes; generated vertices interpolate UV/color/normal/weights and are viewport-transformed before triangle fan emission.
 - Vertex stride and each attribute offset are calculated with overflow checks; indexed vertex reads are bounds-checked.
@@ -24,13 +25,13 @@ The executor now applies BASE, OFFSETADDR and ORIGIN internally when an address-
 
 ## Not yet a renderer
 
-Primitive assembly, MVP/viewport transformation, and CPU-side homogeneous clipping are implemented as modular stages. However, GE command registers are not yet decoded into the matrices/viewport state, so the pipeline still requires the game/runtime to provide the correct state and PSP memory reader. Texture decoding, PICA200 state mapping, Citro3D submission, and image-equivalence tests remain unimplemented. The integer attribute values are exposed in source numeric units; per-game fixed-point scaling still needs confirmation. The module executes bounded display-list control flow only. No claim of game rendering or visual equivalence is made.
+Primitive assembly, MVP/viewport transformation, and CPU-side homogeneous clipping are implemented as modular stages. Matrix and viewport commands are now decoded into `PoeGeState`, but the executor does not yet invoke the triangle pipeline automatically on PRIM; the runtime still supplies the PSP memory reader and renderer callback. Texture decoding, PICA200 state mapping, Citro3D submission, and image-equivalence tests remain unimplemented. The integer attribute values are exposed in source numeric units; per-game fixed-point scaling still needs confirmation. The module executes bounded display-list control flow only. No claim of game rendering or visual equivalence is made.
 
 ## Next milestones
 
 1. Connect the integrated address and BBOX callback contracts to the runtime vertex/memory state; implement SIGNAL behavior modes and asynchronous interrupt scheduling.
 2. Decode VTYPE/index streams completely, including weight attributes and packed formats.
-3. Decode GE matrix/viewport/scissor/depth state commands into the transform stage.
+3. Matrix/viewport decoding is host-tested. Remaining: invoke the pipeline on PRIM with decoded MVP, then implement scissor/depth state, through-mode, skinning and texgen.
 4. Implement polygon clipping and sprite/line/point primitive conversion.
 5. Map texture formats/swizzle, palette, wrap/filter, lighting and texture combiners.
 6. Map blending and alpha/depth/stencil tests, then submit batches through Citro3D.

@@ -57,5 +57,16 @@ int main(void){
  assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_OK);
  assert(r.signals==1&&r.finishes==1&&m.signals==1&&m.finishes==1);
  assert(m.signal_payload==0x123456u&&m.finish_payload==0x654321u);
+ /* The display-list executor forwards matrix commands into GE state. */
+ memset(m.words,0,sizeof(m.words));
+ m.words[0]=0x3A000000u;
+ { static const uint32_t w[12]={0x400000u,0,0,0,0x3F8000u,0,0,0,0x3F8000u,0x404000u,0,0};
+   for(unsigned i=0;i<12u;i++)m.words[1+i]=0x3B000000u|w[i]; }
+ m.words[13]=0x0C000000u;poe_ge_address_reset(&address);poe_ge_state_reset(&ge);
+ c.start_address=0x1000;c.max_commands=32;
+ assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_OK&&r.ended);
+ assert(ge.matrices.world.m[0]==2.0f&&ge.matrices.world.m[5]==1.0f&&ge.matrices.world.m[10]==1.0f);
+ assert(ge.matrices.world.m[12]==3.0f&&ge.matrices.world.m[15]==1.0f);
+ assert(ge.matrices.dirty==POE_GE_DIRTY_WORLD);
  return 0;
 }

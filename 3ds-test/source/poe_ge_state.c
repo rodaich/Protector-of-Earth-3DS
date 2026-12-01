@@ -1,7 +1,8 @@
 #include "poe_ge_state.h"
 #include "poe_ge_float.h"
+#include "poe_ge_matrix.h"
 #include <string.h>
-void poe_ge_state_reset(PoeGeState*s){if(s)memset(s,0,sizeof(*s));}
+void poe_ge_state_reset(PoeGeState*s){if(!s)return;memset(s,0,sizeof(*s));poe_ge_matrix_reset(&s->matrices);}
 PoeGeStateResult poe_ge_state_command(PoeGeState*s,const PoeGeAddressState*a,uint8_t op,uint32_t p){
  uint32_t address;
  if(!s)return POE_GE_STATE_INVALID_ARGUMENT;
@@ -23,7 +24,7 @@ PoeGeStateResult poe_ge_state_command(PoeGeState*s,const PoeGeAddressState*a,uin
  case 0x45u:s->viewport.offset_x=poe_ge_float24_to_float(p);s->viewport_valid_mask|=8u;break;
  case 0x46u:s->viewport.offset_y=poe_ge_float24_to_float(p);s->viewport_valid_mask|=16u;break;
  case 0x47u:s->viewport.offset_z=poe_ge_float24_to_float(p);s->viewport_valid_mask|=32u;break;
- default:break;
+ default:(void)poe_ge_matrix_command(&s->matrices,op,p);break;
  }
  s->viewport_valid=(s->viewport_valid_mask==0x3Fu);
  return POE_GE_STATE_OK;
