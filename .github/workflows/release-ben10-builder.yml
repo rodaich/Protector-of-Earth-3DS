@@ -7,6 +7,9 @@ on:
     paths:
       - ".github/workflows/release-ben10-builder.yml"
       - "CMakeLists.txt"
+      - "platform/3ds-ben10/**"
+      - "cmake/**"
+      - "third_party/P3P3DS/**"
       - "runtime/ben10/**"
       - "docs/ben10-hle-integration.md"
       - "windows-recompiler/**"
