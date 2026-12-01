@@ -100,11 +100,27 @@ Fault step(Cpu &c, const Bus &b) {
     case 0: // SPECIAL
         switch (fn) {
         case 0x00: result = v << sh; write_rd = true; break; // SLL
-        case 0x02: result = v >> sh; write_rd = true; break; // SRL
+        case 0x02:
+            if (rs == 1u) { // ROTR
+                const unsigned n = sh & 31u;
+                result = (v >> n) | (v << ((32u - n) & 31u));
+            } else {
+                result = v >> sh; // SRL
+            }
+            write_rd = true; break;
         case 0x03: result = static_cast<std::uint32_t>(static_cast<std::int32_t>(v) >> sh); write_rd = true; break;
         case 0x04: result = v << (a & 31u); write_rd = true; break;
-        case 0x06: result = v >> (a & 31u); write_rd = true; break;
+        case 0x06:
+            if (sh == 1u) { // ROTRV
+                const unsigned n = a & 31u;
+                result = (v >> n) | (v << ((32u - n) & 31u));
+            } else {
+                result = v >> (a & 31u); // SRLV
+            }
+            write_rd = true; break;
         case 0x07: result = static_cast<std::uint32_t>(static_cast<std::int32_t>(v) >> (a & 31u)); write_rd = true; break;
+        case 0x0A: if (v == 0u) { result = a; write_rd = true; } break; // MOVZ
+        case 0x0B: if (v != 0u) { result = a; write_rd = true; } break; // MOVN
         case 0x08: if (was_delay) return fail(c, Fault::BranchInDelaySlot, pc, ins); branch = true; target = a; break; // JR
         case 0x09: if (was_delay) return fail(c, Fault::BranchInDelaySlot, pc, ins); c.gpr[rd ? rd : 31] = pc + 8u; branch = true; target = a; break;
         case 0x0C: { // SYSCALL: delegate to PSP trap/HLE dispatcher
@@ -139,6 +155,94 @@ Fault step(Cpu &c, const Bus &b) {
         default: return fail(c, Fault::ReservedInstruction, pc, ins);
         }
         break;
+    case 28: { // SPECIAL2: common MIPS32/Allegrex integer extensions
+        const std::uint64_t accumulator =
+            (static_cast<std::uint64_t>(c.hi) << 32) | c.lo;
+        switch (fn) {
+        case 0x00: { // MADD
+            const std::int64_t product =
+                static_cast<std::int64_t>(static_cast<std::int32_t>(a)) *
+                static_cast<std::int64_t>(static_cast<std::int32_t>(v));
+            const std::uint64_t sum = accumulator + static_cast<std::uint64_t>(product);
+            c.lo = static_cast<std::uint32_t>(sum);
+            c.hi = static_cast<std::uint32_t>(sum >> 32);
+            break;
+        }
+        case 0x01: { // MADDU
+            const std::uint64_t sum = accumulator +
+                static_cast<std::uint64_t>(a) * static_cast<std::uint64_t>(v);
+            c.lo = static_cast<std::uint32_t>(sum);
+            c.hi = static_cast<std::uint32_t>(sum >> 32);
+            break;
+        }
+        case 0x02: { // MUL, low 32 bits are identical for signed/unsigned products
+            result = static_cast<std::uint32_t>(
+                static_cast<std::uint64_t>(a) * static_cast<std::uint64_t>(v));
+            write_rd = true;
+            break;
+        }
+        case 0x04: { // MSUB
+            const std::int64_t product =
+                static_cast<std::int64_t>(static_cast<std::int32_t>(a)) *
+                static_cast<std::int64_t>(static_cast<std::int32_t>(v));
+            const std::uint64_t difference = accumulator - static_cast<std::uint64_t>(product);
+            c.lo = static_cast<std::uint32_t>(difference);
+            c.hi = static_cast<std::uint32_t>(difference >> 32);
+            break;
+        }
+        case 0x05: { // MSUBU
+            const std::uint64_t difference = accumulator -
+                static_cast<std::uint64_t>(a) * static_cast<std::uint64_t>(v);
+            c.lo = static_cast<std::uint32_t>(difference);
+            c.hi = static_cast<std::uint32_t>(difference >> 32);
+            break;
+        }
+        case 0x20: // CLZ
+        case 0x21: { // CLO
+            const std::uint32_t value = fn == 0x20 ? a : ~a;
+            unsigned count = 0;
+            for (std::uint32_t bit = 0x80000000u; bit && (value & bit); bit >>= 1)
+                ++count;
+            result = count;
+            write_rd = true;
+            break;
+        }
+        default: return fail(c, Fault::ReservedInstruction, pc, ins);
+        }
+        break;
+    }
+    case 31: { // SPECIAL3: EXT, INS and byte-shuffle/sign-extend operations
+        if (fn == 0x00u) { // EXT rt, rs, pos, size-1
+            const unsigned size = rd + 1u;
+            if (sh + size > 32u)
+                return fail(c, Fault::ReservedInstruction, pc, ins);
+            const std::uint32_t mask = size == 32u ? 0xFFFFFFFFu : ((1u << size) - 1u);
+            result = (a >> sh) & mask;
+            write_rt = true;
+        } else if (fn == 0x04u) { // INS rt, rs, msb, lsb
+            if (rd < sh)
+                return fail(c, Fault::ReservedInstruction, pc, ins);
+            const unsigned size = rd - sh + 1u;
+            const std::uint32_t low_mask = size == 32u ? 0xFFFFFFFFu : ((1u << size) - 1u);
+            const std::uint32_t mask = low_mask << sh;
+            result = (v & ~mask) | ((a << sh) & mask);
+            write_rt = true;
+        } else if (fn == 0x20u) { // BSHFL: WSBH/SEB/SEH selected by shamt
+            if (sh == 0x02u) { // WSBH
+                result = ((v & 0x00FF00FFu) << 8) | ((v & 0xFF00FF00u) >> 8);
+            } else if (sh == 0x10u) { // SEB
+                result = static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int8_t>(v)));
+            } else if (sh == 0x18u) { // SEH
+                result = static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(v)));
+            } else {
+                return fail(c, Fault::ReservedInstruction, pc, ins);
+            }
+            write_rd = true;
+        } else {
+            return fail(c, Fault::ReservedInstruction, pc, ins);
+        }
+        break;
+    }
     case 16: { // COP0: MFC0, MTC0 and ERET subset
         const unsigned cop_rs = rs;
         if (cop_rs == 0u) { // MFC0 rt, rd
