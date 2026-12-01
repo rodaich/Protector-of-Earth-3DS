@@ -12,7 +12,7 @@
 #include <cstring>
 
 namespace {
-struct GeCapture { unsigned triangles{}; unsigned states{}; };
+struct GeCapture { unsigned triangles{}; unsigned states{}; unsigned primitives[7]{}; };
 void capture_triangle(void *user, const PoeGePipelineVertex *,
                       const PoeGePipelineVertex *, const PoeGePipelineVertex *) {
     ++static_cast<GeCapture *>(user)->triangles;
@@ -21,7 +21,7 @@ void capture_state(void *user, psprecomp::GuestMemory &,
                    const p3p3ds::ge::GeRegisters &, const PoeGeState &state, const ben10::PspGeHleTextureView &texture) {
     auto &capture=*static_cast<GeCapture *>(user);
     ++capture.states;
-    assert(state.has_vertex_type && state.vertex_layout_valid);
+    assert(state.has_vertex_type && state.vertex_layout_valid);\n    if(state.has_primitive && state.primitive_type<7u) ++capture.primitives[state.primitive_type];
     assert(state.morph_weights[0]==1.0f);
     (void)texture;
 }
@@ -85,6 +85,32 @@ int main() {
     assert(static_cast<std::int32_t>(ge_ctx.gpr[2])>0);
     assert(ge_capture.triangles==1u);
     assert(ge_capture.states==1u);
+    assert(ge_capture.primitives[3]==1u);
+
+    // PICA sink receives the non-triangle PSP primitive families as triangles:
+    // point -> 1 quad, line/line-strip -> 1 quad, sprite -> 1 textured quad.
+    auto run_primitive=[&](std::uint32_t list_address,std::uint32_t type,std::uint32_t count) {
+        cursor=list_address;
+        command(0x10u,0x80000u);
+        command(0x01u,0x100u);
+        command(0x04u,(type<<16u)|count);
+        command(0x0Cu,0u);
+        psprecomp::AllegrexContext call{};
+        call.gpr[4]=list_address; call.gpr[5]=0u;
+        call.gpr[6]=0xFFFFFFFFu; call.gpr[7]=0u;
+        runtime.invoke_import("sceGe_user",0xAB49E76Au,call);
+        assert(static_cast<std::int32_t>(call.gpr[2])>0);
+    };
+    const unsigned before_primitives=ge_capture.triangles;
+    run_primitive(list+0x100u,0u,1u); // point
+    run_primitive(list+0x200u,1u,2u); // line
+    run_primitive(list+0x300u,2u,2u); // line strip
+    run_primitive(list+0x400u,6u,2u); // sprite
+    assert(ge_capture.triangles==before_primitives+8u);
+    assert(ge_capture.primitives[0]==1u);
+    assert(ge_capture.primitives[1]==1u);
+    assert(ge_capture.primitives[2]==1u);
+    assert(ge_capture.primitives[6]==1u);
 
     constexpr std::uint32_t sema_info = 0x08000100u;
     constexpr std::uint32_t event_info = 0x08000200u;
