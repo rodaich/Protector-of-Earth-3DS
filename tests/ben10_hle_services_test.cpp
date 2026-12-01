@@ -10,17 +10,24 @@
 #include <cassert>
 #include <cstdint>
 #include <cstring>
+#include <cstdio>
 
 namespace {
-struct GeCapture { unsigned triangles{}; unsigned states{}; unsigned primitives[7]{}; unsigned texture_draws{}; };
+struct GeCapture { unsigned triangles{}; unsigned states{}; unsigned primitives[7]{}; unsigned texture_draws{}; std::uint32_t last_texture_enable{},last_vtype{},last_texaddr{},last_texsize{},last_texformat{}; unsigned last_uv_format{}; };
 void capture_triangle(void *user, const PoeGePipelineVertex *,
                       const PoeGePipelineVertex *, const PoeGePipelineVertex *) {
     ++static_cast<GeCapture *>(user)->triangles;
 }
 void capture_state(void *user, psprecomp::GuestMemory &,
-                   const p3p3ds::ge::GeRegisters &, const PoeGeState &state, const ben10::PspGeHleTextureView &texture) {
+                   const p3p3ds::ge::GeRegisters &registers, const PoeGeState &state, const ben10::PspGeHleTextureView &texture) {
     auto &capture=*static_cast<GeCapture *>(user);
     ++capture.states;
+    capture.last_texture_enable=registers.reg[0x1E];
+    capture.last_vtype=registers.reg[0x12];
+    capture.last_texaddr=registers.reg[0xA0];
+    capture.last_texsize=registers.reg[0xB8];
+    capture.last_texformat=registers.reg[0xC3];
+    capture.last_uv_format=state.vertex_layout.uv_format;
     assert(state.has_vertex_type && state.vertex_layout_valid);
     if(state.has_primitive && state.primitive_type<7u) ++capture.primitives[state.primitive_type];
     assert(state.morph_weights[0]==1.0f);
@@ -147,6 +154,11 @@ int main() {
     texture_call.gpr[6]=0xFFFFFFFFu; texture_call.gpr[7]=0u;
     runtime.invoke_import("sceGe_user",0xAB49E76Au,texture_call);
     assert(static_cast<std::int32_t>(texture_call.gpr[2])>0);
+    if(ge_capture.texture_draws!=1u) {
+        std::fprintf(stderr,"tex draw miss enable=%08x vtype=%08x uv=%u addr=%08x size=%08x fmt=%08x\\n",
+            ge_capture.last_texture_enable,ge_capture.last_vtype,ge_capture.last_uv_format,
+            ge_capture.last_texaddr,ge_capture.last_texsize,ge_capture.last_texformat);
+    }
     assert(ge_capture.texture_draws==1u);
 
     constexpr std::uint32_t sema_info = 0x08000100u;
