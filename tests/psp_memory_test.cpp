@@ -18,6 +18,9 @@ int main() {
     assert(bus.write32(bus.user,0x00010000u,0xCAFEBABEu));
     assert(bus.read32(bus.user,0x00010000u,&value)&&value==0xCAFEBABEu);
     assert(!memory.contains(0x0A000000u,4));
+    assert(memory.contains_ram(0x08804000u, 4));
+    assert(memory.contains_ram(0x88804000u, 4)); // KSEG0 alias
+    assert(!memory.contains_ram(0x04000000u, 4)); // VRAM is not main RAM
     assert(!memory.contains(0x08804000u,0xFFFFFFFFu));
     assert(!bus.read32(bus.user,0x08804002u,&value));
 
