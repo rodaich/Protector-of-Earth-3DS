@@ -36,7 +36,7 @@ class Ben10BuilderTests(unittest.TestCase):
         with self.assertRaises(BuilderError):
             parse_param_sfo(b"\0PSF")
 
-    def test_sdk_import_excludes_persona_patch_list(self):
+    def test_sdk_import_needs_only_recompiler_and_excludes_persona_patch_list(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             archive = root / "sdk.zip"
@@ -44,9 +44,6 @@ class Ben10BuilderTests(unittest.TestCase):
                 prefix = "P3P3DS-Builder-0.3.3/"
                 z.writestr(prefix + "sdk/bin/psp_recomp.exe", b"MZ")
                 z.writestr(prefix + "sdk/VERSION", b"0.3.3")
-                for name in ("main.o", "gpu_renderer.o", "ge_shbin.o",
-                             "libp3p3ds_core.a", "libpsprecomp_runtime.a"):
-                    z.writestr(prefix + "sdk/lib/" + name, b"obj")
                 z.writestr(prefix + "sdk/patches.txt", b"Persona-specific patches")
                 z.writestr(prefix + "sdk/include/psprecomp/runtime.hpp", b"#pragma once")
             destination = safe_extract_sdk(archive, root / "sdk")
