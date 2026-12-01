@@ -87,10 +87,10 @@ class BuilderApp(tk.Tk):
                          f"{aot.get('import_wrappers')} wrappers de importação.\n")
             native = report.get("native_3ds_build") or {}
             if native.get("artifact_3dsx"):
-                text += f"3DSX ARM11: {native['artifact_3dsx']}\\n"
+                text += f"3DSX ARM11: {native['artifact_3dsx']}\n"
             elif native.get("error"):
-                text += f"Build 3DS: {native['error']}\\nLog: {native.get('build_log')}\\n"
-            text += "CIA: aguardando validação do primeiro boot no console.\\n"
+                text += f"Build 3DS: {native['error']}\\nLog: {native.get('build_log')}\n"
+            text += "CIA: aguardando validação do primeiro boot no console.\n"
             self.after(0, lambda: self.log.insert("end", text))
             self.after(0, lambda: messagebox.showinfo("Preparação concluída", status))
         except Exception as exc:
