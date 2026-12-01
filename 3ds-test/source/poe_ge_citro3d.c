@@ -25,6 +25,8 @@ static void convert_vertex(PoeGeC3DRenderer *r, PoeGeC3DVertex *o,
         o->u = r->texgen.m[0] * u + r->texgen.m[4] * vv + r->texgen.m[12];
         o->v = r->texgen.m[1] * u + r->texgen.m[5] * vv + r->texgen.m[13];
     }
+    o->u *= r->texture_scale_u>0.0f?r->texture_scale_u:1.0f;
+    o->v *= r->texture_scale_v>0.0f?r->texture_scale_v:1.0f;
 }
 
 int poe_ge_c3d_init(PoeGeC3DRenderer *r, size_t max_vertices) {
@@ -60,6 +62,7 @@ int poe_ge_c3d_init(PoeGeC3DRenderer *r, size_t max_vertices) {
         return 0;
     }
     r->capacity = max_vertices;
+    r->texture_scale_u=r->texture_scale_v=1.0f;
     r->initialized = 1;
     return 1;
 }
@@ -137,6 +140,8 @@ int poe_ge_c3d_bind_psp_texture(PoeGeC3DRenderer *r,const uint8_t *rgba,
             r->owns_texture=1;r->texture_hash=hash;r->texture_width=w;r->texture_height=h;
         }
         r->texture=&r->owned_texture;
+        r->texture_scale_u=1.0f/(float)(w<8u?8u:w);
+        r->texture_scale_v=1.0f/(float)(h<8u?8u:h);
         C3D_TexSetFilter(r->texture,(s->texture_filter&0x100u)?GPU_LINEAR:GPU_NEAREST,
             (s->texture_filter&1u)?GPU_LINEAR:GPU_NEAREST);
         C3D_TexSetWrap(r->texture,(s->texture_wrap&1u)?GPU_CLAMP_TO_EDGE:GPU_REPEAT,
@@ -145,6 +150,7 @@ int poe_ge_c3d_bind_psp_texture(PoeGeC3DRenderer *r,const uint8_t *rgba,
     } else {
         /* Keep the last decoded texture cached; an untextured draw only unbinds it. */
         r->texture=NULL;
+        r->texture_scale_u=r->texture_scale_v=1.0f;
     }
     poe_ge_c3d_set_texgen(r,&s->matrices.texgen);
     poe_ge_c3d_set_psp_state(r,s,target_w,target_h,depth_test);
