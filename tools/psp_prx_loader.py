@@ -123,11 +123,13 @@ def _apply_rel2(raw: bytes, relocation_segment: int,
         return value
 
     flag_table_size = take(1, "flag table size")[0]
-    flag_table = take(flag_table_size, "flag table")
+    if flag_table_size < 1:
+        raise PrxLoadError("PT_PSPREL2 flag lookup table is empty")
+    flag_table = bytes([flag_table_size]) + take(flag_table_size - 1, "flag table")
     type_table_size = take(1, "type table size")[0]
-    type_table = take(type_table_size, "type table")
-    if not flag_table or not type_table:
-        raise PrxLoadError("PT_PSPREL2 flag/type lookup table is empty")
+    if type_table_size < 1:
+        raise PrxLoadError("PT_PSPREL2 type lookup table is empty")
+    type_table = bytes([type_table_size]) + take(type_table_size - 1, "type table")
 
     flag_mask = (1 << flag_bits) - 1 if flag_bits else 0
     seg_mask = (1 << seg_bits) - 1
@@ -136,14 +138,17 @@ def _apply_rel2(raw: bytes, relocation_segment: int,
     off_segment: int | None = None
     rel_base = 0
     last_type = -1
+    low_part = 0
     counts: dict[str, int] = {}
     applied = 0
 
     while cursor < len(raw):
         command = struct.unpack("<H", take(2, "relocation command"))[0]
-        flag_index = (command >> (16 - flag_bits)) & flag_mask if flag_bits else 0
-        segment_index = (command >> (16 - flag_bits - seg_bits)) & seg_mask
-        type_index = (command >> (16 - flag_bits - seg_bits - type_bits)) & type_mask if type_bits else 0
+        # REL2 packs the flag in the least-significant bits, followed by
+        # segment, type, then the variable-width offset.
+        flag_index = command & flag_mask if flag_bits else 0
+        segment_index = (command >> flag_bits) & seg_mask
+        type_index = (command >> (flag_bits + seg_bits)) & type_mask if type_bits else 0
         if flag_index >= len(flag_table) or type_index >= len(type_table):
             raise PrxLoadError("PT_PSPREL2 lookup index is outside its table")
         flag = flag_table[flag_index]
