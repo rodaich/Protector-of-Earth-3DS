@@ -22,7 +22,7 @@ static int source_offset(uint32_t x,uint32_t y,uint32_t bw,uint8_t f,int sw,size
   size_t inrow=(size_t)(y&7u)*16u+(f==4?((x&31u)/2u):(((size_t)x*bpp)&15u));
   *out=tile*128u+inrow;return 1;}
 }
-static void rgb565(uint16_t c,uint8_t*out){out[0]=e5(c&31u);out[1]=e6((c>>5)&63u);out[2]=e5((c>>11)&31u);out[3]=255;}
+static void rgb565(uint16_t c,uint8_t*out){out[0]=e5((c>>11)&31u);out[1]=e6((c>>5)&63u);out[2]=e5(c&31u);out[3]=255;}
 static void mix_color(const uint8_t*a,const uint8_t*b,unsigned wa,unsigned wb,unsigned den,uint8_t*out){
  unsigned k;for(k=0;k<3;k++)out[k]=(uint8_t)((a[k]*wa+b[k]*wb)/den);out[3]=255;
 }
