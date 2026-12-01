@@ -128,8 +128,8 @@ void poe_ge_c3d_apply_state(const PoeGeState *s, uint16_t w, uint16_t h,
     if (s && s->scissor_valid && w && h) {
         uint32_t x1 = (uint32_t)s->scissor_x1 * w / 480u;
         uint32_t y1 = (uint32_t)s->scissor_y1 * h / 272u;
-        uint32_t x2 = (uint32_t)(s->scissor_x2 + 1u) * w / 480u;
-        uint32_t y2 = (uint32_t)(s->scissor_y2 + 1u) * h / 272u;
+        uint32_t x2 = ((uint32_t)(s->scissor_x2 + 1u) * w + 479u) / 480u;
+        uint32_t y2 = ((uint32_t)(s->scissor_y2 + 1u) * h + 271u) / 272u;
         if (x1 > w) x1 = w;
         if (y1 > h) y1 = h;
         if (x2 > w) x2 = w;
