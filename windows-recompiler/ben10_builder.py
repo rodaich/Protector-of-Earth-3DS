@@ -16,6 +16,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import shutil
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -153,8 +154,137 @@ def run_aot_codegen(boot_elf: Path, tool: Path, output: Path,
     return report
 
 
+def _find_devkitpro() -> Path | None:
+    candidates = []
+    if os.environ.get("DEVKITPRO"):
+        candidates.append(Path(os.environ["DEVKITPRO"]))
+    candidates.extend((Path("C:/devkitPro"), Path("C:/devkitpro")))
+    for root in candidates:
+        if (root / "cmake" / "3DS.cmake").is_file() and (root / "devkitARM").is_dir():
+            return root.resolve()
+    return None
+
+
+def _find_builder_source(output: Path) -> Path:
+    if (ROOT / "platform" / "3ds-ben10" / "CMakeLists.txt").is_file():
+        return ROOT
+    executable_dir = Path(sys.executable).resolve().parent
+    candidates = (
+        executable_dir / "source" / "Ben10-3DS-Builder-Source.zip",
+        executable_dir / "Ben10-3DS-Builder-Source.zip",
+        output / "Ben10-3DS-Builder-Source.zip",
+    )
+    archive = next((p for p in candidates if p.is_file()), None)
+    if archive is None:
+        raise BuilderError("Builder source package is missing. Keep the 'source' folder beside the portable executable.")
+    destination = output / "builder-source"
+    marker = destination / "platform" / "3ds-ben10" / "CMakeLists.txt"
+    if marker.is_file():
+        return destination
+    destination.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(archive) as bundle:
+        for member in bundle.infolist():
+            normalized = member.filename.replace(chr(92), "/")
+            parts = Path(normalized).parts
+            if normalized.startswith("/") or ".." in parts:
+                raise BuilderError(f"Unsafe source archive path: {member.filename}")
+        bundle.extractall(destination)
+    if not marker.is_file():
+        raise BuilderError("Source package does not contain platform/3ds-ben10/CMakeLists.txt.")
+    return destination
+
+
+def build_native_3ds(aot_dir: Path, iso: Path, output: Path,
+                     load_base: str = DEFAULT_LOAD_BASE) -> dict[str, Any]:
+    """Cross-compile generated PSP AOT and the Ben 10 runtime for New 3DS."""
+    devkitpro = _find_devkitpro()
+    if not devkitpro:
+        raise BuilderError("devkitPro was not found. Install devkitPro with the Nintendo 3DS development tools (3ds-dev).")
+    source_root = _find_builder_source(output)
+    cmake_candidates = (
+        shutil.which("cmake"),
+        devkitpro / "msys2" / "mingw64" / "bin" / "cmake.exe",
+        devkitpro / "msys2" / "usr" / "bin" / "cmake.exe",
+    )
+    cmake = next((Path(p) for p in cmake_candidates if p and Path(p).is_file()), None)
+    if cmake is None:
+        raise BuilderError("CMake was not found. Install CMake and ensure it is on PATH.")
+    toolchain = devkitpro / "cmake" / "3DS.cmake"
+    if not toolchain.is_file():
+        raise BuilderError(f"devkitPro 3DS CMake toolchain is missing: {toolchain}")
+
+    env = os.environ.copy()
+    env["DEVKITPRO"] = str(devkitpro)
+    env["DEVKITARM"] = str(devkitpro / "devkitARM")
+    path_parts = [
+        str(devkitpro / "devkitARM" / "bin"),
+        str(devkitpro / "tools" / "bin"),
+        str(devkitpro / "msys2" / "mingw64" / "bin"),
+        str(devkitpro / "msys2" / "usr" / "bin"),
+        env.get("PATH", ""),
+    ]
+    env["PATH"] = os.pathsep.join(path_parts)
+
+    build_dir = output / "build-3ds"
+    log_path = output / "native-3ds-build.log"
+    configure = [
+        str(cmake), "-S", str(source_root / "platform" / "3ds-ben10"),
+        "-B", str(build_dir), "-DCMAKE_TOOLCHAIN_FILE=" + str(toolchain),
+        "-DBEN10_AOT_DIR=" + str(aot_dir.resolve()),
+        "-DBEN10_ISO_PATH=" + str(iso.resolve()),
+        "-DBEN10_LOAD_BASE=" + load_base,
+        "-DCMAKE_BUILD_TYPE=Release",
+    ]
+    generator = None
+    if shutil.which("ninja", path=env["PATH"]) or (devkitpro / "msys2" / "mingw64" / "bin" / "ninja.exe").is_file():
+        generator = "Ninja"
+    elif (devkitpro / "msys2" / "mingw64" / "bin" / "mingw32-make.exe").is_file():
+        generator = "MinGW Makefiles"
+    elif (devkitpro / "msys2" / "usr" / "bin" / "make.exe").is_file():
+        generator = "Unix Makefiles"
+    if generator:
+        configure[1:1] = ["-G", generator]
+    with log_path.open("w", encoding="utf-8", errors="replace") as log:
+        first = subprocess.run(configure, stdout=log, stderr=subprocess.STDOUT,
+                               env=env, check=False)
+        if first.returncode:
+            raise BuilderError("3DS CMake configure failed. See native-3ds-build.log.\n" +
+                log_path.read_text(encoding="utf-8", errors="replace")[-7000:])
+        build = subprocess.run([str(cmake), "--build", str(build_dir),
+                                "--target", "ben10_native", "--parallel", "2"],
+                               stdout=log, stderr=subprocess.STDOUT, env=env, check=False)
+        if build.returncode:
+            raise BuilderError("ARM11 runtime/AOT link failed. See native-3ds-build.log.\n" +
+                log_path.read_text(encoding="utf-8", errors="replace")[-9000:])
+    candidates = list(build_dir.rglob("Ben10-Protector-of-Earth.3dsx"))
+    if not candidates:
+        candidates = list(build_dir.rglob("*.3dsx"))
+    if not candidates:
+        raise BuilderError("The native target built but no .3dsx artifact was found.")
+    artifact = output / "Ben10-Protector-of-Earth.3dsx"
+    shutil.copy2(candidates[0], artifact)
+    elf_candidates = list(build_dir.rglob("Ben10-Protector-of-Earth.elf"))
+    elf_artifact = None
+    if elf_candidates:
+        elf_artifact = output / "Ben10-Protector-of-Earth.elf"
+        shutil.copy2(elf_candidates[0], elf_artifact)
+    return {
+        "status": "NATIVE_3DSX_COMPILED",
+        "artifact_3dsx": str(artifact),
+        "artifact_elf": str(elf_artifact) if elf_artifact else None,
+        "build_log": str(log_path),
+        "toolchain": str(toolchain),
+        "source_root": str(source_root),
+        "aot_translation_units": len(list(aot_dir.glob("generated_unit_*.cpp"))),
+        "runtime_linked": True,
+        "gameplay_verified": False,
+        "cia": "NOT_BUILT",
+    }
+
+
 def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
-                load_base: str = DEFAULT_LOAD_BASE, generate_aot: bool = True) -> dict[str, Any]:
+                load_base: str = DEFAULT_LOAD_BASE, generate_aot: bool = True,
+                build_3ds: bool = True) -> dict[str, Any]:
     iso = iso.expanduser().resolve()
     output = output.expanduser().resolve()
     if not iso.is_file():
@@ -191,8 +321,8 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
 
     blockers = [
         "The PSPRecomp load base is provisional until the Ben 10 PRX load address is verified against the runtime.",
-        "The relocated PT_LOAD images are diagnostic only; imports/HLE, runtime bootstrap and ARM11 translation are still missing.",
-        "A CIA requires a validated Ben 10 3DS executable plus 3DS metadata/banner/icon; packaging a placeholder would not make the PSP game playable.",
+        "The first native 3DSX build must still be tested on a New 3DS XL; successful linking does not prove gameplay compatibility.",
+        "CIA packaging is a separate finalization step and remains disabled until the native 3DSX passes boot validation.",
     ]
     if relocation_error:
         blockers.insert(0, "PSP PRX relocation image was not produced: " + relocation_error)
@@ -209,7 +339,8 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
         "relocation_image": relocation_image,
         "relocation_error": relocation_error,
         "aot_codegen": None,
-        "outputs": {"3dsx": "BLOCKED", "cia": "BLOCKED", "cmg": "UNSPECIFIED"},
+        "outputs": {"3dsx": "PENDING", "elf": "PENDING", "cia": "BLOCKED"},
+        "native_3ds_build": None,
         "build_status": "RELOCATION_IMAGE_READY_RUNTIME_PENDING" if relocation_image else "PREFLIGHT_ONLY",
         "blockers": blockers,
     }
@@ -241,7 +372,29 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
             }
         else:
             report["aot_codegen"] = run_aot_codegen(boot_path, recompiler, output, load_base)
-            report["build_status"] = "AOT_GENERATED_RUNTIME_PROFILE_PENDING"
+            report["build_status"] = "AOT_GENERATED_NATIVE_BUILD_PENDING"
+
+    if build_3ds and report.get("aot_codegen", {}).get("mode") == "automatic_global_cfg":
+        try:
+            native = build_native_3ds(output / "aot-generated", iso, output, load_base)
+            report["native_3ds_build"] = native
+            report["outputs"]["3dsx"] = native["artifact_3dsx"]
+            report["outputs"]["elf"] = native["artifact_elf"] or "NOT_EMITTED"
+            report["build_status"] = native["status"]
+            report["blockers"] = [
+                "The .3dsx is linked with AOT and the PSP HLE/GE-to-Citro3D runtime, but has not yet been boot-tested on the New 3DS XL.",
+                "CIA packaging is intentionally withheld until first-boot validation succeeds.",
+                "The current HLE audit still contains imports without a validated Ben 10 implementation; runtime may stop at an unsupported import.",
+            ]
+        except (BuilderError, OSError, subprocess.SubprocessError) as exc:
+            report["native_3ds_build"] = {"status": "NATIVE_3DS_BUILD_FAILED", "error": str(exc),
+                                           "build_log": str(output / "native-3ds-build.log")}
+            report["build_status"] = "NATIVE_3DS_BUILD_FAILED"
+            report["blockers"].append(str(exc))
+    elif build_3ds:
+        report["native_3ds_build"] = {"status": "BLOCKED_AOT_NOT_READY",
+                                      "reason": "A successful PSPRecomp automatic AOT output is required before ARM11 linking."}
+
     report_path = output / "ben10-builder-report.json"
     report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return report
@@ -254,9 +407,11 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=Path("Ben10_Builder_Output"))
     parser.add_argument("--load-base", default=DEFAULT_LOAD_BASE)
     parser.add_argument("--skip-aot", action="store_true")
+    parser.add_argument("--no-build-3ds", action="store_true", help="Only analyze and generate AOT; do not cross-compile the New 3DS executable.")
     args = parser.parse_args()
     try:
-        report = run_builder(args.iso, args.output, args.sdk_zip, args.load_base, not args.skip_aot)
+        report = run_builder(args.iso, args.output, args.sdk_zip, args.load_base,
+                             not args.skip_aot, not args.no_build_3ds)
     except (BuilderError, OSError, ValueError, zipfile.BadZipFile) as exc:
         print(f"Builder failed: {exc}", file=sys.stderr)
         return 2
@@ -264,6 +419,7 @@ def main() -> int:
                       "disc_id": report["game"]["disc_id"],
                       "aot_codegen": report["aot_codegen"],
                       "outputs": report["outputs"],
+                      "native_3ds_build": report.get("native_3ds_build"),
                       "report": str(args.output.resolve() / "ben10-builder-report.json")},
                      indent=2, ensure_ascii=False))
     return 0
