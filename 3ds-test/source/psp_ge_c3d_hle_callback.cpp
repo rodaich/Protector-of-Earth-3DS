@@ -1,6 +1,7 @@
 #include "psp_ge_c3d_context.hpp"
 #include "poe_ge_citro3d.h"
 #include <cstdint>
+#include <cstdio>
 namespace ben10 {
 void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
     const p3p3ds::ge::GeRegisters &, const PoeGeState &state,
@@ -12,5 +13,53 @@ void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
         texture.valid?texture.width:0,texture.valid?texture.height:0,
         texture.valid?texture.hash:0,&state,
         context->target_width,context->target_height,context->depth_test);
+    ++context->draws;
+    if(texture.valid) {
+        ++context->textured_draws;
+        if(texture.hash!=context->last_texture_hash) {
+            ++context->texture_hash_changes;
+            context->last_texture_hash=texture.hash;
+        }
+    }
+    if(state.has_primitive && state.primitive_type<7u)
+        ++context->primitive_draws[state.primitive_type];
+    if(state.depth_test_enabled) ++context->depth_test_draws;
+    if(state.scissor_valid) {
+        ++context->scissored_draws;
+        if(!context->has_scissor_sample) {
+            context->min_scissor_x=state.scissor_x1; context->min_scissor_y=state.scissor_y1;
+            context->max_scissor_x=state.scissor_x2; context->max_scissor_y=state.scissor_y2;
+            context->has_scissor_sample=true;
+        } else {
+            if(state.scissor_x1<context->min_scissor_x)context->min_scissor_x=state.scissor_x1;
+            if(state.scissor_y1<context->min_scissor_y)context->min_scissor_y=state.scissor_y1;
+            if(state.scissor_x2>context->max_scissor_x)context->max_scissor_x=state.scissor_x2;
+            if(state.scissor_y2>context->max_scissor_y)context->max_scissor_y=state.scissor_y2;
+        }
+    }
+    if(state.depth_range_valid) {
+        if(!context->has_depth_sample) {
+            context->min_near_z=state.near_z; context->max_far_z=state.far_z;
+            context->has_depth_sample=true;
+        } else {
+            if(state.near_z<context->min_near_z)context->min_near_z=state.near_z;
+            if(state.far_z>context->max_far_z)context->max_far_z=state.far_z;
+        }
+    }
+}
+void psp_ge_c3d_write_calibration_report(std::FILE *out,const PspGeC3DStartupContext &c) {
+    if(!out)return;
+    std::fprintf(out,"draws=%llu\ntextured_draws=%llu\ntexture_hash_changes=%llu\ndepth_test_draws=%llu\nscissored_draws=%llu\n",
+        (unsigned long long)c.draws,(unsigned long long)c.textured_draws,
+        (unsigned long long)c.texture_hash_changes,(unsigned long long)c.depth_test_draws,
+        (unsigned long long)c.scissored_draws);
+    std::fprintf(out,"prim_points=%llu\nprim_lines=%llu\nprim_line_strip=%llu\nprim_triangles=%llu\nprim_triangle_strip=%llu\nprim_triangle_fan=%llu\nprim_sprites=%llu\n",
+        (unsigned long long)c.primitive_draws[0],(unsigned long long)c.primitive_draws[1],
+        (unsigned long long)c.primitive_draws[2],(unsigned long long)c.primitive_draws[3],
+        (unsigned long long)c.primitive_draws[4],(unsigned long long)c.primitive_draws[5],
+        (unsigned long long)c.primitive_draws[6]);
+    if(c.has_scissor_sample)std::fprintf(out,"scissor_bounds=%u,%u-%u,%u\n",
+        c.min_scissor_x,c.min_scissor_y,c.max_scissor_x,c.max_scissor_y);
+    if(c.has_depth_sample)std::fprintf(out,"near_z_min=%u\nfar_z_max=%u\n",c.min_near_z,c.max_far_z);
 }
 }
