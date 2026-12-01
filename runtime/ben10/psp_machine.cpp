@@ -98,11 +98,11 @@ bool PspMachine::start(std::uint32_t entry_address,
     if (!executable_entry)
         return false;
 
-    if (global_pointer != 0u && !memory_.contains(global_pointer, 1u))
+    if (global_pointer != 0u && !memory_.contains_ram(global_pointer, 1u))
         return false;
     if (stack_pointer != 0u &&
         ((stack_pointer & 7u) != 0u || stack_pointer < 16u ||
-         !memory_.contains(stack_pointer - 16u, 16u)))
+         !memory_.contains_ram(stack_pointer - 16u, 16u)))
         return false;
 
     reset(cpu_, entry_address);
