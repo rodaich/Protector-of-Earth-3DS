@@ -190,13 +190,13 @@ int main() {
     put(mem,0xA28,r(31,1,2,15,8,0x04)); // INS r2,r1,15,8
     assert(step(cpu,bus)==Fault::None && cpu.gpr[2]==0x1234AB78u);
     reset(cpu,0xA2C); cpu.gpr[2]=0x11223344u;
-    put(mem,0xA2C,r(31,0,2,3,2,0x20)); // WSBH
+    put(mem,0xA2C,r(31,0,2,3,3,0x20)); // WSBH
     assert(step(cpu,bus)==Fault::None && cpu.gpr[3]==0x22114433u);
     reset(cpu,0xA30); cpu.gpr[2]=0x80u;
-    put(mem,0xA30,r(31,0,2,3,16,0x20)); // SEB
+    put(mem,0xA30,r(31,0,2,3,17,0x20)); // SEB
     assert(step(cpu,bus)==Fault::None && cpu.gpr[3]==0xFFFFFF80u);
     reset(cpu,0xA34); cpu.gpr[2]=0x8001u;
-    put(mem,0xA34,r(31,0,2,3,24,0x20)); // SEH
+    put(mem,0xA34,r(31,0,2,3,25,0x20)); // SEH
     assert(step(cpu,bus)==Fault::None && cpu.gpr[3]==0xFFFF8001u);
     reset(cpu,0xA38); cpu.gpr[1]=0x12345678u;
     put(mem,0xA38,r(31,1,2,31,8,0x00)); // invalid EXT: pos + size > 32
