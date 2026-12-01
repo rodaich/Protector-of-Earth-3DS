@@ -93,3 +93,16 @@ The Windows validation workflow fetches the audited BOOT.BIN temporarily from
 `rodaich-patch-1`, verifies its SHA-256, runs the PRX relocation pass, audits
 its imports against the pinned P3P3DS submodule, and uploads only the JSON
 coverage report. The game binary is not included in the workflow artifact.
+
+
+## Conservative syscall identity enrichment
+
+`tools/resolve_psp_nids.py` now enriches the import-stub-derived
+`psp_syscall_bindings` alongside the regular import table. Each binding is
+joined back to the function NID in the same resolved library. It reports
+explicit block reasons for duplicate syscall codes, unresolved library names,
+missing NID names and ambiguous global NID names. A unique library/NID/code
+identity is labeled `identity_resolved_handler_unregistered`: it is still
+not an HLE binding, and the tool never registers a runtime handler or enables
+automatic dispatch. This prevents a global NID-name catalog from silently
+becoming a title-specific HLE implementation.
