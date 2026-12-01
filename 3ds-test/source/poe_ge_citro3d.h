@@ -12,7 +12,7 @@ extern "C" {
 typedef enum { POE_GE_C3D_VERTEX=0, POE_GE_C3D_TEXTURE=1, POE_GE_C3D_MODULATE=2, POE_GE_C3D_ADD=3 } PoeGeC3DCombiner;
 typedef struct { float x,y,z,r,g,b,a,u,v; } PoeGeC3DVertex;
 typedef struct {
- DVLB_s *dvlb; shaderProgram_s program; void *vbo;
+ DVLB_s *dvlb; shaderProgram_s program; void *vbo; C3D_Tex retired_textures[32]; size_t retired_count;
  size_t capacity,count; C3D_Tex *texture; C3D_Tex owned_texture; uint64_t texture_hash; uint16_t texture_width,texture_height; int owns_texture; PoeGumMatrix texgen;
  int has_texgen,initialized;
  float depth_near,depth_far,viewport_offset_z,viewport_scale_z;
@@ -20,6 +20,8 @@ typedef struct {
 } PoeGeC3DRenderer;
 int poe_ge_c3d_init(PoeGeC3DRenderer *renderer,size_t max_vertices);
 void poe_ge_c3d_begin(PoeGeC3DRenderer *renderer);
+int poe_ge_c3d_begin_frame(PoeGeC3DRenderer *renderer,C3D_RenderTarget *target);
+int poe_ge_c3d_end_frame(PoeGeC3DRenderer *renderer);
 void poe_ge_c3d_emit_triangle(void *user,const PoeGePipelineVertex *a,const PoeGePipelineVertex *b,const PoeGePipelineVertex *c);
 int poe_ge_c3d_upload_rgba_texture(C3D_Tex *texture,const uint8_t *rgba,uint16_t width,uint16_t height,GPU_TEXCOLOR format);
 int poe_ge_c3d_bind_psp_texture(PoeGeC3DRenderer *renderer,const uint8_t *rgba,
