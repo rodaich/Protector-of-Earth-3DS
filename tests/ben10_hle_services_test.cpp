@@ -143,7 +143,7 @@ int main() {
     command(0x01u,0x300u);
     command(0x1Eu,1u);     // TEXTURE_ENABLE
     command(0xA0u,0x2000u);// TEXADDR0
-    command(0xA8u,2u);     // TEXBUFWIDTH0
+    command(0xA8u,0x080002u); // TEXBUFWIDTH0: width 2, address high byte 0x08
     command(0xB8u,0x101u); // 2x2 TEXSIZE0
     command(0xC2u,0u);     // linear texture
     command(0xC3u,0u);     // PSM_5650
