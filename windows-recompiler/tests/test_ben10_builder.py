@@ -167,7 +167,8 @@ class Ben10BuilderTests(unittest.TestCase):
             devkit = root / "devkitPro"
             (devkit / "cmake").mkdir(parents=True)
             (devkit / "cmake" / "3DS.cmake").write_text("# toolchain")
-            (devkit / "devkitARM").mkdir()
+            (devkit / "devkitARM" / "bin").mkdir(parents=True)
+            (devkit / "devkitARM" / "bin" / "arm-none-eabi-gcc").write_text("compiler")
             cmake = root / "cmake.exe"
             cmake.write_bytes(b"cmake")
             with patch("ben10_builder._find_devkitpro", return_value=devkit), \
