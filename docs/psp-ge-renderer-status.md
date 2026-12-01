@@ -11,7 +11,7 @@
 - Invalid/misaligned target, memory fault, stack underflow/overflow and command-limit reporting.
 - BJUMP is explicitly rejected until SIGNAL/condition semantics are implemented.
 - VTYPE layout calculation and bounded decoding for UV, color (5650/5551/4444/8888), normals and positions, including signed 8/16-bit and float components.
-- 8-bit and 16-bit indexed streams plus non-indexed sequential indices; PSP skinning weights are extracted with caller capacity and bounds checks.
+- 8-bit and 16-bit indexed streams plus non-indexed sequential indices. PSP unsigned bone weights are decoded using the documented scales (u8 / 128, u16 / 32768); the CPU triangle path applies up to eight 4x3 bone matrices to positions and normals before the world/view/projection transform. Host tests cover two-bone blending. This is floating-point host emulation, not yet bit-exact GE float24 arithmetic.
 - GE register state now tracks resolved VADDR/IADDR, VTYPE layout validity, PRIM type/count and all six viewport scale/center registers decoded from PSP 24-bit floats. The display-list executor can update this state automatically as commands execute. The command auditor's PRIM bitfields were corrected to count in bits 0–15 and type in bits 16–18.
 - Added conversion of PSP GE 24-bit command floats into IEEE-754 single precision for matrix/register decoding.
 - GE matrix state (`poe_ge_matrix`): WORLD/VIEW/TGEN 4x3 matrices, PROJ 4x4, and eight 4x3 bone matrices are decoded from GE NUMBER/DATA commands. Values are stored column-major as `PoeGumMatrix`; `poe_ge_matrix_mvp()` composes projection × view × world. Per-matrix dirty flags and overflow counters are exposed. Host tests cover transforms, indexing, projection composition inputs, bones and overflow. Hardware behavior for matrix-index overflow remains unverified.
@@ -31,10 +31,10 @@ Primitive assembly, MVP/viewport transformation, and CPU-side homogeneous clippi
 
 1. Connect the integrated address and BBOX callback contracts to the runtime vertex/memory state; implement SIGNAL behavior modes and asynchronous interrupt scheduling.
 2. Decode VTYPE/index streams completely, including weight attributes and packed formats.
-3. Matrix/viewport decoding is host-tested. Remaining: implement scissor/depth state, through-mode, bone skinning and texgen, then map emitted triangles into Citro3D.
+3. Matrix/viewport decoding is host-tested. Remaining: implement scissor/depth state, through-mode and texgen, then map emitted triangles into Citro3D.
 4. Implement polygon clipping and sprite/line/point primitive conversion.
 5. Map texture formats/swizzle, palette, wrap/filter, lighting and texture combiners.
 6. Map blending and alpha/depth/stencil tests, then submit batches through Citro3D.
 7. Compare deterministic captures against a trusted PSP reference.
 
-A milestone is complete only when CPU tests pass and a matching hardware or trusted reference capture demonstrates expected output.
+Reference for PSP vertex formats, unsigned weight scaling and skinning order: PPSSPP GE vertex pipeline documentation (https://www.ppsspp.org/docs/psp-hardware/gpu/ge-vertex-pipeline/). A milestone is complete only when CPU tests pass and a matching hardware or trusted reference capture demonstrates expected output.

@@ -11,6 +11,11 @@ static float component(const uint8_t*p,uint8_t type){
  if(type==2u)return (float)(int16_t)rd16(p);
  { union {uint32_t u;float f;} v;v.u=rd32(p);return v.f; }
 }
+static float weight_component(const uint8_t*p,uint8_t type){
+ if(type==1u)return (float)p[0]/128.0f;
+ if(type==2u)return (float)rd16(p)/32768.0f;
+ {union{uint32_t u;float f;}v;v.u=rd32(p);return v.f;}
+}
 static void decode_vec(const uint8_t*p,uint8_t type,unsigned n,float*out){
  size_t s=scalar_size(type);unsigned i;for(i=0;i<n;i++)out[i]=component(p+i*s,type);
 }
@@ -49,7 +54,7 @@ PoeGeVertexResult poe_ge_decode_weights(const PoeGeVertexLayout*l,const uint8_t*
  offset=index*l->stride;
  if(offset>size||l->stride>size-offset)return POE_GE_VERTEX_OUT_OF_BOUNDS;
  s=scalar_size(l->weight_type);
- for(i=0;i<l->weight_count;i++)out[i]=component(data+offset+l->weight_offset+i*s,l->weight_type);
+ for(i=0;i<l->weight_count;i++)out[i]=weight_component(data+offset+l->weight_offset+i*s,l->weight_type);
  return POE_GE_VERTEX_OK;
 }
 

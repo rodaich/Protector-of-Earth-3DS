@@ -13,6 +13,29 @@ typedef struct {
 static int add_address(uint32_t base,size_t offset,uint32_t*out){
  uint64_t value=(uint64_t)base+(uint64_t)offset;if(value>0xFFFFFFFFull)return 0;*out=(uint32_t)value;return 1;
 }
+static int apply_skinning(const PoeGeMatrixState *matrices,const PoeGeVertexLayout *layout,
+ PoeGeVec3 *position,PoeGeVec3 *normal,const float *weights,uint8_t count){
+ float p[3]={position->x,position->y,position->z},n[3]={normal->x,normal->y,normal->z};
+ float outp[3]={0,0,0},outn[3]={0,0,0};unsigned b,c;
+ if(!count)return 1;
+ if(count>POE_GE_BONE_COUNT)return 0;
+ for(b=0;b<count;b++){
+  const PoeGumMatrix*m=&matrices->bones[b];float w=weights[b];
+  if(!isfinite(w))return 0;
+  for(c=0;c<3;c++){
+   float wt=m->m[12u+c]*w;
+   float wx=m->m[c]*w,wy=m->m[4u+c]*w,wz=m->m[8u+c]*w;
+   outp[c]+=wt;outp[c]+=p[0]*wx;outp[c]+=p[1]*wy;outp[c]+=p[2]*wz;
+   if(layout->normal_type){
+    outn[c]+=n[0]*wx;outn[c]+=n[1]*wy;outn[c]+=n[2]*wz;
+   }
+  }
+ }
+ for(c=0;c<3;c++)if(!isfinite(outp[c])||(layout->normal_type&&!isfinite(outn[c])))return 0;
+ position->x=outp[0];position->y=outp[1];position->z=outp[2];
+ if(layout->normal_type){normal->x=outn[0];normal->y=outn[1];normal->z=outn[2];}
+ return 1;
+}
 static int decode_one(DrawContext*c,uint32_t index,PoeGePipelineVertex*out){
  uint8_t bytes[MAX_VERTEX_STRIDE];uint32_t address;PoeGeVec3 position;
  const PoeGeVertexLayout*l=&c->state->vertex_layout;
@@ -20,12 +43,13 @@ static int decode_one(DrawContext*c,uint32_t index,PoeGePipelineVertex*out){
  if(l->stride>MAX_VERTEX_STRIDE||!add_address(c->state->vertex_address,(size_t)index*l->stride,&address))return 0;
  if(!c->read_memory(c->memory_user,address,bytes,l->stride))return 0;
  if(poe_ge_decode_vertex(l,bytes,l->stride,0,&out->texcoord,&out->color,&out->normal,&position)!=POE_GE_VERTEX_OK)return 0;
+ out->weight_count=l->weight_type?l->weight_count:0u;
+ if(out->weight_count>POE_GE_BONE_COUNT||poe_ge_decode_weights(l,bytes,l->stride,0,out->weights,POE_GE_BONE_COUNT)!=POE_GE_VERTEX_OK)return 0;
+ if(out->weight_count&&!apply_skinning(&c->state->matrices,l,&position,&out->normal,out->weights,out->weight_count))return -1;
  {
   float p[3]={position.x,position.y,position.z};
   if(poe_ge_transform_vertex(c->mvp,c->viewport,p,&out->transformed)!=POE_GE_TRANSFORM_OK)return -1;
  }
- out->weight_count=l->weight_type?l->weight_count:0u;
- if(out->weight_count>8u||poe_ge_decode_weights(l,bytes,l->stride,0,out->weights,8u)!=POE_GE_VERTEX_OK)return 0;
  c->report->vertices_decoded++;return 1;
 }
 static float plane_distance(const PoeGePipelineVertex*v,unsigned plane){

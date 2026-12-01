@@ -16,6 +16,19 @@ int main(void){
  CHECK(poe_ge_pipeline_draw(&s,&m,&v,read_mem,&mem,triangle,&mem,&r)==POE_GE_PIPELINE_OK);
  CHECK(r.indices_decoded==3&&r.vertices_decoded==3&&r.triangles_processed==1&&r.triangles_emitted==1&&mem.emitted==1);
  CHECK(mem.first_x>109&&mem.first_x<111);
+ /* Unsigned 8-bit weights are divided by 128 and blend the first two bones. */
+ { uint8_t skinned[42]; const float positions[9]={-0.5f,-0.5f,0,0.5f,-0.5f,0,0,0.5f,0};
+   for(int i=0;i<3;i++){skinned[i*14]=64;skinned[i*14+1]=64;memcpy(skinned+i*14+2,&positions[i*3],3*sizeof(float));}
+   memcpy(mem.bytes,skinned,sizeof(skinned));s.vertex_type=(3u<<7)|(1u<<9)|(1u<<14);
+   CHECK(poe_ge_vertex_layout(s.vertex_type,&s.vertex_layout)==POE_GE_VERTEX_OK);s.vertex_layout_valid=1;
+   poe_ge_state_reset(&s);s.vertex_address=0x1000;s.has_vertex_address=1;s.vertex_type=(3u<<7)|(1u<<9)|(1u<<14);s.has_vertex_type=1;
+   CHECK(poe_ge_vertex_layout(s.vertex_type,&s.vertex_layout)==POE_GE_VERTEX_OK);s.vertex_layout_valid=1;
+   s.primitive_type=3;s.primitive_count=3;s.has_primitive=1;poe_gum_identity(&m);
+   s.matrices.bones[0].m[12]=0.2f;s.matrices.bones[1].m[12]=0.4f;mem.emitted=0;
+   CHECK(poe_ge_pipeline_draw(&s,&m,&v,read_mem,&mem,triangle,&mem,&r)==POE_GE_PIPELINE_OK);
+   CHECK(r.vertices_decoded==3&&r.triangles_emitted==1&&mem.emitted==1);
+   CHECK(mem.first_x>139.0f&&mem.first_x<141.0f);
+ }
  /* A 16-bit index stream reorders the same triangle. */
  s.vertex_type=(3u<<7)|(2u<<11);CHECK(poe_ge_vertex_layout(s.vertex_type,&s.vertex_layout)==POE_GE_VERTEX_OK);
  s.index_address=0x1080;s.has_index_address=1;{uint8_t ix[6]={2,0,1,0,0,0};memcpy(mem.bytes+0x80,ix,6);}
