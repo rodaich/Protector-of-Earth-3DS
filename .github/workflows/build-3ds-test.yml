@@ -107,6 +107,7 @@ jobs:
           cmake --build build/host --target psp_recomp --parallel 2
       - name: Generate AOT from the audited Ben 10 BOOT.BIN
         run: |
+          git config --global --add safe.directory "$PWD"
           git fetch --no-tags --depth=1 origin rodaich-patch-1
           git show FETCH_HEAD:BOOT.BIN > "$RUNNER_TEMP/BOOT.BIN"
           echo "054be091039b35e2418dcbf767aab1a5b4ed755d286b2184c7c7d016f0398cee  $RUNNER_TEMP/BOOT.BIN" | sha256sum -c -
