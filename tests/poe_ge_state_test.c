@@ -29,7 +29,13 @@ int main(void){
  assert(s.scissor_valid&&s.scissor_x1==12u&&s.scissor_y1==34u&&s.scissor_x2==400u&&s.scissor_y2==250u);
  assert(poe_ge_state_command(&s,&a,0xD6u,0x12345u)==POE_GE_STATE_OK);
  assert(poe_ge_state_command(&s,&a,0xD7u,0xABCDEu)==POE_GE_STATE_OK);
- assert(s.depth_range_valid&&s.near_z==0x2345u&&s.far_z==0xBCDEu);\n assert(poe_ge_state_command(&s,&a,0x23u,1u)==POE_GE_STATE_OK);\n assert(poe_ge_state_command(&s,&a,0xDEu,4u)==POE_GE_STATE_OK);\n assert(poe_ge_state_command(&s,&a,0xE7u,1u)==POE_GE_STATE_OK);\n assert(s.depth_test_enabled==1u&&s.depth_function==4u&&s.depth_write_disabled==1u);
+ assert(s.depth_range_valid&&s.near_z==0x2345u&&s.far_z==0xBCDEu);
+ assert(poe_ge_state_command(&s,&a,0x23u,1u)==POE_GE_STATE_OK);
+ assert(poe_ge_state_command(&s,&a,0xDEu,4u)==POE_GE_STATE_OK);
+ assert(poe_ge_state_command(&s,&a,0xE7u,1u)==POE_GE_STATE_OK);
+ assert(s.depth_test_enabled==1u&&s.depth_function==4u&&s.depth_write_disabled==1u);
+ assert(poe_ge_state_command(&s,&a,0xC8u,0x00112233u)==POE_GE_STATE_OK);
+ assert(s.has_texture_env_color&&s.texture_env_color==0x00112233u);
  poe_ge_address_reset(&a);
  assert(poe_ge_state_command(&s,&a,0xA0u,0x12345Fu)==POE_GE_STATE_OK);
  assert(poe_ge_state_command(&s,&a,0xA8u,0x120u)==POE_GE_STATE_OK);
