@@ -106,3 +106,14 @@ identity is labeled `identity_resolved_handler_unregistered`: it is still
 not an HLE binding, and the tool never registers a runtime handler or enables
 automatic dispatch. This prevents a global NID-name catalog from silently
 becoming a title-specific HLE implementation.
+
+
+## Actionable import gap backlog
+
+The coverage audit now emits `gap_backlog`, containing every import without
+a reusable same-library upstream candidate and every title-specific upstream
+match that must not be reused blindly. Each item includes its library, exact
+NID, import kind, global name candidates, status and a conservative next
+action. Entries are grouped by library and sorted with unimplemented imports
+first. The list is a work queue, not a claim that a candidate name or handler
+is ABI-compatible.
