@@ -146,3 +146,10 @@ if(BUILD_TESTING)
     target_link_libraries(ben10_psp_ge_runtime_test PRIVATE ben10_allegrex_core)
     add_test(NAME ben10_psp_ge_runtime_test COMMAND ben10_psp_ge_runtime_test)
 endif()
+
+
+if(BUILD_TESTING)
+    add_executable(psp_ge_performance_test tests/psp_ge_performance_test.cpp)
+    target_include_directories(psp_ge_performance_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/runtime/ben10")
+    add_test(NAME psp_ge_performance_test COMMAND psp_ge_performance_test)
+endif()
