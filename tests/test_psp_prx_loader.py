@@ -53,6 +53,19 @@ def make_prx_segment_relocations(relocation_types=(2, 4, 5, 6)):
     blob[52 + 2 * 32:52 + 3 * 32] = ph
     return bytes(blob)
 
+def make_prx_rel2():
+    blob = bytearray(make_prx_segment_relocations())
+    # REL2 uses lookup tables and compact 16-bit commands. This fixture
+    # establishes target segment 0, then applies R_MIPS_32 using segment 1.
+    stream = (bytes([0, 0, 2, 2, 3, 0, 1, 3, 0, 2])
+              + struct.pack("<HH", 0x0001, 0x0026))
+    blob[0x130:0x130 + len(stream)] = stream
+    ph = 52 + 2 * 32
+    struct.pack_into("<I", blob, ph, 0x700000A1)
+    struct.pack_into("<I", blob, ph + 16, len(stream))
+    struct.pack_into("<I", blob, ph + 20, len(stream))
+    return bytes(blob)
+
 
 class PspPrxLoaderTests(unittest.TestCase):
     def test_multiple_hi16_records_share_the_next_lo16_addend(self):
@@ -75,10 +88,18 @@ class PspPrxLoaderTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<I", memory[0], 0)[0], 0x08805020)
         self.assertEqual(struct.unpack_from("<I", memory[0], 8)[0], 0x3C010881)
 
-    def test_rejects_pt_psprel2_until_compressed_decoder_exists(self):
-        blob = bytearray(make_prx_segment_relocations())
-        struct.pack_into("<I", blob, 52 + 2 * 32, 0x700000A1)
-        with self.assertRaisesRegex(PrxLoadError, "REL2 decoding is not implemented"):
+    def test_applies_pt_psprel2_compressed_program_header_relocations(self):
+        report, images = relocate_prx(make_prx_rel2(), 0x08804000)
+        self.assertEqual(report["relocation_total"], 1)
+        self.assertEqual(report["relocation_applied"], 1)
+        self.assertEqual(report["relocation_sources"], ["program_header_rel2"])
+        memory = {index: bytearray(data) for index, _address, data in images}
+        self.assertEqual(struct.unpack_from("<I", memory[0], 0)[0], 0x08805020)
+
+    def test_rejects_truncated_pt_psprel2_stream(self):
+        blob = bytearray(make_prx_rel2())
+        struct.pack_into("<I", blob, 52 + 2 * 32 + 16, 4)
+        with self.assertRaisesRegex(PrxLoadError, "PT_PSPREL2 truncated"):
             relocate_prx(bytes(blob), 0x08804000)
 
     def test_applies_32_26_hi16_and_lo16_relocations(self):
