@@ -419,6 +419,58 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
     }
 
 
+def _classify_vfpu_candidate(word: int) -> str:
+    """Coarse Allegrex VFPU family classification; not a full disassembler."""
+    op = (word >> 26) & 0x3F
+    rs = (word >> 21) & 0x1F
+    operation = (word >> 23) & 7
+    if op == 0x12:
+        if rs == 0x03:
+            return "mfv"
+        if rs == 0x07:
+            return "mtv"
+        if rs == 0x08:
+            return "bvf_bvt"
+        return "cop2_vfpu_other"
+    if op == 0x18:
+        return {0: "vadd", 1: "vsub", 7: "vdiv"}.get(operation, "vfpu_op18_other")
+    if op == 0x19:
+        return {0: "vmul", 1: "vdot", 2: "vscl", 4: "vhdp"}.get(operation, "vfpu_op19_other")
+    if op == 0x1B:
+        return {0: "vcmp", 2: "vmin", 3: "vmax", 5: "vscmp", 6: "vsge", 7: "vslt"}.get(operation, "vfpu_op1b_other")
+    if op == 0x32:
+        return "lv_s"
+    if op == 0x34:
+        group = (word >> 21) & 0x1F
+        subop = (word >> 16) & 0x1F
+        if group == 3:
+            return "vcst"
+        if group == 0:
+            return {
+                0: "vmov", 1: "vabs", 2: "vneg", 3: "vidt",
+                4: "vsat0", 5: "vsat1", 6: "vzero", 7: "vone",
+                16: "vrcp", 17: "vrsq", 18: "vsin", 19: "vcos",
+                20: "vexp2", 21: "vlog2", 22: "vsqrt", 23: "vasin",
+            }.get(subop, "vfpu_unary_other")
+        return "vfpu_op34_other"
+    if op == 0x35:
+        return "ulv_q"
+    if op == 0x36:
+        return "lv_q"
+    if op == 0x37:
+        return {0: "vpfxs", 1: "vpfxs", 2: "vpfxt", 3: "vpfxt",
+                4: "vpfxd", 5: "vpfxd", 6: "viim_s", 7: "vfim_s"}[operation]
+    if op == 0x3A:
+        return "sv_s"
+    if op == 0x3D:
+        return "usv_q"
+    if op == 0x3E:
+        return "sv_q"
+    if op == 0x3F:
+        return "vflush"
+    return "unknown_vfpu_family"
+
+
 def audit_vfpu_candidates(elf_path: Path, sample_limit: int = 128) -> dict[str, Any]:
     """Inventory executable COP2-class words in a PSP ELF/PRX.
 
@@ -477,7 +529,8 @@ def audit_vfpu_candidates(elf_path: Path, sample_limit: int = 128) -> dict[str, 
         "executable_word_count": total_words,
         "cop2_candidate_word_count": candidate_words,
         "cop2_candidate_ratio": (candidate_words / total_words) if total_words else 0.0,
-        "rs_field_frequency": dict(sorted(opcode_groups.items())),
+        "primary_opcode_frequency": dict(sorted(opcode_groups.items())),
+        "family_frequency": dict(sorted(family_groups.items())),
         "samples": samples,
         "sample_limit": max(0, sample_limit),
         "limitations": [
@@ -530,6 +583,21 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
     notify(55, "ANALISANDO EXECUTÁVEL PSP", "Inspecionando BOOT.BIN, ELF/PRX e instruções COP2")
     boot_report = inspect_file(boot_path)
     vfpu_audit = audit_vfpu_candidates(boot_path)
+    vfpu_module_inventory = []
+    for module_path in sorted((extracted / "PSP_GAME").rglob("*")):
+        if not module_path.is_file() or module_path.suffix.lower() != ".prx":
+            continue
+        module_record: dict[str, Any] = {
+            "path": str(module_path.relative_to(extracted)),
+            "sha256": sha256(module_path),
+        }
+        try:
+            module_record["vfpu_opcode_inventory"] = audit_vfpu_candidates(module_path)
+            module_record["status"] = "ELF32_MIPS_INVENTORIED"
+        except (BuilderError, OSError, struct.error) as exc:
+            module_record["status"] = "NOT_INVENTORIED"
+            module_record["reason"] = str(exc)
+        vfpu_module_inventory.append(module_record)
     elf = boot_report.get("elf", {})
     if boot_report.get("container") != "ELF" or elf.get("machine_id") != 8 or elf.get("type") != "0xffa0":
         raise BuilderError("BOOT.BIN is not the expected ELF32 little-endian MIPS PSP PRX.")
@@ -563,7 +631,7 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
                      "extracted_files": analysis["extracted_file_count"],
                      "r4_archives": len(analysis["r4_archives"])},
         "boot_elf": boot_report,
-        "vfpu_opcode_inventory": vfpu_audit,
+        "vfpu_opcode_inventory": vfpu_audit,\n        "vfpu_module_inventory": vfpu_module_inventory,
         "relocation_image": relocation_image,
         "relocation_error": relocation_error,
         "aot_codegen": None,
