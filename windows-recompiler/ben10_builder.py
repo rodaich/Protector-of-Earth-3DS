@@ -447,10 +447,14 @@ def audit_vfpu_candidates(elf_path: Path, sample_limit: int = 128) -> dict[str, 
             continue
         if p_filesz > p_memsz or p_offset > len(data) or p_filesz > len(data) - p_offset:
             raise BuilderError(f"Executable PT_LOAD segment {index} exceeds the ELF file.")
-        if p_filesz % 4:
-            raise BuilderError(f"Executable PT_LOAD segment {index} is not word-aligned.")
-        executable_segments.append({"index": index, "vaddr": f"0x{p_vaddr:08X}", "file_size": p_filesz})
-        for byte_offset in range(0, p_filesz, 4):
+        executable_segments.append({
+            "index": index,
+            "vaddr": f"0x{p_vaddr:08X}",
+            "file_size": p_filesz,
+            "trailing_non_instruction_bytes": p_filesz % 4,
+        })
+        # Ignore a final partial word; it may be embedded data, not an instruction.
+        for byte_offset in range(0, p_filesz - (p_filesz % 4), 4):
             word = struct.unpack_from("<I", data, p_offset + byte_offset)[0]
             total_words += 1
             if (word >> 26) != 0x12:
