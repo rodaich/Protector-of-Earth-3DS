@@ -25,8 +25,7 @@ PoeGeTextureResult poe_ge_texture_decode(const uint8_t*src,size_t src_size,uint3
  const uint8_t*clut,size_t clut_size,uint8_t cf,uint32_t entries,uint8_t*out,size_t out_size){
  size_t pixels;uint32_t x,y;
  if(!src||!out||!w||!h||bw<w||fmt>7)return POE_GE_TEX_INVALID;
- if((size_t)w>SIZE_MAX/(size_t)h) return POE_GE_TEX_BOUNDS;
- pixels=(size_t)w*h;
+ if((size_t)w>SIZE_MAX/(size_t)h)return POE_GE_TEX_BOUNDS;pixels=(size_t)w*h;
  if(pixels>SIZE_MAX/4u||out_size<pixels*4u)return POE_GE_TEX_BOUNDS;
  if(fmt>=4&&(cf>3||!clut||!entries))return POE_GE_TEX_INVALID;
  for(y=0;y<h;y++)for(x=0;x<w;x++){
