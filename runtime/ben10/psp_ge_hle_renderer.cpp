@@ -1,12 +1,88 @@
 #include "psp_ge_hle_renderer.hpp"
 #include "p3p3ds/ge/geometry.hpp"
 #include "poe_ge_float.h"
+#include "poe_ge_texture.h"
 #include "psprecomp/guest_memory.hpp"
 #include <algorithm>
 #include <cstring>
+#include <span>
+#include <cmath>
 #include <memory>
 namespace ben10 {
 namespace {
+class PspGeHleTextureCache {
+public:
+    PspGeHleTextureView update(psprecomp::GuestMemory &memory,
+                               const p3p3ds::ge::GeRegisters &regs,
+                               const PoeGeState &state) {
+        PspGeHleTextureView view{};
+        const auto layout=p3p3ds::ge::vertex_layout(regs.reg[0x12]);
+        if (!p3p3ds::ge::draw_is_textured(regs,layout)) { valid_=false; return view; }
+        const auto info=p3p3ds::ge::texture_info(regs);
+        const std::uint32_t w=info.width,h=info.height,bw=info.stride?info.stride:info.width;
+        const std::uint8_t fmt=static_cast<std::uint8_t>(info.format);
+        if (!w || !h || w>1024u || h>1024u || bw<w || fmt>10u) { valid_=false; return view; }
+        const std::size_t blocks_y=(h+3u)/4u;
+        std::size_t source_size=0;
+        if (fmt>=8u) {
+            const std::size_t block_bytes=fmt==8u?8u:16u;
+            const std::size_t blocks_x=(bw+3u)/4u;
+            const std::size_t row=blocks_x*block_bytes;
+            source_size=info.swizzled?((row+15u)/16u)*((blocks_y+7u)/8u)*128u:row*blocks_y;
+        } else {
+            const std::size_t bpp=fmt<=2u?2u:(fmt==3u||fmt==7u?4u:(fmt==4u?0u:(fmt==5u?1u:2u)));
+            const std::size_t row=fmt==4u?(bw+1u)/2u:static_cast<std::size_t>(bw)*bpp;
+            source_size=info.swizzled?((row+15u)/16u)*((h+7u)/8u)*128u:row*h;
+        }
+        if (!source_size || source_size>(16u<<20) || !memory.contains(info.address,source_size)) {
+            valid_=false; return view;
+        }
+        std::vector<std::uint8_t> source(source_size);
+        memory.copy_out(info.address,std::span<std::uint8_t>(source));
+        std::vector<std::uint8_t> clut;
+        const std::uint8_t clut_format=static_cast<std::uint8_t>(info.clut_format);
+        if (fmt>=4u) {
+            if (clut_format>3u || regs.clut_words==0u) { valid_=false; return view; }
+            const std::size_t bytes=std::min<std::size_t>(regs.clut_words*4u,sizeof(regs.clut));
+            clut.resize(bytes);
+            for(std::size_t i=0;i<bytes/4u;++i) {
+                const auto word=regs.clut[i];
+                clut[i*4u+0u]=static_cast<std::uint8_t>(word);
+                clut[i*4u+1u]=static_cast<std::uint8_t>(word>>8u);
+                clut[i*4u+2u]=static_cast<std::uint8_t>(word>>16u);
+                clut[i*4u+3u]=static_cast<std::uint8_t>(word>>24u);
+            }
+        }
+        std::uint64_t key=1469598103934665603ull;
+        auto hash_bytes=[&](const std::uint8_t *p,std::size_t n) {
+            for(std::size_t i=0;i<n;++i){key^=p[i];key*=1099511628211ull;}
+        };
+        hash_bytes(source.data(),source.size());
+        if(!clut.empty()) hash_bytes(clut.data(),clut.size());
+        const std::uint32_t meta[]={info.address,w,h,bw,fmt,clut_format,
+            state.clut_shift,state.clut_mask,state.clut_start,
+            static_cast<std::uint32_t>(info.swizzled)};
+        hash_bytes(reinterpret_cast<const std::uint8_t*>(meta),sizeof(meta));
+        if (valid_ && key==hash_ && width_==w && height_==h)
+            return {rgba_.data(),rgba_.size(),width_,height_,hash_,true};
+        rgba_.resize(static_cast<std::size_t>(w)*h*4u);
+        const std::uint32_t clut_entries=clut.empty()?0u:
+            static_cast<std::uint32_t>(clut.size()/(clut_format<=2u?2u:4u));
+        const auto result=poe_ge_texture_decode_ex(source.data(),source.size(),w,h,bw,fmt,
+            info.swizzled?1:0,clut.empty()?nullptr:clut.data(),clut.size(),clut_format,
+            clut_entries,state.clut_shift,state.clut_mask,state.clut_start,
+            rgba_.data(),rgba_.size());
+        if(result!=POE_GE_TEX_OK){rgba_.clear();valid_=false;return view;}
+        hash_=key;width_=static_cast<std::uint16_t>(w);height_=static_cast<std::uint16_t>(h);valid_=true;
+        return {rgba_.data(),rgba_.size(),width_,height_,hash_,true};
+    }
+private:
+    std::vector<std::uint8_t> rgba_;
+    std::uint64_t hash_{};
+    std::uint16_t width_{},height_{};
+    bool valid_{};
+};
+
 class PspGeHleRenderer final : public p3p3ds::ge::GeRenderer {
 public:
     PspGeHleRenderer(PoeGePipelineTriangleFn sink, void *sink_user,
@@ -19,10 +95,15 @@ public:
         // Keep PSP-visible EDRAM correct for render-to-texture/readback while
         // forwarding the same decoded scene to the 3DS PICA200 sink.
         software_.draw(memory, regs, prim, count, vertex_address, index_address);
-        if (!sink_ || count < 3u) return;
+        if (!sink_) return;
         PoeGeState state{};
         decode_psp_ge_hle_state(regs, state);
-        if (state_callback_) state_callback_(state_user_, memory, regs, state);
+        PspGeHleTextureView texture{};
+        if (state_callback_) {
+            texture=texture_cache_.update(memory,regs,state);
+            state_callback_(state_user_,memory,regs,state,texture);
+        }
+        if (count==0u) return;
         p3p3ds::ge::decode_screen_vertices(memory, regs, count, vertex_address,
                                             index_address, vertices_);
         auto emit = [&](std::uint32_t ia, std::uint32_t ib, std::uint32_t ic) {
@@ -75,6 +156,7 @@ private:
     PspGeHleStateCallback state_callback_{};
     void *state_user_{};
     std::vector<p3p3ds::ge::ScreenVertex> vertices_;
+    PspGeHleTextureCache texture_cache_;
 };
 }
 void decode_psp_ge_hle_state(const p3p3ds::ge::GeRegisters &g, PoeGeState &s) {
