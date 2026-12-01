@@ -175,7 +175,15 @@ class BuilderApp(tk.Tk):
                 lines.append(f"Falha 3DS: {native['error']}")
             lines.append("CIA: bloqueado até validação de primeiro boot no console.")
             self.after(0, lambda: self.log.insert("end", "\n".join(lines) + "\n"))
-            self.after(0, lambda: messagebox.showinfo("Processo concluído", status))
+            if status == "NATIVE_3DSX_COMPILED":
+                self._progress(100, "BUILD CONCLUÍDA", "3DSX criado; ainda precisa ser testado no console.")
+                self.after(0, lambda: messagebox.showinfo("Build concluída", status))
+            else:
+                self._progress(self.percent.get(), "BUILD COM BLOQUEIO", status)
+                self.after(0, lambda: messagebox.showwarning(
+                    "Geração não concluída",
+                    f"Status: {status}\\nConsulte ben10-builder-report.json e os logs na pasta de saída."
+                ))
         except Exception as exc:
             self._progress(self.percent.get(), "ERRO", str(exc))
             self.after(0, lambda: self.log.insert("end", f"\nERRO: {exc}\n"))
