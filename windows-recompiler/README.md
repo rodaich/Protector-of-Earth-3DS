@@ -42,14 +42,23 @@ ficam em `psp-recomp.log` e fontes geradas em `aot-generated/`.
 powershell -ExecutionPolicy Bypass -File .\build-windows.ps1
 ```
 
-## Limite atual — importante
+## Build nativa derivada da ISO selecionada
 
-Esta versão consegue preparar a ISO e gerar código AOT exploratório a partir
-do BOOT.BIN ELF/PRX. Ela **ainda não produz um 3DSX ou CIA jogável**. O runner
-e as bibliotecas do SDK são do projeto Persona 3 Portable; o port Ben 10 ainda
-precisa do seu próprio bootstrap, bindings HLE para os imports, validação do
-load base, input, renderer GE/Citro3D e integração dos recursos. Um CIA é
-apenas o pacote de instalação e não transforma código PSP em ARM11.
+Quando a ISO contém um `BOOT.BIN` ELF32/MIPS PRX aceito pelo perfil, o Builder:
+1. extrai a ISO selecionada e valida `DISC_ID=ULUS10307`;
+2. gera o AOT exclusivamente a partir do `BOOT.BIN` extraído daquela ISO;
+3. registra SHA-256 do `BOOT.BIN` de entrada e rejeita AOT cuja origem não corresponda;
+4. remove unidades AOT e binários antigos antes de cada rebuild;
+5. compila o alvo `ben10_native_3dsx` (não o alvo ELF isolado nem o harness);
+6. exige exatamente os artefatos nomeados do jogo: `Ben10-Protector-of-Earth.3dsx`, `.elf` e `ben10.smdh`;
+7. grava `native-build-provenance.json` com hashes da ISO, BOOT.BIN e artefatos.
 
-O perfil e o alvo CMake de AOT estão em `profiles/ben10/` e na raiz do
-repositório. Veja também `docs/psprecomp-integration.md`.
+O harness em `3ds-test/` continua existindo apenas para testes gráficos e de ferramentas. Ele não é aceito como saída do Builder.
+
+**A ISO não é embutida no 3DSX.** O código executável recompilado vem do BOOT.BIN da ISO selecionada; durante a execução, o runtime lê os recursos e arquivos da ISO no cartão SD. Portanto, copie para `SD:/3ds/ben10/` a mesma ISO usada na compilação e compare o SHA-256 com `native-build-provenance.json`.
+
+## Limite funcional
+
+Um 3DSX nativo do jogo agora pode ser compilado, mas isso **não significa que o jogo já seja jogável**. Ainda existem imports PSP sem implementação validada, VFPU/serviços HLE incompletos, renderer GE/Citro3D sem validação de uma fase real, áudio sem integração confirmada e load base ainda provisório. O primeiro boot no New 3DS XL continua sendo o critério de validação; CIA permanece separado até esse teste.
+
+O perfil e o alvo CMake estão em `profiles/ben10/` e `platform/3ds-ben10/`. Veja também `docs/psprecomp-integration.md`.
