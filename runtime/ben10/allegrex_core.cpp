@@ -126,7 +126,7 @@ Fault step(Cpu &c, const Bus &b) {
         case 0x0C: { // SYSCALL: delegate to PSP trap/HLE dispatcher
             const std::uint32_t code = (ins >> 6) & 0xFFFFFu;
             c.trap_code = code;
-            if (b.syscall && b.syscall(b.user, &c, code)) break;
+            if (b.syscall && b.syscall(b.syscall_user ? b.syscall_user : b.user, &c, code)) break;
             return fail(c, Fault::Syscall, pc, ins);
         }
         case 0x0D: return fail(c, Fault::Breakpoint, pc, ins); // BREAK
