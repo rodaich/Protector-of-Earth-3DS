@@ -1,0 +1,232 @@
+#include <3ds.h>
+#include <citro3d.h>
+
+#include "psp_ge_c3d_startup.hpp"
+#include "psprecomp/elf32.hpp"
+#include "psprecomp/runtime.hpp"
+#include "p3p3ds/kernel_state.hpp"
+#include "p3p3ds/input.hpp"
+#include "p3p3ds/vfs.hpp"
+#include "p3p3ds/hle/threadman.hpp"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <memory>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <tuple>
+#include <vector>
+
+namespace psprecomp {
+void register_generated_functions(Runtime &runtime);
+void apply_generated_patches(GuestMemory &memory);
+}
+
+namespace {
+constexpr const char *kRoot = "sdmc:/3ds/ben10";
+constexpr std::uint32_t kStackBase = 0x09FF0000u;
+constexpr std::uint32_t kStackSize = 0x10000u;
+constexpr std::uint32_t kStackTop = kStackBase + kStackSize;
+constexpr std::uint32_t kStackPointer = kStackTop - 0x100u;
+constexpr std::uint32_t kLoadBase = BEN10_PSP_LOAD_BASE;
+constexpr std::uint32_t kThreadReturn = p3p3ds::hle::ThreadManager::kThreadReturnSentinel;
+constexpr std::uint32_t kTransferFlags =
+    GX_TRANSFER_FLIP_VERT(0) | GX_TRANSFER_OUT_TILED(0) |
+    GX_TRANSFER_RAW_COPY(0) | GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) |
+    GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGB8) |
+    GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO);
+
+class ConsoleInput final : public p3p3ds::input::InputSource {
+public:
+    p3p3ds::input::PadState sample(std::uint64_t) override { return pad; }
+    void poll() {
+        hidScanInput();
+        const u32 held = hidKeysHeld();
+        using namespace p3p3ds::input::button;
+        pad.buttons = 0;
+        if (held & KEY_DUP) pad.buttons |= Up;
+        if (held & KEY_DDOWN) pad.buttons |= Down;
+        if (held & KEY_DLEFT) pad.buttons |= Left;
+        if (held & KEY_DRIGHT) pad.buttons |= Right;
+        if (held & KEY_START) pad.buttons |= Start;
+        if (held & KEY_SELECT) pad.buttons |= Select;
+        if (held & KEY_A) pad.buttons |= Cross;
+        if (held & KEY_B) pad.buttons |= Circle;
+        if (held & KEY_X) pad.buttons |= Triangle;
+        if (held & KEY_Y) pad.buttons |= Square;
+        if (held & KEY_L) pad.buttons |= LTrigger;
+        if (held & KEY_R) pad.buttons |= RTrigger;
+        circlePosition pos{};
+        hidCircleRead(&pos);
+        pad.analog_x = static_cast<std::uint8_t>(std::clamp(128 + pos.dx / 2, 0, 255));
+        pad.analog_y = static_cast<std::uint8_t>(std::clamp(128 + pos.dy / 2, 0, 255));
+    }
+    p3p3ds::input::PadState pad{};
+};
+
+std::string find_iso() {
+    std::error_code ec;
+    const std::filesystem::path root(kRoot);
+    if (!std::filesystem::exists(root, ec)) return {};
+    for (const auto &entry : std::filesystem::directory_iterator(root, ec)) {
+        if (!entry.is_regular_file(ec)) continue;
+        auto ext = entry.path().extension().string();
+        std::transform(ext.begin(), ext.end(), ext.begin(),
+            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (ext == ".iso") return entry.path().string();
+    }
+    return {};
+}
+
+std::vector<std::uint8_t> read_source(const std::shared_ptr<const p3p3ds::vfs::Source> &source) {
+    if (!source || source->size() == 0u || source->size() > 64u * 1024u * 1024u)
+        throw std::runtime_error("BOOT.BIN is missing or exceeds the 64 MiB safety limit.");
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(source->size()));
+    if (source->read(0, bytes.data(), bytes.size()) != bytes.size())
+        throw std::runtime_error("Could not read complete BOOT.BIN from the ISO.");
+    return bytes;
+}
+
+void wait_for_exit(const char *message) {
+    std::printf("\n%s\n\nPress START to exit.\n", message);
+    while (aptMainLoop()) {
+        hidScanInput();
+        if (hidKeysDown() & KEY_START) break;
+        gspWaitForVBlank();
+    }
+}
+}
+
+int main() {
+    osSetSpeedupEnable(true);
+    gfxInitDefault();
+    consoleInit(GFX_BOTTOM, nullptr);
+    std::printf("BEN 10 PSP2CTR — native runtime\n");
+    std::printf("Place your ULUS10307 ISO in %s\n\n", kRoot);
+
+    if (R_FAILED(C3D_Init(C3D_DEFAULT_CMDBUF_SIZE))) {
+        wait_for_exit("Citro3D initialization failed.");
+        gfxExit();
+        return 1;
+    }
+    C3D_RenderTarget *target = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
+    if (!target) {
+        wait_for_exit("Could not create the top-screen render target.");
+        C3D_Fini(); gfxExit(); return 1;
+    }
+    C3D_RenderTargetSetOutput(target, GFX_TOP, GFX_LEFT, kTransferFlags);
+
+    PoeGeC3DRenderer renderer{};
+    if (!poe_ge_c3d_init(&renderer, 65536u)) {
+        wait_for_exit("Could not initialize the Ben 10 PICA200 renderer.");
+        C3D_RenderTargetDelete(target); C3D_Fini(); gfxExit(); return 1;
+    }
+    ben10::PspGeC3DStartupContext ge_context{};
+    ge_context.renderer = &renderer;
+    ge_context.target_width = 400;
+    ge_context.target_height = 240;
+    ge_context.depth_test = 1;
+
+    try {
+        const std::string iso_path = find_iso();
+        if (iso_path.empty()) throw std::runtime_error("No .iso found. Copy your legally dumped ULUS10307 ISO into sdmc:/3ds/ben10/.");
+        auto iso = std::make_shared<p3p3ds::vfs::IsoFileSystem>(iso_path);
+        const auto boot_source = iso->open("PSP_GAME/SYSDIR/BOOT.BIN");
+        auto elf = psprecomp::Elf32Image::from_bytes(read_source(boot_source), "PSP_GAME/SYSDIR/BOOT.BIN");
+        if (!elf.is_psp_prx()) throw std::runtime_error("BOOT.BIN is not an ELF32 PSP PRX (type 0xFFA0).");
+        const std::uint32_t entry = elf.runtime_entry(kLoadBase);
+
+        psprecomp::Runtime runtime;
+        p3p3ds::KernelState kernel;
+        const auto relocation = elf.load_and_relocate(runtime.memory(), kLoadBase);
+        if (relocation.total == 0u || relocation.unsupported != 0u || relocation.invalid != 0u)
+            throw std::runtime_error("BOOT.BIN relocation validation failed; refusing to start guest code.");
+        const auto module = elf.find_module_info(runtime.memory(), kLoadBase);
+        if (!module || module->gp == 0u)
+            throw std::runtime_error("Could not resolve the relocated PSP module GP.");
+        if (!runtime.memory().contains(kStackBase, kStackSize))
+            throw std::runtime_error("PSP guest memory does not contain the configured root stack.");
+        runtime.memory().zero(kStackBase, kStackSize);
+        runtime.cpu().gpr[26] = kStackPointer;
+        runtime.cpu().gpr[28] = module->gp;
+        runtime.cpu().gpr[29] = kStackPointer;
+        runtime.cpu().gpr[30] = kStackPointer;
+        runtime.cpu().gpr[31] = kThreadReturn;
+
+        psprecomp::apply_generated_patches(runtime.memory());
+        psprecomp::register_generated_functions(runtime);
+        if (runtime.function_count() == 0u)
+            throw std::runtime_error("No AOT functions were linked into the 3DS executable.");
+
+        kernel.umd().set_medium_present(true);
+        kernel.io().mount("disc0:", iso);
+        std::filesystem::create_directories(std::string(kRoot) + "/ms0/PSP/SAVEDATA");
+        kernel.io().mount("ms0:", std::make_shared<p3p3ds::vfs::HostFileSystem>(std::string(kRoot) + "/ms0"), true);
+        kernel.savedata().root = std::string(kRoot) + "/ms0/PSP/SAVEDATA";
+        kernel.threads().init_root_thread("root", entry, kStackPointer, module->gp);
+
+        std::set<std::uint32_t> stubs;
+        std::vector<std::tuple<std::string, std::uint32_t, std::uint32_t>> imports;
+        for (const auto &import : elf.scan_imports(runtime.memory(), *module)) {
+            stubs.insert(import.stub_address);
+            imports.emplace_back(import.library, import.nid, import.stub_address);
+        }
+        kernel.modules().set_host_imports(std::move(imports));
+        kernel.threads().set_import_stubs(std::move(stubs));
+
+        auto input = std::make_shared<ConsoleInput>();
+        kernel.input().source = input;
+        if (!ben10::register_psp_hle_modules_citro3d(runtime, kernel, ge_context))
+            throw std::runtime_error("Could not register the Ben 10 GE-to-PICA200 HLE renderer.");
+
+        bool frame_open = poe_ge_c3d_begin_frame(&renderer, target) != 0;
+        if (!frame_open) throw std::runtime_error("Could not begin the first PICA200 frame.");
+        C3D_RenderTargetClear(target, C3D_CLEAR_ALL, 0x000000FFu, 0);
+
+        kernel.display().on_vblank = [&](const p3p3ds::hle::DisplayFramebufInfo &) {
+            if (frame_open) {
+                psp_ge_c3d_write_calibration_report(nullptr, ge_context);
+                poe_ge_c3d_end_frame(&renderer);
+                frame_open = false;
+            }
+            input->poll();
+            if (!aptMainLoop()) {
+                runtime.stop("Application closed by HOME menu.");
+                throw psprecomp::FrontierHalt{};
+            }
+            if ((hidKeysHeld() & (KEY_START | KEY_SELECT)) == (KEY_START | KEY_SELECT)) {
+                runtime.stop("Quit by START+SELECT.");
+                throw psprecomp::FrontierHalt{};
+            }
+            gspWaitForVBlank();
+            if (aptMainLoop()) {
+                frame_open = poe_ge_c3d_begin_frame(&renderer, target) != 0;
+                if (frame_open) C3D_RenderTargetClear(target, C3D_CLEAR_ALL, 0x000000FFu, 0);
+            }
+        };
+
+        std::printf("ISO: %s\n", iso_path.c_str());
+        std::printf("AOT functions: %lu\n", static_cast<unsigned long>(runtime.function_count()));
+        std::printf("PSP entry: 0x%08lX  GP: 0x%08lX\n",
+            static_cast<unsigned long>(entry), static_cast<unsigned long>(module->gp));
+        std::printf("Imports: %lu\n", static_cast<unsigned long>(kernel.modules().host_imports().size()));
+        std::printf("Renderer: GE HLE -> PICA200 (top screen)\n");
+        std::printf("START+SELECT exits.\n\n");
+        try { runtime.run(entry, ~0ull); }
+        catch (const psprecomp::FrontierHalt &) {}
+        if (frame_open) poe_ge_c3d_end_frame(&renderer);
+        std::printf("\nRuntime stopped: %s\n", runtime.stop_reason().c_str());
+    } catch (const std::exception &e) {
+        std::printf("\nBOOT ERROR: %s\n", e.what());
+        wait_for_exit("The game did not reach the guest runtime.");
+    }
+
+    poe_ge_c3d_destroy(&renderer);
+    C3D_RenderTargetDelete(target);
+    C3D_Fini();
+    gfxExit();
+    return 0;
+}
