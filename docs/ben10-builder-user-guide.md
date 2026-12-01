@@ -25,3 +25,8 @@ Esta versão do Builder ainda **não gera um 3DSX/CIA jogável do Ben 10**. O AO
 Não instale um artefato de harness esperando encontrar o jogo. A etapa de CIA só deve ser habilitada depois que o executável ARM11 real for linkado com o runtime e passar pelas verificações de boot e de recursos.
 
 A ISO e os arquivos extraídos permanecem locais no computador do usuário; o pacote não inclui dados comerciais do jogo.
+
+
+## Perfil de desempenho — New 3DS XL
+
+O runtime usa 30 FPS como meta mínima de projeto. A política adaptativa está descrita em `docs/ben10-performance-target.md`: mede o intervalo de VBlank, ativa filtragem nearest sob lentidão sustentada e recupera o filtro original quando há folga. Isso não altera a lógica, não descarta geometria e não desativa depth/alpha. A estimativa ainda precisa ser validada em cenas reais; intervalo VBlank não é medição direta da GPU.
