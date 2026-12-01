@@ -265,8 +265,6 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
         "-DBEN10_AOT_DIR=" + str(aot_dir.resolve()),
         "-DBEN10_ISO_PATH=" + str(iso.resolve()),
         "-DBEN10_LOAD_BASE=" + load_base,
-        "-DBEN10_SOURCE_ISO_SHA256=" + sha256(iso),
-        "-DBEN10_BOOT_SHA256=" + boot_hash,
         "-DCMAKE_BUILD_TYPE=Release",
     ]
     generator = None
@@ -353,6 +351,16 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
     if not iso.is_file():
         raise BuilderError(f"ISO not found: {iso}")
     output.mkdir(parents=True, exist_ok=True)
+    # A failed new build must never leave an older executable looking like its result.
+    for stale_name in (
+        "Ben10-Protector-of-Earth.3dsx",
+        "Ben10-Protector-of-Earth.elf",
+        "ben10.smdh",
+        "native-build-provenance.json",
+    ):
+        stale_output = output / stale_name
+        if stale_output.exists():
+            stale_output.unlink()
 
     analysis = run_pipeline(iso, output / "analysis")
     extracted = output / "analysis" / "workspace" / "umd"
