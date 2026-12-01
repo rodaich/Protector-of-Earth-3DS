@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <unordered_map>
 #include <vector>
 
 namespace ben10::allegrex {
@@ -22,6 +23,11 @@ public:
 
     using SyscallHandler = bool (*)(void *user, Cpu *cpu, std::uint32_t code);
     void set_syscall_handler(SyscallHandler handler, void *user = nullptr);
+    // Register an exact Allegrex SYSCALL code. Duplicate codes and values
+    // outside the 20-bit instruction field are rejected.
+    bool register_syscall(std::uint32_t code, SyscallHandler handler,
+                          void *user = nullptr);
+    bool unregister_syscall(std::uint32_t code);
 
     static constexpr std::uint32_t kSegmentExecutable = 1u;
 
@@ -38,6 +44,8 @@ public:
 
 private:
     static bool dispatch_syscall(void *user, Cpu *cpu, std::uint32_t code);
+    struct RegisteredSyscall { SyscallHandler handler; void *user; };
+    std::unordered_map<std::uint32_t, RegisteredSyscall> syscalls_;
     SyscallHandler syscall_handler_ = nullptr;
     void *syscall_user_ = nullptr;
     struct LoadedSegment { std::uint32_t address; std::size_t size; std::uint32_t flags; };
