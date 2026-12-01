@@ -104,8 +104,16 @@ jobs:
       - name: Create compile-only AOT registry
         run: |
           mkdir -p build/empty-aot
-          printf '#pragma once\\n' > build/empty-aot/generated_units.hpp
-          printf '#include "psprecomp/runtime.hpp"\\nnamespace psprecomp { void register_generated_functions(Runtime &) {} void apply_generated_patches(GuestMemory &) {} }\\n' > build/empty-aot/generated_registry.cpp
+          cat > build/empty-aot/generated_units.hpp <<'EOF'
+          #pragma once
+          EOF
+          cat > build/empty-aot/generated_registry.cpp <<'EOF'
+          #include "psprecomp/runtime.hpp"
+          namespace psprecomp {
+          void register_generated_functions(Runtime &) {}
+          void apply_generated_patches(GuestMemory &) {}
+          }
+          EOF
       - name: Compile native Ben 10 runner and runtime (no game AOT)
         run: |
           cmake -S platform/3ds-ben10 -B build/ben10-native -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake -DBEN10_AOT_DIR=$PWD/build/empty-aot -DBEN10_ALLOW_EMPTY_AOT_FOR_CI=ON -DCMAKE_BUILD_TYPE=Release
