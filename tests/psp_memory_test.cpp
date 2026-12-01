@@ -20,5 +20,22 @@ int main() {
     assert(!memory.contains(0x0A000000u,4));
     assert(!memory.contains(0x08804000u,0xFFFFFFFFu));
     assert(!bus.read32(bus.user,0x08804002u,&value));
+
+    // Range checks are performed without wrapping 32-bit addresses.
+    assert(!memory.contains(0xFFFFFFFFu, 2));
+    assert(!memory.contains(0xFFFFFFFCu, 8));
+    assert(!memory.read16(0xFFFFFFFFu, half));
+    assert(!memory.read32(0xFFFFFFFCu, value));
+    assert(!memory.write32(0xFFFFFFFCu, 0xDEADBEEFu));
+    assert(!memory.write_block(0x08804000u, nullptr, 4));
+    assert(memory.write_block(0x08804004u, nullptr, 0));
+
+    // Bulk writes/zeroing preserve exact little-endian byte order.
+    const std::uint8_t payload[] = {0x10u, 0x20u, 0x30u, 0x40u};
+    assert(memory.write_block(0x08804100u, payload, sizeof(payload)));
+    assert(memory.read32(0x08804100u, value) && value == 0x40302010u);
+    assert(memory.zero(0x08804100u, sizeof(payload)));
+    assert(memory.read32(0x08804100u, value) && value == 0u);
+    assert(!memory.zero(0x09FFFFFCu, 8)); // must not cross the RAM boundary
     return 0;
 }
