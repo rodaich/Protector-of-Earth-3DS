@@ -9,6 +9,18 @@ PspMachine::PspMachine() : bus_(PspMemory::make_bus(memory_)) {
     bus_.syscall_user = this;
 }
 
+bool PspMachine::register_syscall(std::uint32_t code, SyscallHandler handler,
+                                  void *user) {
+    if (code > 0xFFFFFu || !handler || syscalls_.find(code) != syscalls_.end())
+        return false;
+    syscalls_.emplace(code, RegisteredSyscall{handler, user});
+    return true;
+}
+
+bool PspMachine::unregister_syscall(std::uint32_t code) {
+    return syscalls_.erase(code) != 0;
+}
+
 void PspMachine::set_syscall_handler(SyscallHandler handler, void *user) {
     syscall_handler_ = handler;
     syscall_user_ = user;
@@ -16,9 +28,15 @@ void PspMachine::set_syscall_handler(SyscallHandler handler, void *user) {
 
 bool PspMachine::dispatch_syscall(void *user, Cpu *cpu, std::uint32_t code) {
     auto *machine = static_cast<PspMachine *>(user);
-    if (!machine || !cpu || !machine->syscall_handler_)
+    if (!machine || !cpu)
         return false;
-    return machine->syscall_handler_(machine->syscall_user_, cpu, code);
+    const auto found = machine->syscalls_.find(code);
+    if (found != machine->syscalls_.end())
+        return found->second.handler(found->second.user, cpu, code);
+    // Retain the generic callback as an explicit host fallback for callers
+    // that have not yet built a verified per-code import table.
+    return machine->syscall_handler_ &&
+           machine->syscall_handler_(machine->syscall_user_, cpu, code);
 }
 
 bool PspMachine::load_segment(std::uint32_t address,
