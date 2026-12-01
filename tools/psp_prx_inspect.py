@@ -154,6 +154,42 @@ def inspect_import_stub_table(data: bytes, location: dict | None,
     return entries
 
 
+def summarize_syscall_bindings(imports: list[dict]) -> dict:
+    """Build a conservative syscall-code inventory keyed by module/library and NID."""
+    bindings = []
+    by_code: dict[str, list[dict]] = {}
+    for library in imports:
+        library_name = library.get("library_name")
+        nids = library.get("nids", [])
+        for stub in library.get("function_stubs", []):
+            index = stub.get("index", -1)
+            if not stub.get("jr_ra_syscall_pair") or index < 0 or index >= len(nids):
+                continue
+            if nids[index].get("kind") != "function":
+                continue
+            item = {
+                "library_name": library_name,
+                "nid": nids[index]["nid"],
+                "stub_address": stub["stub_address"],
+                "syscall_code": stub["syscall_code"],
+                "library_name_resolved": library_name is not None,
+            }
+            bindings.append(item)
+            by_code.setdefault(item["syscall_code"], []).append(item)
+    conflicts = [
+        {"syscall_code": code, "bindings": entries,
+         "note": "Código de syscall repetido; não resolver automaticamente."}
+        for code, entries in sorted(by_code.items()) if len(entries) > 1
+    ]
+    return {
+        "bindings": bindings,
+        "binding_count": len(bindings),
+        "duplicate_syscall_code_count": len(conflicts),
+        "duplicate_syscall_codes": conflicts,
+        "automatic_hle_resolution_enabled": False,
+    }
+
+
 def decode_psp_imports(data: bytes, sections: list[tuple], section_names: bytes) -> list[dict]:
     """Decode the 20-byte base SceLibraryStubTable records in .lib.stub."""
     imports = []
@@ -388,6 +424,7 @@ def inspect_elf(data: bytes) -> dict:
                 "note": "Bytes preservados; .lib.stub e .lib.ent também são analisados estruturalmente."})
 
     psp_imports = decode_psp_imports(data, raw_sections, names)
+    psp_syscalls = summarize_syscall_bindings(psp_imports)
     psp_exports = decode_psp_exports(data, raw_sections, names)
     return {"format": "ELF32", "supported": True,
         "endianness": "little" if encoding == 1 else "big", "type": hex(etype),
@@ -399,6 +436,7 @@ def inspect_elf(data: bytes) -> dict:
         "psp_import_export_candidates": import_candidates,
         "psp_imports": psp_imports,
         "psp_import_library_count": len(psp_imports),
+        "psp_syscall_bindings": psp_syscalls,
         "psp_exports": psp_exports,
         "psp_export_library_count": len(psp_exports),
         "limitations": [
