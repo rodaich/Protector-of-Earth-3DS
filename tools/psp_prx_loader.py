@@ -254,7 +254,7 @@ def _find_module_info(data: bytes, shdrs: list[tuple], shstrndx: int,
         name_offset, section_type, _flags, section_addr, section_offset, section_size, *_rest = section
         if name_offset >= len(names):
             continue
-        end = names.find(b"\\0", name_offset)
+        end = names.find(b"\0", name_offset)
         if end < 0:
             continue
         section_name = names[name_offset:end].decode("ascii", "replace")
@@ -270,14 +270,15 @@ def _find_module_info(data: bytes, shdrs: list[tuple], shstrndx: int,
                               and 52 <= ph[5] - (section_addr - ph[2])), None)
         if segment_index is None:
             return {
-                "section_index": section_index, "section_address": f"0x{section_addr:08X}",
+                "section_index": section_index, "segment_index": None,
+                "section_address": f"0x{section_addr:08X}",
                 "status": "not-contained-in-PT_LOAD",
             }
         offset = section_addr - phdrs[segment_index][2]
         image = segments[segment_index]
         if offset + 52 > len(image):
             raise PrxLoadError("SceModuleInfo exceeds its loaded PT_LOAD image")
-        raw_name = bytes(image[offset + 4:offset + 32]).split(b"\\0", 1)[0]
+        raw_name = bytes(image[offset + 4:offset + 32]).split(b"\0", 1)[0]
         return {
             "section_index": section_index,
             "section_address": f"0x{section_addr:08X}",
