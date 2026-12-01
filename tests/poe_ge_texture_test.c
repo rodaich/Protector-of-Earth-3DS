@@ -7,8 +7,8 @@ int main(void){
  assert(poe_ge_texture_decode(src,sizeof(src),2,2,2,0,0,0,0,0,0,out,sizeof(out))==POE_GE_TEX_OK);
  assert(out[0]>245&&out[1]<5&&out[2]<5&&out[3]==255);
  assert(out[4]<5&&out[5]>245&&out[6]<5&&out[7]==255);
- {uint8_t idx[2]={0x10,0x00},pal[16]={0,0,0,0,0x1F,0,0xE0,7,0,0,0,0,0,0,0,0};
-  assert(poe_ge_texture_decode_ex(idx,sizeof(idx),2,1,2,4,0,pal,sizeof(pal),0,8,0,0x0F,0,out,8)==POE_GE_TEX_OK);
+ {uint8_t idx[2]={0x20,0x00},pal[16]={0x1F,0,0xE0,7,0,0,0,0,0,0,0,0,0,0,0,0};
+  assert(poe_ge_texture_decode_ex(idx,sizeof(idx),2,1,2,4,0,pal,sizeof(pal),0,8,1,0x0F,0,out,8)==POE_GE_TEX_OK);
   assert(out[0]>245&&out[4]<5&&out[5]>245);}
  assert(poe_ge_texture_decode(src,1,2,2,2,0,0,0,0,0,0,out,sizeof(out))==POE_GE_TEX_BOUNDS);
  assert(poe_ge_texture_decode(src,sizeof(src),2,2,2,11,0,0,0,0,0,out,sizeof(out))==POE_GE_TEX_INVALID);
