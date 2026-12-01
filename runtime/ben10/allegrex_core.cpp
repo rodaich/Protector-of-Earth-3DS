@@ -122,7 +122,7 @@ Fault step(Cpu &c, const Bus &b) {
         case 0x0A: if (v == 0u) { result = a; write_rd = true; } break; // MOVZ
         case 0x0B: if (v != 0u) { result = a; write_rd = true; } break; // MOVN
         case 0x08: if (was_delay) return fail(c, Fault::BranchInDelaySlot, pc, ins); branch = true; target = a; break; // JR
-        case 0x09: if (was_delay) return fail(c, Fault::BranchInDelaySlot, pc, ins); c.gpr[rd ? rd : 31] = pc + 8u; branch = true; target = a; break;
+        case 0x09: if (was_delay) return fail(c, Fault::BranchInDelaySlot, pc, ins); if (rd) c.gpr[rd] = pc + 8u; branch = true; target = a; break;
         case 0x0C: { // SYSCALL: delegate to PSP trap/HLE dispatcher
             const std::uint32_t code = (ins >> 6) & 0xFFFFFu;
             c.trap_code = code;
@@ -266,7 +266,16 @@ Fault step(Cpu &c, const Bus &b) {
     }
     case 1: { // REGIMM
         bool take;
-        switch (rt) { case 0: take = static_cast<std::int32_t>(a) < 0; break; case 1: take = static_cast<std::int32_t>(a) >= 0; break; default: return fail(c, Fault::ReservedInstruction, pc, ins); }
+        bool link = false;
+        switch (rt) {
+        case 0: take = static_cast<std::int32_t>(a) < 0; break; // BLTZ
+        case 1: take = static_cast<std::int32_t>(a) >= 0; break; // BGEZ
+        case 16: take = static_cast<std::int32_t>(a) < 0; link = true; break; // BLTZAL
+        case 17: take = static_cast<std::int32_t>(a) >= 0; link = true; break; // BGEZAL
+        default: return fail(c, Fault::ReservedInstruction, pc, ins);
+        }
+        // MIPS specifies the link write for BLTZAL/BGEZAL even when not taken.
+        if (link) c.gpr[31] = pc + 8u;
         Fault f = branch_to(take); if (f != Fault::None) return fail(c, f, pc, ins); break;
     }
     case 2: case 3: // J / JAL
