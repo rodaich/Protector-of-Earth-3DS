@@ -1,5 +1,6 @@
 #include "psp_ge_hle_renderer.hpp"
 #include "p3p3ds/ge/geometry.hpp"
+#include "poe_ge_float.h"
 #include "psprecomp/guest_memory.hpp"
 #include <algorithm>
 #include <cstring>
@@ -19,7 +20,11 @@ public:
         // forwarding the same decoded scene to the 3DS PICA200 sink.
         software_.draw(memory, regs, prim, count, vertex_address, index_address);
         if (!sink_ || count < 3u) return;
-        if (state_callback_) state_callback_(state_user_, memory, regs);
+        if (state_callback_) {
+            PoeGeState state{};
+            decode_psp_ge_hle_state(regs, state);
+            state_callback_(state_user_, memory, regs, state);
+        }
         p3p3ds::ge::decode_screen_vertices(memory, regs, count, vertex_address,
                                             index_address, vertices_);
         auto emit = [&](std::uint32_t ia, std::uint32_t ib, std::uint32_t ic) {
@@ -72,6 +77,72 @@ private:
     std::vector<p3p3ds::ge::ScreenVertex> vertices_;
 };
 }
+void decode_psp_ge_hle_state(const p3p3ds::ge::GeRegisters &g, PoeGeState &s) {
+    poe_ge_state_reset(&s);
+    auto copy43=[](PoeGumMatrix &dst,const std::array<float,12> &src) {
+        for (unsigned col=0;col<4;++col) {
+            for (unsigned row=0;row<3;++row) dst.m[col*4u+row]=src[col*3u+row];
+            dst.m[col*4u+3u]=(col==3u)?1.0f:0.0f;
+        }
+    };
+    copy43(s.matrices.world,g.world);
+    copy43(s.matrices.view,g.view);
+    copy43(s.matrices.texgen,g.tgen);
+    std::copy(g.proj.begin(),g.proj.end(),s.matrices.proj.m);
+    for (unsigned b=0;b<8;++b) {
+        std::array<float,12> m{};
+        std::copy_n(g.bone.begin()+b*12u,12u,m.begin());
+        copy43(s.matrices.bones[b],m);
+    }
+    s.matrices.dirty=POE_GE_DIRTY_WORLD|POE_GE_DIRTY_VIEW|POE_GE_DIRTY_PROJ|
+                     POE_GE_DIRTY_TGEN|POE_GE_DIRTY_BONES;
+    s.vertex_type=g.reg[0x12]&0xFFFFFFu;
+    s.has_vertex_type=1;
+    s.vertex_layout_valid=poe_ge_vertex_layout(s.vertex_type,&s.vertex_layout)==POE_GE_VERTEX_OK;
+    s.viewport.scale_x=p3p3ds::ge::ge_float(g.reg[0x42]);
+    s.viewport.scale_y=p3p3ds::ge::ge_float(g.reg[0x43]);
+    s.viewport.scale_z=p3p3ds::ge::ge_float(g.reg[0x44]);
+    s.viewport.offset_x=p3p3ds::ge::ge_float(g.reg[0x45]);
+    s.viewport.offset_y=p3p3ds::ge::ge_float(g.reg[0x46]);
+    s.viewport.offset_z=p3p3ds::ge::ge_float(g.reg[0x47]);
+    s.viewport_valid_mask=0x3Fu; s.viewport_valid=1;
+    s.scissor_x1=static_cast<std::uint16_t>(g.reg[0xD4]&0x3FFu);
+    s.scissor_y1=static_cast<std::uint16_t>((g.reg[0xD4]>>10u)&0x3FFu);
+    s.scissor_x2=static_cast<std::uint16_t>(g.reg[0xD5]&0x3FFu);
+    s.scissor_y2=static_cast<std::uint16_t>((g.reg[0xD5]>>10u)&0x3FFu);
+    s.scissor_valid_mask=0x0Fu; s.scissor_valid=1;
+    s.near_z=static_cast<std::uint16_t>(g.reg[0xD6]&0xFFFFu);
+    s.far_z=static_cast<std::uint16_t>(g.reg[0xD7]&0xFFFFu);
+    s.depth_range_valid_mask=3u; s.depth_range_valid=1;
+    s.depth_test_enabled=static_cast<std::uint8_t>(g.reg[0x23]&1u);
+    s.depth_function=static_cast<std::uint8_t>(g.reg[0xDE]&7u);
+    s.depth_write_disabled=static_cast<std::uint8_t>(g.reg[0xE7]&1u);
+    for (unsigned i=0;i<8;++i) {
+        s.texture_base[i]=(g.reg[0xA0u+i]&0xFFFFF0u)|(((g.reg[0xA8u+i]>>16u)&0xFFu)<<24u);
+        s.texture_buffer_width[i]=g.reg[0xA8u+i]&0xFFFFu;
+        s.texture_size[i]=g.reg[0xB8u+i]&0xFFFFFFu;
+        s.morph_weights[i]=p3p3ds::ge::ge_float(g.reg[0x2Cu+i]);
+    }
+    s.texture_base_valid=0xFFu; s.texture_width_valid=0xFFu; s.texture_size_valid=0xFFu;
+    s.morph_weight_valid_mask=0xFFu;
+    s.clut_base=(g.reg[0xB0]&0xFFFFF0u)|((g.reg[0xB1]&0x000F0000u)<<8u);
+    s.clut_buffer_width=g.reg[0xB1]&0xFFFFFFu;
+    s.clut_load=g.reg[0xC4]&0xFFFFFFu; s.clut_format=g.reg[0xC5]&0xFFFFFFu;
+    s.clut_shift=static_cast<std::uint8_t>((s.clut_format>>2u)&31u);
+    s.clut_csm=static_cast<std::uint8_t>((s.clut_format>>7u)&1u);
+    s.clut_mask=static_cast<std::uint8_t>((s.clut_format>>8u)&0xFFu);
+    s.clut_start=static_cast<std::uint8_t>((s.clut_format>>16u)&31u);
+    s.texture_map_mode=g.reg[0xC0]&0xFFFFFFu;
+    s.texture_pixel_format=g.reg[0xC3]&0xFFFFFFu;
+    s.texture_filter=g.reg[0xC6]&0xFFFFFFu;
+    s.texture_wrap=g.reg[0xC7]&0xFFFFFFu;
+    s.texture_env_color=g.reg[0xC8]&0xFFFFFFu;
+    s.texture_function=g.reg[0xC9]&0xFFFFFFu;
+    s.has_clut_base=s.has_clut_buffer_width=s.has_clut_load=s.has_clut_format=1;
+    s.has_texture_map_mode=s.has_texture_pixel_format=s.has_texture_filter=1;
+    s.has_texture_wrap=s.has_texture_function=s.has_texture_env_color=1;
+}
+
 void install_psp_ge_hle_renderer(p3p3ds::KernelState &kernel,
     PoeGePipelineTriangleFn sink, void *sink_user,
     PspGeHleStateCallback state_callback, void *state_user) {
