@@ -71,6 +71,7 @@ add_library(ben10_ge_cpu STATIC
   "${BEN10_ROOT}/3ds-test/source/poe_ge_transform.c"
   "${BEN10_ROOT}/3ds-test/source/poe_ge_morph.c"
   "${BEN10_ROOT}/3ds-test/source/poe_ge_texture.c"
+  "${BEN10_ROOT}/3ds-test/source/poe_psp_gum.c"
 )
 target_include_directories(ben10_ge_cpu PUBLIC "${BEN10_ROOT}/3ds-test/source")
 target_link_libraries(ben10_ge_cpu PUBLIC m)
