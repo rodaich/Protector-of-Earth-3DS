@@ -115,7 +115,20 @@ def resolve_section_pointer(pointer: int, size: int, sections: list[tuple], data
         return None
     index, file_offset = matches[0]
     checked_slice(data, file_offset, size, "ponteiro PSP")
-    return {"section_index": index, "file_offset": file_offset}
+    return {"section_index": index, "file_offset": file_offset,
+            "section_end_offset": sections[index][4] + sections[index][5]}
+
+
+def read_section_c_string(data: bytes, location: dict | None) -> str | None:
+    """Read a NUL-terminated string without crossing its containing ELF section."""
+    if location is None:
+        return None
+    start = location["file_offset"]
+    end = location["section_end_offset"]
+    terminator = data.find(b"\\0", start, end)
+    if terminator < 0:
+        return None
+    return data[start:terminator].decode("utf-8", "replace")
 
 
 def decode_psp_imports(data: bytes, sections: list[tuple], section_names: bytes) -> list[dict]:
