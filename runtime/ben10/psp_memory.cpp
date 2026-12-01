@@ -5,14 +5,6 @@
 
 namespace ben10::allegrex {
 namespace {
-std::uint32_t physical(std::uint32_t address) {
-    // PSP KSEG0/KSEG1 aliases map to the same physical address.
-    if ((address & 0xE0000000u) == 0x80000000u ||
-        (address & 0xE0000000u) == 0xA0000000u)
-        return address & 0x1FFFFFFFu;
-    return address;
-}
-
 bool range(std::uint32_t address, std::size_t length,
            std::uint32_t base, std::size_t size, std::size_t &offset) {
     if (address < base)
@@ -48,9 +40,17 @@ bool bus_w32(void *p, std::uint32_t a, std::uint32_t v) {
 PspMemory::PspMemory()
     : ram_(kRamSize), vram_(kVramSize), scratch_(kScratchSize) {}
 
+std::uint32_t PspMemory::normalize_address(std::uint32_t address) {
+    // PSP KSEG0/KSEG1 aliases map to the same physical address.
+    if ((address & 0xE0000000u) == 0x80000000u ||
+        (address & 0xE0000000u) == 0xA0000000u)
+        return address & 0x1FFFFFFFu;
+    return address;
+}
+
 bool PspMemory::locate(std::uint32_t address, std::size_t length,
                        Region &region, std::size_t &offset) {
-    address = physical(address);
+    address = normalize_address(address);
     if (range(address, length, kRamBase, ram_.size(), offset)) {
         region = {ram_.data(), ram_.size(), kRamBase};
         return true;
@@ -68,7 +68,7 @@ bool PspMemory::locate(std::uint32_t address, std::size_t length,
 
 bool PspMemory::locate(std::uint32_t address, std::size_t length,
                        ConstRegion &region, std::size_t &offset) const {
-    address = physical(address);
+    address = normalize_address(address);
     if (range(address, length, kRamBase, ram_.size(), offset)) {
         region = {ram_.data(), ram_.size(), kRamBase};
         return true;
@@ -92,7 +92,7 @@ bool PspMemory::contains(std::uint32_t address, std::size_t length) const {
 
 bool PspMemory::contains_ram(std::uint32_t address, std::size_t length) const {
     std::size_t offset = 0;
-    return range(physical(address), length, kRamBase, kRamSize, offset);
+    return range(normalize_address(address), length, kRamBase, kRamSize, offset);
 }
 
 bool PspMemory::read8(std::uint32_t address, std::uint8_t &value) const {
