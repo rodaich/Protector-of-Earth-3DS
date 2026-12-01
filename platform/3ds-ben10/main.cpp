@@ -6,6 +6,7 @@
 #include "psprecomp/runtime.hpp"
 #include "p3p3ds/kernel_state.hpp"
 #include "p3p3ds/input.hpp"
+#include "p3p3ds/interpreter.hpp"
 #include "p3p3ds/vfs.hpp"
 #include "p3p3ds/hle/threadman.hpp"
 
@@ -94,6 +95,16 @@ std::vector<std::uint8_t> read_source(const std::shared_ptr<const p3p3ds::vfs::S
     if (source->read(0, bytes.data(), bytes.size()) != bytes.size())
         throw std::runtime_error("Could not read complete BOOT.BIN from the ISO.");
     return bytes;
+}
+
+void write_boot_report(const char *stage, const char *detail,
+                       const ben10::PspGeC3DStartupContext *ge = nullptr) {
+    std::filesystem::create_directories(std::string(kRoot));
+    if (FILE *file = std::fopen("sdmc:/3ds/ben10/boot-report.txt", "w")) {
+        std::fprintf(file, "stage=%s\\ndetail=%s\\n", stage, detail ? detail : "");
+        if (ge) ben10::psp_ge_c3d_write_calibration_report(file, *ge);
+        std::fclose(file);
+    }
 }
 
 void wait_for_exit(const char *message) {
