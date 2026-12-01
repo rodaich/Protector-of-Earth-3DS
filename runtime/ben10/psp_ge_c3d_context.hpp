@@ -1,6 +1,7 @@
 #pragma once
 #include "poe_ge_citro3d.h"
 #include "psp_ge_hle_types.hpp"
+#include "psp_ge_performance.hpp"
 #include <cstdio>
 namespace ben10 {
 struct PspGeC3DStartupContext;
@@ -9,6 +10,7 @@ struct PspGeC3DStartupContext {
     PoeGeC3DRenderer *renderer{};
     std::uint16_t target_width{400}, target_height{240};
     int depth_test{1};
+    PspGePerformanceGovernor performance{};
     std::uint64_t draws{}, textured_draws{}, texture_hash_changes{}, depth_test_draws{}, scissored_draws{};
     std::uint64_t primitive_draws[7]{};
     std::uint64_t last_texture_hash{};
