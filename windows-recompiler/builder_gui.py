@@ -57,10 +57,6 @@ class BuilderApp(tk.Tk):
         # Starfield inspired by the supplied PS5 PSP theme reference.
         self.sky = tk.Canvas(shell, height=115, bg=BG, highlightthickness=0)
         self.sky.pack(fill="x")
-        self.sky.create_text(460, 39, text="P S 2 C T R", fill=WHITE,
-                             font=("Segoe UI Light", 31), anchor="center")
-        self.sky.create_text(460, 83, text="B E N  1 0   ·   N A T I V E  3 D S   B U I L D E R",
-                             fill=MUTED, font=("Segoe UI", 9), anchor="center")
         rng = random.Random(31)
         self._particles = []
         for _ in range(105):
