@@ -16,7 +16,9 @@
 
 namespace ben10 {
 
-void register_psp_hle_modules(psprecomp::Runtime &runtime, p3p3ds::KernelState &kernel) {
+void register_psp_hle_modules(psprecomp::Runtime &runtime, p3p3ds::KernelState &kernel,
+    PoeGePipelineTriangleFn ge_triangle_sink, void *ge_triangle_user,
+    PspGeHleStateCallback ge_state_callback, void *ge_state_user) {
     // Ben 10 starts with a neutral UTC system-time setting; games may override it.
     kernel.system_params().timezone_minutes = 0;
     // This is the reusable module set from P3P3DS, intentionally without
@@ -36,6 +38,9 @@ void register_psp_hle_modules(psprecomp::Runtime &runtime, p3p3ds::KernelState &
     p3p3ds::hle::register_utils_module(runtime, kernel);
     p3p3ds::hle::register_ctrl_module(runtime, kernel);
     register_extra_psp_hle_services(runtime, kernel);
+    if (ge_triangle_sink)
+        install_psp_ge_hle_renderer(kernel, ge_triangle_sink, ge_triangle_user,
+                                    ge_state_callback, ge_state_user);
 }
 
 } // namespace ben10
