@@ -16,7 +16,7 @@ ARCH := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 
 CFLAGS := -g -Wall -Wextra -O2 -mword-relocations -ffunction-sections $(ARCH)
 CFLAGS += $(INCLUDE) -D__3DS__
-CXXFLAGS := $(CFLAGS) -fno-rtti -fno-exceptions
+CXXFLAGS := $(CFLAGS) -std=gnu++20 -fno-rtti -fno-exceptions
 ASFLAGS := -g $(ARCH)
 LDFLAGS := -specs=3dsx.specs -g $(ARCH)
 LIBS := -lcitro3d -lctru -lm
@@ -24,21 +24,22 @@ LIBDIRS := $(DEVKITPRO)/libctru
 
 ifneq ($(BUILD),$(notdir $(CURDIR)))
 export OUTPUT := $(CURDIR)/$(TARGET)
-export LD := $(CC)
+export LD := $(CXX)
 export TOPDIR := $(CURDIR)
 export VPATH := $(foreach dir,$(SOURCES),$(CURDIR)/$(dir))
 export DEPSDIR := $(CURDIR)/$(BUILD)
 
 CFILES := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
+CXXFILES := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.cpp)))
 PICAFILES := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.v.pica)))
-export OFILES_SOURCES := $(CFILES:.c=.o)
+export OFILES_SOURCES := $(CFILES:.c=.o) $(CXXFILES:.cpp=.o)
 export OFILES_BIN := $(PICAFILES:.v.pica=.shbin.o)
 export OFILES := $(OFILES_BIN) $(OFILES_SOURCES)
 export HFILES := $(PICAFILES:.v.pica=_shbin.h)
 
 export INCLUDE := $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
                   $(foreach dir,$(LIBDIRS),-I$(dir)/include) \
-                  -I$(CURDIR)/$(BUILD)
+                  -I$(CURDIR)/$(BUILD) \\\n                  -I$(CURDIR)/../runtime/ben10 \\\n                  -I$(CURDIR)/../third_party/P3P3DS/core/include \\\n                  -I$(CURDIR)/../third_party/P3P3DS/recomp/PSPRecomp/include
 export LIBPATHS := $(foreach dir,$(LIBDIRS),-L$(dir)/lib)
 
 .PHONY: all clean
