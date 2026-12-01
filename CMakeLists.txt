@@ -88,6 +88,7 @@ add_library(ben10_allegrex_core STATIC
     runtime/ben10/allegrex_core.cpp
     runtime/ben10/psp_memory.cpp
     runtime/ben10/psp_machine.cpp
+    runtime/ben10/psp_runtime_extensions.cpp
 )
 target_compile_features(ben10_allegrex_core PUBLIC cxx_std_17)
 target_include_directories(ben10_allegrex_core PUBLIC
@@ -106,4 +107,8 @@ if(BUILD_TESTING)
     add_executable(ben10_psp_machine_test tests/psp_machine_test.cpp)
     target_link_libraries(ben10_psp_machine_test PRIVATE ben10_allegrex_core)
     add_test(NAME ben10_psp_machine_test COMMAND ben10_psp_machine_test)
+
+    add_executable(ben10_psp_runtime_extensions_test tests/psp_runtime_extensions_test.cpp)
+    target_link_libraries(ben10_psp_runtime_extensions_test PRIVATE ben10_allegrex_core)
+    add_test(NAME ben10_psp_runtime_extensions_test COMMAND ben10_psp_runtime_extensions_test)
 endif()
