@@ -9,7 +9,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "windows-recompiler"))
-from ben10_builder import (BuilderError, audit_vfpu_candidates, build_native_3ds,
+from ben10_builder import (BuilderError, audit_aot_unsupported, audit_vfpu_candidates, build_native_3ds,
                              find_bundled_recompiler, parse_param_sfo, safe_extract_sdk, sha256)
 
 
@@ -201,6 +201,25 @@ class Ben10BuilderTests(unittest.TestCase):
             self.assertEqual(report["executable_segments"][0]["trailing_non_instruction_bytes"], 1)
             self.assertEqual(len(report["samples"]), 3)
             self.assertIn("not full instruction disassembly", " ".join(report["limitations"]))
+
+    def test_aot_unsupported_audit_extracts_exact_trap_pc_word_and_mnemonic(self):
+        with tempfile.TemporaryDirectory() as directory:
+            generated = Path(directory)
+            source = generated / "generated_unit_0000.cpp"
+            source.write_text(
+                'rt.unsupported(0x08801234u, 0x48000000u, "cop2/vfpu not lowered yet");\\n'
+                'rt.unsupported(0x08805678u, 0xFFFFFFFFu, "special? not lowered yet");\\n'
+                'rt.supported(0x08809999u);\\n',
+                encoding="utf-8",
+            )
+
+            report = audit_aot_unsupported(generated)
+            self.assertEqual(report["status"], "UNSUPPORTED_INSTRUCTIONS_PRESENT")
+            self.assertEqual(report["unsupported_instruction_count"], 2)
+            self.assertEqual(report["unlowered_vfpu_instruction_count"], 1)
+            self.assertEqual(report["unsupported_mnemonic_frequency"]["cop2/vfpu"], 1)
+            self.assertEqual(report["samples"][0]["pc"], "0X08801234")
+            self.assertEqual(report["samples"][0]["word"], "0X48000000")
 
     def test_rejects_sdk_archive_without_recompiler(self):
         with tempfile.TemporaryDirectory() as directory:
