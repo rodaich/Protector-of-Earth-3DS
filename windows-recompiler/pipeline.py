@@ -44,16 +44,21 @@ def validate_ppmg(path: Path):
             raise ValueError(f"{path.name}: índice fora dos limites no triângulo {i}")
     return {"file":path.name,"vertices":nv,"triangles":nt,"bytes":len(raw)}
 
-def run_pipeline(iso_path: Path, output: Path):
+def run_pipeline(iso_path: Path, output: Path, progress=None):
+    def notify(percent, stage, detail):
+        if progress:
+            progress(percent, stage, detail)
     iso_path=Path(iso_path).resolve(); output=Path(output).resolve()
     if not iso_path.is_file(): raise FileNotFoundError(iso_path)
     workspace=output/"workspace"
     if workspace.exists(): shutil.rmtree(workspace)
     workspace.mkdir(parents=True)
     (workspace/"decoded").mkdir(parents=True, exist_ok=True)
+    notify(8, "LENDO ISO", "Extraindo estrutura UMD/ISO-9660")
     reader=Iso9660(iso_path)
     try: files=reader.extract(workspace/"umd")
     finally: reader.close()
+    notify(18, "ISO EXTRAÍDA", f"{len(files)} arquivos encontrados")
     paths={x["path"].upper():x for x in files}
     required=["PSP_GAME/PARAM.SFO","PSP_GAME/SYSDIR/EBOOT.BIN"]
     missing=[p for p in required if p not in paths]
@@ -67,8 +72,10 @@ def run_pipeline(iso_path: Path, output: Path):
             executable_report={"file":"EBOOT.BIN","format":"unparsed","loadable":False,"error":str(exc)}
     archive_reports=[]
     archives=sorted((p for p in usrdir.iterdir() if p.is_file() and p.suffix.lower() in (".r4m",".r4s")),key=lambda p:p.name.lower()) if usrdir.exists() else []
-    for archive in archives:
+    for archive_index, archive in enumerate(archives):
         kind=archive.suffix.lower()
+        pct = 20 + int(30 * archive_index / max(1, len(archives)))
+        notify(pct, "ANALISANDO RECURSOS", f"{archive_index + 1}/{len(archives)} · {archive.name}")
         archive_root=workspace/"decoded"/(archive.stem+kind)
         blocks=(workspace/"r4s"/"r4s_blocks") if kind==".r4s" else archive_root
         report_path=workspace/"decoded"/(archive.name+".json")
@@ -119,6 +126,7 @@ def run_pipeline(iso_path: Path, output: Path):
             item["container_status"]="ERROR"
             item["error"]=str(exc)
         archive_reports.append(item)
+    notify(52, "INVENTÁRIO CONCLUÍDO", f"{len(archive_reports)} arquivos R4 analisados")
     report={
       "schema":"ben10-psp-iso-analysis-v1","source":{"name":iso_path.name,"size":iso_path.stat().st_size,"sha256":sha256(iso_path)},
       "format":"ISO-9660 Primary Volume Descriptor / PSP UMD (2048-byte sectors)",
