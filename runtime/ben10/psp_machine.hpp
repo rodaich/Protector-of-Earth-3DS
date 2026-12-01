@@ -44,6 +44,10 @@ public:
     bool load_module(const SegmentImage *segments, std::size_t segment_count,
                      std::uint32_t entry_address, std::uint32_t global_pointer,
                      std::uint32_t stack_pointer);
+    // Loads a bounded B10P v1 package emitted by tools/pack_psp_runtime.py.
+    // stack_pointer is supplied by the runtime; no stack is embedded in the package.
+    bool load_module_package(const std::uint8_t *data, std::size_t size,
+                             std::uint32_t stack_pointer);
 
     // flags uses the ELF PT_LOAD p_flags bit layout (PF_X == bit 0).
     // Overlapping PT_LOAD ranges are rejected rather than silently overwritten.
