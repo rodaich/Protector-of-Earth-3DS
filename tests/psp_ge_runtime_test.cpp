@@ -27,5 +27,16 @@ int main() {
     const auto result=ge.execute_display_list(list,32,&triangle,&sink,&report);
     assert(result==POE_GE_EXEC_OK);
     assert(report.ended==1&&report.pipeline.triangles_emitted==1&&sink.triangles==1);
+    constexpr std::uint32_t texaddr=0x08003000;
+    const std::array<std::uint8_t,8> texels={0x1F,0x00,0xE0,0x07,0,0,0xFF,0xFF};
+    assert(machine.memory().write_block(texaddr,texels.data(),texels.size()));
+    auto &gs=ge.state();
+    gs.texture_base[0]=texaddr;gs.texture_base_valid=1;
+    gs.texture_buffer_width[0]=2;gs.texture_width_valid=1;
+    gs.texture_size[0]=1u|(1u<<8);gs.texture_size_valid=1;
+    gs.texture_pixel_format=0;gs.has_texture_pixel_format=1;
+    std::array<std::uint8_t,16> rgba{};std::uint16_t tw=0,th=0;
+    assert(ge.decode_texture_level(0,false,rgba.data(),rgba.size(),&tw,&th)==POE_GE_TEX_OK);
+    assert(tw==2&&th==2&&rgba[0]>245&&rgba[1]<5&&rgba[4]<5&&rgba[5]>245);
     return 0;
 }

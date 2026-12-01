@@ -20,10 +20,10 @@ PoeGeStateResult poe_ge_state_command(PoeGeState*s,const PoeGeAddressState*a,uin
  case 0x46u:s->viewport.offset_y=poe_ge_float24_to_float(p);s->viewport_valid_mask|=16u;break;
  case 0x47u:s->viewport.offset_z=poe_ge_float24_to_float(p);s->viewport_valid_mask|=32u;break;
  case 0xA0u:case 0xA1u:case 0xA2u:case 0xA3u:case 0xA4u:case 0xA5u:case 0xA6u:case 0xA7u:
-  level=(unsigned)(op-0xA0u);s->texture_base[level]=p&0x00FFFFF0u;s->texture_base_valid|=(uint8_t)(1u<<level);break;
+  level=(unsigned)(op-0xA0u);if(!poe_ge_resolve_address(a,p,&address))return POE_GE_STATE_BAD_ADDRESS;s->texture_base[level]=address&0xFFFFFFF0u;s->texture_base_valid|=(uint8_t)(1u<<level);break;
  case 0xA8u:case 0xA9u:case 0xAAu:case 0xABu:case 0xACu:case 0xADu:case 0xAEu:case 0xAFu:
   level=(unsigned)(op-0xA8u);s->texture_buffer_width[level]=p;s->texture_width_valid|=(uint8_t)(1u<<level);break;
- case 0xB0u:s->clut_base=p&0x00FFFFF0u;s->has_clut_base=1;break;
+ case 0xB0u:if(!poe_ge_resolve_address(a,p,&address))return POE_GE_STATE_BAD_ADDRESS;s->clut_base=address&0xFFFFFFF0u;s->has_clut_base=1;break;
  case 0xB1u:s->clut_buffer_width=p;s->has_clut_buffer_width=1;break;
  case 0xB8u:case 0xB9u:case 0xBAu:case 0xBBu:case 0xBCu:case 0xBDu:case 0xBEu:case 0xBFu:
   level=(unsigned)(op-0xB8u);s->texture_size[level]=p;s->texture_size_valid|=(uint8_t)(1u<<level);break;

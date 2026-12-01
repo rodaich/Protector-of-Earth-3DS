@@ -2,6 +2,7 @@
 #include "psp_machine.hpp"
 extern "C" {
 #include "../../3ds-test/source/poe_ge_exec.h"
+#include "../../3ds-test/source/poe_ge_texture.h"
 }
 namespace ben10::allegrex {
 /* Entry point for the PSP GE HLE path. It executes a GE display list against
@@ -15,6 +16,7 @@ public:
     void reset();
     PoeGeState &state() { return state_; }
     const PoeGeState &state() const { return state_; }
+    PoeGeTextureResult decode_texture_level(std::uint32_t level, bool swizzled, std::uint8_t *rgba, std::size_t rgba_capacity, std::uint16_t *width, std::uint16_t *height) const;
     PoeGeExecResult execute_display_list(std::uint32_t address,
         std::size_t max_commands, PoeGePipelineTriangleFn triangle_sink,
         void *triangle_user, PoeGeExecReport *report);
