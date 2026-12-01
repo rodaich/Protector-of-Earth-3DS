@@ -111,4 +111,8 @@ if(BUILD_TESTING)
     add_executable(ben10_psp_runtime_extensions_test tests/psp_runtime_extensions_test.cpp)
     target_link_libraries(ben10_psp_runtime_extensions_test PRIVATE ben10_allegrex_core)
     add_test(NAME ben10_psp_runtime_extensions_test COMMAND ben10_psp_runtime_extensions_test)
+
+    add_executable(ben10_psp_runtime_package_test tests/psp_runtime_package_test.cpp)
+    target_link_libraries(ben10_psp_runtime_package_test PRIVATE ben10_allegrex_core)
+    add_test(NAME ben10_psp_runtime_package_test COMMAND ben10_psp_runtime_package_test)
 endif()
