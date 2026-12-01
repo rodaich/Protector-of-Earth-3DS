@@ -134,6 +134,9 @@ def run_aot_codegen(boot_elf: Path, tool: Path, output: Path,
     if not tool.is_file():
         raise BuilderError(f"PSPRecomp executable not found: {tool}")
     generated = output / "aot-generated"
+    # A new ISO must never inherit translation units from a previous game build.
+    if generated.exists():
+        shutil.rmtree(generated)
     generated.mkdir(parents=True, exist_ok=True)
     command = [str(tool), str(boot_elf), "--auto", str(generated),
                load_base, str(DEFAULT_UNIT_SPAN), "--no-transfer-records"]
@@ -237,6 +240,17 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
     units = sorted(aot_dir.glob("generated_unit_*.cpp"))
     if not units or not (aot_dir / "generated_registry.cpp").is_file():
         raise BuilderError("The selected ISO did not produce a complete AOT translation corpus.")
+
+    # Clear published outputs first; failed builds must not leave an older game binary looking current.
+    for stale_name in (
+        "Ben10-Protector-of-Earth.3dsx",
+        "Ben10-Protector-of-Earth.elf",
+        "ben10.smdh",
+        "native-build-provenance.json",
+    ):
+        stale_output = output / stale_name
+        if stale_output.exists():
+            stale_output.unlink()
 
     build_dir = output / "build-3ds"
     log_path = output / "native-3ds-build.log"
