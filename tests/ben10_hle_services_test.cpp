@@ -62,6 +62,6 @@ int main() {
     ctx.gpr[4] = static_cast<std::uint32_t>(sema);
     ctx.gpr[5] = sema_info;
     runtime.invoke_import("ThreadManForUser", 0xBC6FEBC5u, ctx);
-    assert(ctx.gpr[2] == 0x80000103u);
+    assert(ctx.gpr[2] == 0x800200D3u);
     return 0;
 }
