@@ -82,7 +82,8 @@ int main() {
     ge_ctx.gpr[6]=0xFFFFFFFFu; ge_ctx.gpr[7]=0u;
     runtime.invoke_import("sceGe_user",0xAB49E76Au,ge_ctx); // sceGeListEnQueue
     assert(static_cast<std::int32_t>(ge_ctx.gpr[2])>0);
-    assert(ge_capture.triangles==1u);\n    assert(ge_capture.states==1u);
+    assert(ge_capture.triangles==1u);
+    assert(ge_capture.states==1u);
 
     constexpr std::uint32_t sema_info = 0x08000100u;
     constexpr std::uint32_t event_info = 0x08000200u;
