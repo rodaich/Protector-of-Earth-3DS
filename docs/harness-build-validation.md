@@ -48,7 +48,7 @@ Commit de correção do código C: `f74860b5eb119d731a875c250759676b072d1ec3`.
 - [Integração PSPRecomp do commit de correção](https://github.com/rodaich/Protector-of-Earth-3DS/actions/runs/46571107061): sucesso.
 - Commit dos testes de regressão: `3b9d57bf7d98e3161eb6614dde93c541389714f8`.
 - [Build Nintendo 3DS com os testes de regressão](https://github.com/rodaich/Protector-of-Earth-3DS/actions/runs/46571350516): sucesso; os dois novos testes passaram e a compilação ARM foi concluída.
-- [Testes do Builder Windows](https://github.com/rodaich/Protector-of-Earth-3DS/actions/runs/46571356247) e [PSPRecomp](https://github.com/rodaich/Protector-of-Earth-3DS/actions/runs/46571356227): execução iniciada para o commit de testes; consultar os resultados atuais no GitHub.
+- [Testes do Builder Windows](https://github.com/rodaich/Protector-of-Earth-3DS/actions/runs/46571356247) e [PSPRecomp](https://github.com/rodaich/Protector-of-Earth-3DS/actions/runs/46571356227): ambos concluídos com sucesso no commit de testes.
 
 ## Limite funcional
 
