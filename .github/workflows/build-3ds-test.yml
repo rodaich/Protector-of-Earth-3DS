@@ -1,4 +1,4 @@
-name: Build Nintendo 3DS test harness
+name: Build Ben 10 native game reference + diagnostic harness
 
 on:
   push:
@@ -105,7 +105,7 @@ jobs:
         run: |
           cmake -S . -B build/host -DBUILD_TESTING=OFF -DBEN10_BUILD_PSPRECOMP_TESTS=OFF -DBEN10_BUILD_REUSABLE_PSP_HLE=OFF
           cmake --build build/host --target psp_recomp --parallel 2
-      - name: Generate AOT from the audited Ben 10 BOOT.BIN
+      - name: Generate AOT from the pinned reference BOOT.BIN (CI only)
         run: |
           git config --global --add safe.directory "$PWD"
           git fetch --no-tags --depth=1 origin rodaich-patch-1
@@ -117,7 +117,7 @@ jobs:
           test -s build/ben10-aot/generated_registry.cpp
           test -s build/ben10-aot/generated_units.hpp
           test "$(find build/ben10-aot -maxdepth 1 -name 'generated_unit_*.cpp' | wc -l)" -gt 0
-      - name: Compile and link actual Ben 10 AOT with ARM11 runtime and Citro3D
+      - name: Compile and link reference Ben 10 AOT with ARM11 runtime and Citro3D
         run: |
           cmake -S platform/3ds-ben10 -B build/ben10-native -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake -DBEN10_AOT_DIR=$PWD/build/ben10-aot -DBEN10_LOAD_BASE=0x08804000 -DCMAKE_BUILD_TYPE=Release
           cmake --build build/ben10-native --target ben10_native_3dsx --parallel 2
@@ -127,10 +127,10 @@ jobs:
           test -s build/ben10-native/Ben10-Protector-of-Earth.elf
           test -s build/ben10-native/ben10.smdh
           wc -c build/ben10-native/Ben10-Protector-of-Earth.3dsx build/ben10-native/Ben10-Protector-of-Earth.elf build/ben10-native/ben10.smdh
-      - name: Upload native Ben 10 3DS build
+      - name: Upload native reference BOOT.BIN build (not a user ISO build)
         uses: actions/upload-artifact@v4
         with:
-          name: Ben10-Protector-of-Earth-native-3DSX
+          name: Ben10-Protector-of-Earth-reference-BOOTBIN-native-3DSX
           path: |
             build/ben10-native/Ben10-Protector-of-Earth.3dsx
             build/ben10-native/Ben10-Protector-of-Earth.elf
@@ -138,7 +138,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  build:
+  build-diagnostic-harness:
     runs-on: ubuntu-latest
     container:
       image: devkitpro/devkitarm:latest
@@ -152,7 +152,7 @@ jobs:
       - name: Upload test executables
         uses: actions/upload-artifact@v4
         with:
-          name: ben10-3ds-gameplay-prototype
+          name: Ben10-Diagnostic-Harness-NOT-GAME
           path: |
             3ds-test/ben10_3ds_game.3dsx
             3ds-test/ben10_3ds_game.elf
