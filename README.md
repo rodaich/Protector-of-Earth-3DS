@@ -2,7 +2,7 @@
 
 Projeto independente de pesquisa e desenvolvimento para estudar a adaptação de **Ben 10: Protector of Earth (PSP)** ao Nintendo 3DS.
 
-> **Estado real:** há um protótipo nativo 3DS de teste e ferramentas que já leem partes dos contêineres originais. Ainda não existe uma recompilação jogável completa do jogo. O protótipo atual não executa a lógica PSP nem reconstrói uma fase original.
+> **Estado real:** existem dois produtos distintos: (1) o harness de diagnóstico em `3ds-test/`, que não executa o jogo; e (2) o Windows Builder, que gera AOT a partir do `BOOT.BIN` da ISO ULUS10307 selecionada e compila um 3DSX ARM11 específico do jogo. A build nativa ainda não foi validada até gameplay no New 3DS XL e não deve ser chamada de versão jogável.
 
 ## Progresso confirmado
 
@@ -25,15 +25,17 @@ Projeto independente de pesquisa e desenvolvimento para estudar a adaptação de
 - [x] Núcleo genérico de esqueleto/animação no runtime: hierarquia de até 64 ossos, validação de tracks, interpolação linear de TRS, slerp de quaternion e matrizes skinning; testes host incluídos. O formato de rig/animação proprietário do R4M ainda não foi decodificado nem ligado a esse núcleo.
 - [x] Análise conservadora dos metadados de áudio R4S: agrupa tags WAVE e compara somente identificadores conhecidos, sem forçar payloads desconhecidos em decodificadores incompatíveis.
 - [x] Fluxo inicial de interface: menu principal, seleção de três entradas de fase, pausa e tela de conclusão. Apenas Canyon Lookout está habilitada como arena de teste; as outras entradas permanecem bloqueadas até existirem dados reais.
-- [x] Build 3DSX/ELF e testes automatizados passando no GitHub Actions.
+- [x] Build 3DSX/ELF do harness de diagnóstico e testes automatizados.
+- [x] Pipeline do Windows Builder para gerar AOT a partir do BOOT.BIN da ISO selecionada e compilar o alvo específico `ben10_native_3dsx`, com verificação de proveniência e separação explícita do harness.
 
 ## Builds e análises
 
-- [Build Nintendo 3DS no GitHub Actions](https://github.com/rodaich/Protector-of-Earth-3DS/actions/workflows/build-3ds-test.yml)
+- [Windows Builder — ISO ULUS10307 → AOT → 3DSX nativo](windows-recompiler/README.md)
+- [Build nativa de referência e harness de diagnóstico no GitHub Actions](https://github.com/rodaich/Protector-of-Earth-3DS/actions/workflows/build-3ds-test.yml)
 - [Inspeção dos arquivos R4M/R4S](https://github.com/rodaich/Protector-of-Earth-3DS/actions/workflows/inspect-main-r4.yml)
 - [Relatório técnico das amostras](docs/r4-sample-analysis.md)
 
-O executável gerado continua sendo um **harness de gameplay/renderização e inspeção de assets**, não o jogo completo. Na tela inicial, pressione SELECT para abrir o visualizador: D-Pad esquerda/direita troca a malha, X/Y troca a textura candidata, A registra um vínculo visual escolhido manualmente em `visual_texture_assignments.tsv`, Circle Pad rotaciona, L/R ajusta o zoom e B retorna ao menu. Copie o pacote `candidates/` gerado pelo rebuild para `/3ds/ben10/candidates/` no SD. A seleção de textura é manual e experimental; o visualizador não declara que um vínculo material/textura esteja correto. Ao terminar a inspeção, copie `visual_texture_assignments.tsv` do cartão SD para `build/Ben10_Repository_Assets/sd/3ds/ben10/candidates/` (ou para a pasta equivalente usada em `--output`) e execute novamente `tools/rebuild_repository_samples.py`. O rebuild importa somente linhas com `VISUAL_MATCH_CONFIRMED_BY_USER` e registra essas escolhas separadamente das texturas candidatas inferidas pelo ID de material. Isso cria um ciclo de inspeção reproduzível, sem converter uma escolha visual em prova automática de topologia ou de material original. O menu e a seleção de fases são estrutura inicial de navegação, não reproduções da interface original. Ele permite validar entrada, renderização 3D, fluxo básico de estados e carregamento opcional de uma malha PPMG. Para converter um OBJ:
+O artefato `ben10_3ds_game.3dsx` continua sendo exclusivamente o **harness de gameplay/renderização e inspeção de assets**, não o jogo. O Windows Builder gera separadamente `Ben10-Protector-of-Earth.3dsx` com código AOT derivado do BOOT.BIN da ISO escolhida. A ISO não é embutida no executável: o runtime lê arquivos do disco pelo SD, portanto deve-se usar a mesma ISO indicada pelo hash de `native-build-provenance.json`. Esse 3DSX nativo ainda pode parar em imports/HLE não implementados e não comprova uma fase jogável. Na tela inicial do harness, pressione SELECT para abrir o visualizador: D-Pad esquerda/direita troca a malha, X/Y troca a textura candidata, A registra um vínculo visual escolhido manualmente em `visual_texture_assignments.tsv`, Circle Pad rotaciona, L/R ajusta o zoom e B retorna ao menu. Copie o pacote `candidates/` gerado pelo rebuild para `/3ds/ben10/candidates/` no SD. A seleção de textura é manual e experimental; o visualizador não declara que um vínculo material/textura esteja correto. Ao terminar a inspeção, copie `visual_texture_assignments.tsv` do cartão SD para `build/Ben10_Repository_Assets/sd/3ds/ben10/candidates/` (ou para a pasta equivalente usada em `--output`) e execute novamente `tools/rebuild_repository_samples.py`. O rebuild importa somente linhas com `VISUAL_MATCH_CONFIRMED_BY_USER` e registra essas escolhas separadamente das texturas candidatas inferidas pelo ID de material. Isso cria um ciclo de inspeção reproduzível, sem converter uma escolha visual em prova automática de topologia ou de material original. O menu e a seleção de fases são estrutura inicial de navegação, não reproduções da interface original. Ele permite validar entrada, renderização 3D, fluxo básico de estados e carregamento opcional de uma malha PPMG. Para converter um OBJ:
 
 ```sh
 python3 tools/obj_to_ppmg.py personagem.obj personagem.ppmg --scale 1.0
