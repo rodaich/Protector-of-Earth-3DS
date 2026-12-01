@@ -22,7 +22,8 @@ void capture_state(void *user, psprecomp::GuestMemory &,
     auto &capture=*static_cast<GeCapture *>(user);
     ++capture.states;
     assert(state.has_vertex_type && state.vertex_layout_valid);
-    assert(state.morph_weights[0]==1.0f);\n    (void)texture;
+    assert(state.morph_weights[0]==1.0f);
+    (void)texture;
 }
 std::uint32_t f24(float value) {
     std::uint32_t bits{}; std::memcpy(&bits,&value,sizeof(bits)); return bits>>8u;
