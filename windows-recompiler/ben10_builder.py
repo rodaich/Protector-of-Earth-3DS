@@ -132,8 +132,8 @@ def find_bundled_recompiler() -> Path | None:
 def audit_aot_unsupported(generated_dir: Path, sample_limit: int = 256) -> dict[str, Any]:
     """Extract exact instruction PCs that PSPRecomp emitted as runtime traps."""
     pattern = re.compile(
-        r'rt\\.unsupported\\(\\s*(0x[0-9A-Fa-f]+)u,\\s*'
-        r'(0x[0-9A-Fa-f]+)u,\\s*"([^"]*)"\\s*\\)'
+        r'rt\.unsupported\(\s*(0x[0-9A-Fa-f]+)u,\s*'
+        r'(0x[0-9A-Fa-f]+)u,\s*"([^"]*)"\s*\)'
     )
     by_mnemonic: dict[str, int] = {}
     records = []
