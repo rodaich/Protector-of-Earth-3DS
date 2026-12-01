@@ -125,7 +125,7 @@ def read_section_c_string(data: bytes, location: dict | None) -> str | None:
         return None
     start = location["file_offset"]
     end = location["section_end_offset"]
-    terminator = data.find(b"\\0", start, end)
+    terminator = data.find(b"\0", start, end)
     if terminator < 0:
         return None
     return data[start:terminator].decode("utf-8", "replace")
@@ -163,12 +163,7 @@ def decode_psp_imports(data: bytes, sections: list[tuple], section_names: bytes)
             nid_location = resolve_section_pointer(nid_ptr, total_nids * 4, sections, data) if total_nids else None
             stub_location = resolve_section_pointer(stub_ptr, function_count * 8, sections, data) if function_count else None
             vstub_location = resolve_section_pointer(vstub_ptr, variable_count * 8, sections, data) if variable_count and vstub_ptr else None
-            library_name = None
-            if name_location:
-                name_data = data[name_location["file_offset"]:]
-                name_end = name_data.find(b"\0")
-                if name_end >= 0:
-                    library_name = name_data[:name_end].decode("utf-8", "replace")
+            library_name = read_section_c_string(data, name_location)
             nids = []
             if nid_location:
                 values = struct.unpack_from("<" + "I" * total_nids, data, nid_location["file_offset"])
@@ -221,12 +216,7 @@ def decode_psp_exports(data: bytes, sections: list[tuple], section_names: bytes)
             total = function_count + variable_count
             name_location = resolve_section_pointer(libname_ptr, 1, sections, data)
             entry_location = resolve_section_pointer(entry_ptr, total * 8, sections, data) if total else None
-            library_name = None
-            if name_location:
-                name_data = data[name_location["file_offset"]:]
-                name_end = name_data.find(b"\0")
-                if name_end >= 0:
-                    library_name = name_data[:name_end].decode("utf-8", "replace")
+            library_name = read_section_c_string(data, name_location)
             entries = []
             if entry_location:
                 values = struct.unpack_from("<" + "I" * (total * 2), data, entry_location["file_offset"])
