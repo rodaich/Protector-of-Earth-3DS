@@ -2,7 +2,7 @@
 #include "poe_ge_float.h"
 #include "poe_ge_matrix.h"
 #include <string.h>
-void poe_ge_state_reset(PoeGeState*s){if(!s)return;memset(s,0,sizeof(*s));poe_ge_matrix_reset(&s->matrices);s->morph_weights[0]=1.0f;s->clut_mask=0xFFu;}
+void poe_ge_state_reset(PoeGeState*s){if(!s)return;memset(s,0,sizeof(*s));poe_ge_matrix_reset(&s->matrices);s->morph_weights[0]=1.0f;s->clut_mask=0xFFu;s->depth_function=7u;}
 PoeGeStateResult poe_ge_state_command(PoeGeState*s,const PoeGeAddressState*a,uint8_t op,uint32_t p){
  uint32_t address;unsigned level;
  if(!s)return POE_GE_STATE_INVALID_ARGUMENT;
@@ -34,7 +34,7 @@ PoeGeStateResult poe_ge_state_command(PoeGeState*s,const PoeGeAddressState*a,uin
  case 0xC6u:s->texture_filter=p;s->has_texture_filter=1;break;
  case 0xC7u:s->texture_wrap=p;s->has_texture_wrap=1;break;
  case 0xC9u:s->texture_function=p;s->has_texture_function=1;break;
- case 0xD4u:s->scissor_x1=(uint16_t)(p&0x3FFu);s->scissor_y1=(uint16_t)((p>>10)&0x3FFu);s->scissor_valid_mask|=1u;break;
+ case 0x23u:s->depth_test_enabled=(uint8_t)(p&1u);break;\n case 0xDEu:s->depth_function=(uint8_t)(p&7u);break;\n case 0xE7u:s->depth_write_disabled=(uint8_t)(p&1u);break;\n case 0xD4u:s->scissor_x1=(uint16_t)(p&0x3FFu);s->scissor_y1=(uint16_t)((p>>10)&0x3FFu);s->scissor_valid_mask|=1u;break;
  case 0xD5u:s->scissor_x2=(uint16_t)(p&0x3FFu);s->scissor_y2=(uint16_t)((p>>10)&0x3FFu);s->scissor_valid_mask|=2u;break;
  case 0xD6u:s->near_z=(uint16_t)(p&0xFFFFu);s->depth_range_valid_mask|=1u;break;
  case 0xD7u:s->far_z=(uint16_t)(p&0xFFFFu);s->depth_range_valid_mask|=2u;break;
