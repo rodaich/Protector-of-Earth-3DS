@@ -58,11 +58,20 @@ lanes, sizes, prefixes, swizzles, saturation and instruction semantics are not
 decoded. The Builder also scans `.prx` files under `PSP_GAME`; encrypted or
 non-ELF modules are listed as not inventoried with a reason.
 
-There is still no checked-in, game-derived VFPU opcode coverage report with
-mnemonic-level decoding and validated AOT/runtime support for this snapshot. The current integer Allegrex
-interpreter is not proof of VFPU coverage. PSPRecomp's AOT translation must be
-audited for every VFPU opcode actually present in the selected game's
-executable and dynamically loaded PRXs.
+The pinned PSPRecomp AOT code generator already contains explicit lowerings
+for numerous VFPU operations, backed by the 128-lane VFPU state and source/
+destination-prefix helpers in `AllegrexContext`. This is separate from the
+portable `PspMachine` interpreter, whose integer core still rejects COP2/VFPU.
+The Builder now parses generated AOT C++ for exact `rt.unsupported` traps and
+records their PC, instruction word and mnemonic, including a VFPU/COP2-related
+count. This identifies instructions the AOT generator did not lower in the
+static CFG. It does not validate the semantics of instructions that were
+lowered, and code outside the discovered CFG or in encrypted/dynamic modules
+can remain unseen.
+
+There is still no game-derived, mnemonic-level VFPU report from the user's
+specific decrypted BOOT.BIN and all loaded PRXs, nor New 3DS XL validation of
+those operations.
 
 Required evidence:
 
