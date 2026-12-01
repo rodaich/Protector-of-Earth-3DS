@@ -90,6 +90,11 @@ bool PspMemory::contains(std::uint32_t address, std::size_t length) const {
     return locate(address, length, region, offset);
 }
 
+bool PspMemory::contains_ram(std::uint32_t address, std::size_t length) const {
+    std::size_t offset = 0;
+    return range(physical(address), length, kRamBase, kRamSize, offset);
+}
+
 bool PspMemory::read8(std::uint32_t address, std::uint8_t &value) const {
     ConstRegion region{};
     std::size_t offset = 0;
