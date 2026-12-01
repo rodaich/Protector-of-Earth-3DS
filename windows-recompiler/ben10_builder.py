@@ -165,11 +165,44 @@ def run_aot_codegen(boot_elf: Path, tool: Path, output: Path,
     return report
 
 
+def _normalize_host_path(value: Path | str, label: str = "caminho") -> Path:
+    """Resolve native paths and translate Windows drive paths under WSL."""
+    raw = os.fspath(value)
+    if os.name != "nt":
+        import re
+        match = re.match(r"^([A-Za-z]):[\\/](.*)$", raw)
+        if match:
+            drive, tail = match.group(1).lower(), match.group(2).replace("\\\\", "/").replace("\\", "/")
+            candidates = (Path(f"/mnt/{drive}") / tail, Path(f"/{drive}") / tail)
+            for candidate in candidates:
+                if candidate.exists() or candidate.parent.exists():
+                    return candidate.expanduser().resolve()
+            wslpath = shutil.which("wslpath")
+            if wslpath:
+                converted = subprocess.run(
+                    [wslpath, "-u", raw], capture_output=True, text=True, check=False
+                )
+                if converted.returncode == 0 and converted.stdout.strip():
+                    return Path(converted.stdout.strip()).expanduser().resolve()
+            raise BuilderError(
+                f"O {label} foi informado como caminho Windows ({raw}), mas essa unidade "
+                "não está montada neste ambiente. No WSL, use /mnt/c/...; no Windows, "
+                "execute o Builder normalmente."
+            )
+    return Path(raw).expanduser().resolve()
+
+
 def _find_devkitpro() -> Path | None:
     candidates = []
     if os.environ.get("DEVKITPRO"):
-        candidates.append(Path(os.environ["DEVKITPRO"]))
-    candidates.extend((Path("C:/devkitPro"), Path("C:/devkitpro")))
+        try:
+            candidates.append(_normalize_host_path(os.environ["DEVKITPRO"], "DEVKITPRO"))
+        except BuilderError:
+            pass
+    if os.name == "nt":
+        candidates.extend((Path("C:/devkitPro"), Path("C:/devkitpro")))
+    else:
+        candidates.extend((Path("/mnt/c/devkitPro"), Path("/mnt/c/devkitpro")))
     for root in candidates:
         if (root / "cmake" / "3DS.cmake").is_file() and (root / "devkitARM").is_dir():
             return root.resolve()
@@ -233,7 +266,7 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
     import re
     path_values = (str(source_root), str(aot_dir), str(iso), str(output), str(toolchain))
     contains_windows_drive = any(
-        re.search(r"(?:^|/) [A-Za-z]:[\\/]", value.replace(" ", "")) or
+        re.search(r"(?:^|/)[A-Za-z]:[\\/]", value) or
         re.match(r"^[A-Za-z]:[\\/]", value)
         for value in path_values
     )
@@ -382,8 +415,12 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
     def notify(percent, stage, detail):
         if progress:
             progress(percent, stage, detail)
-    iso = iso.expanduser().resolve()
-    output = output.expanduser().resolve()
+    # Normalize Windows drive paths before any extraction or CMake call.
+    # This is important when a Windows path is pasted into a WSL/Linux GUI:
+    # Path.resolve() alone would turn C:/... into /cwd/C:/..., which CMake
+    # then misinterprets as a nonexistent source tree.
+    iso = _normalize_host_path(iso, "ISO")
+    output = _normalize_host_path(output, "pasta de saída")
     if not iso.is_file():
         raise BuilderError(f"ISO not found: {iso}")
     output.mkdir(parents=True, exist_ok=True)
