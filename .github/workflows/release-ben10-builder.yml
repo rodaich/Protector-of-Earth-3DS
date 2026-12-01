@@ -89,7 +89,7 @@ jobs:
           Compress-Archive -Path README.md,CMakeLists.txt,.gitmodules,.github/workflows,platform,windows-recompiler,tools,profiles,docs,tests,3ds-test,runtime,third_party/P3P3DS,third_party/psp-nid-db -DestinationPath dist/Ben10-3DS-Builder-Source.zip -Force
           Copy-Item "$env:RUNNER_TEMP\Ben10-HLE-Coverage.json" dist/Ben10-HLE-Coverage.json
           @"
-          Ben 10 Native 3DS Builder v0.2.7-prealpha
+          Ben 10 Native 3DS Builder v0.2.8-prealpha
           Built from commit ${{ github.sha }}
 
           This release includes a PSP PRX PT_LOAD loader validated against the audited
@@ -102,6 +102,10 @@ jobs:
           The portable package contains the single Windows GUI, PSPRecomp and complete
           native 3DS runtime source tree. With devkitPro installed, the Builder can
           compile generated AOT units together with the ARM11 runtime and Citro3D renderer.
+
+          The Builder now records exact unsupported instruction traps emitted by PSPRecomp,
+          including the PC, instruction word, mnemonic, and VFPU/COP2-related totals. It also
+          inventories VFPU instruction families in BOOT.BIN and ELF PRX modules when available.
 
           A successful 3DSX link is not proof of gameplay compatibility. The first real
           console boot, remaining unsupported HLE imports, VFPU coverage, and scene-level
@@ -118,7 +122,7 @@ jobs:
       - name: Upload complete release package as a workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Ben10-3DS-Builder-v0.2.7-prealpha
+          name: Ben10-3DS-Builder-v0.2.8-prealpha
           path: |
             dist/Ben10-3DS-Builder.exe
             dist/Ben10-3DS-Builder-Portable.zip
@@ -133,8 +137,8 @@ jobs:
         continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ben10-builder-v0.2.7-prealpha
-          name: Ben 10 Native 3DS Builder v0.2.7-prealpha
+          tag_name: ben10-builder-v0.2.8-prealpha
+          name: Ben 10 Native 3DS Builder v0.2.8-prealpha
           target_commitish: ${{ github.sha }}
           prerelease: true
           draft: false
