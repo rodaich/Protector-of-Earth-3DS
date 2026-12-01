@@ -87,7 +87,11 @@ int main() {
     assert(!context_machine.start(0x08808000u, 0x04000010u, 0x08810000u)); // GP cannot point to VRAM
     assert(!context_machine.start(0x08808000u, 0x0A000000u, 0x08810000u));
     assert(!context_machine.start(0x08808000u, 0x08809000u, 0x08810004u));
-    assert(!context_machine.start(0x08808000u, 0x08809000u, 0x0A000000u));
+    // A stack top exactly at RAM end is valid: its preceding bytes are mapped.
+    assert(context_machine.start(0x08808000u, 0x08809000u, 0x0A000000u));
+    assert(context_machine.cpu().gpr[29] == 0x0A000000u);
+    // But a stack top beyond RAM cannot provide the required mapped frame.
+    assert(!context_machine.start(0x08808000u, 0x08809000u, 0x0A000008u));
     assert(context_machine.start(0x08808000u, 0x08809000u, 0x08810000u));
     assert(context_machine.cpu().gpr[28] == 0x08809000u);
     assert(context_machine.cpu().gpr[29] == 0x08810000u);
