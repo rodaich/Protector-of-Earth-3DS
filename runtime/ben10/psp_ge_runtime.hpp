@@ -23,8 +23,14 @@ public:
 private:
     static int read_display_word(void *user, std::uint32_t address,
                                  std::uint32_t *word);
+    static void on_ge_command(void *user, std::uint8_t opcode,
+                              std::uint32_t payload, std::uint32_t command_address);
+    void load_clut_snapshot(std::uint32_t load_command);
     PspMachine &machine_;
     PoeGeAddressState address_state_{};
     PoeGeState state_{};
+    std::vector<std::uint8_t> clut_cache_;
+    std::uint32_t clut_cache_address_ = 0;
+    bool clut_cache_valid_ = false;
 };
 } // namespace ben10::allegrex
