@@ -48,6 +48,7 @@ class BuilderApp(tk.Tk):
             "Este Builder não aplica patches do Persona 3 ao Ben 10.\n"
             "O PSPRecomp acompanha o pacote standalone do Builder.\n"
             "Selecione a ISO. O Builder gera AOT e, com devkitPro instalado, compila o runtime ARM11 e o renderer Citro3D.\n"
+            "Meta New 3DS XL: 30 FPS, com fallback gráfico adaptativo sem alterar a lógica do jogo.\n"
             "A saída .3dsx ainda precisa ser testada no console; o CIA só será liberado após validar o primeiro boot.\n")
 
     def _path(self, parent, label, var, command, button):
