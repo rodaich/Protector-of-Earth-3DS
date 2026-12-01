@@ -29,6 +29,7 @@ int main(void){
    CHECK(r.vertices_decoded==3&&r.triangles_emitted==1&&mem.emitted==1);
    CHECK(mem.first_x>139.0f&&mem.first_x<141.0f);
  }
+ memcpy(mem.bytes,xyz,sizeof(xyz));
  /* A 16-bit index stream reorders the same triangle. */
  s.vertex_type=(3u<<7)|(2u<<11);CHECK(poe_ge_vertex_layout(s.vertex_type,&s.vertex_layout)==POE_GE_VERTEX_OK);
  s.index_address=0x1080;s.has_index_address=1;{uint8_t ix[6]={2,0,1,0,0,0};memcpy(mem.bytes+0x80,ix,6);}
