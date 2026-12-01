@@ -13,8 +13,6 @@ struct Cpu;
 
 struct Bus {
     void *user = nullptr;
-    // Optional independent context for the syscall dispatcher.
-    void *syscall_user = nullptr;
     bool (*read8)(void *, std::uint32_t, std::uint8_t *) = nullptr;
     bool (*read16)(void *, std::uint32_t, std::uint16_t *) = nullptr;
     bool (*read32)(void *, std::uint32_t, std::uint32_t *) = nullptr;
@@ -23,6 +21,9 @@ struct Bus {
     bool (*write32)(void *, std::uint32_t, std::uint32_t) = nullptr;
     // Return true when the host handled the PSP syscall and updated CPU state.
     bool (*syscall)(void *, Cpu *, std::uint32_t) = nullptr;
+    // Optional independent context for the syscall dispatcher. Kept last to
+    // preserve existing aggregate initializers for the memory callbacks.
+    void *syscall_user = nullptr;
 };
 
 struct Cpu {
