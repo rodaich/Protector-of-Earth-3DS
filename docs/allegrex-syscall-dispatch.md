@@ -29,7 +29,10 @@ Next integration work:
 1. The host-side ELF inspector now decodes the base `.lib.stub` records,
    resolves section-contained library/NID/stub pointers, and inventories each
    8-byte function stub. Exact `jr $ra; syscall` instruction pairs expose the
-   20-bit code while unknown encodings retain their raw words.
+   20-bit code while unknown encodings retain their raw words. The report now
+   emits `psp_syscall_bindings`, aligning a recognized function stub with the
+   function NID at the same index. Repeated syscall codes are surfaced as
+   collisions, never silently resolved; automatic HLE dispatch remains off.
 2. Validate that encoding against the actual Ben 10 PRX/ELF and determine how
    the module loader assigns syscall codes to (module, NID) pairs.
 3. Add a machine-facing HLE context adapter for guest registers and
