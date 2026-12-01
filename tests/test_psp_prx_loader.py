@@ -41,7 +41,36 @@ def make_prx(relocation_types=(2, 4, 5, 6)):
     return bytes(blob)
 
 
+def make_prx_segment_relocations(relocation_types=(2, 4, 5, 6)):
+    blob = bytearray(make_prx(relocation_types))
+    # PT_PSPREL1 is the third program header. This fixture intentionally has
+    # no section table, as in PSP PRXs using segment-based relocation records.
+    struct.pack_into("<I", blob, 32, 0)  # e_shoff
+    struct.pack_into("<H", blob, 48, 0)  # e_shnum
+    struct.pack_into("<H", blob, 44, 3)  # e_phnum
+    reloc_size = len(relocation_types) * 8
+    ph = struct.pack("<IIIIIIII", 0x700000A0, 0x130, 0, 0, reloc_size, reloc_size, 0, 4)
+    blob[52 + 2 * 32:52 + 3 * 32] = ph
+    return bytes(blob)
+
+
 class PspPrxLoaderTests(unittest.TestCase):
+    def test_applies_pt_psprel1_program_header_relocations_without_sections(self):
+        report, images = relocate_prx(make_prx_segment_relocations(), 0x08804000)
+        self.assertEqual(report["relocation_total"], 4)
+        self.assertEqual(report["relocation_applied"], 4)
+        self.assertEqual(report["relocation_sources"], ["program_header"])
+        self.assertEqual(report["relocation_sections"][0]["source_index"], 2)
+        memory = {index: bytearray(data) for index, _address, data in images}
+        self.assertEqual(struct.unpack_from("<I", memory[0], 0)[0], 0x08805020)
+        self.assertEqual(struct.unpack_from("<I", memory[0], 8)[0], 0x3C010881)
+
+    def test_rejects_pt_psprel2_until_compressed_decoder_exists(self):
+        blob = bytearray(make_prx_segment_relocations())
+        struct.pack_into("<I", blob, 52 + 2 * 32, 0x700000A1)
+        with self.assertRaisesRegex(PrxLoadError, "REL2 decoding is not implemented"):
+            relocate_prx(bytes(blob), 0x08804000)
+
     def test_applies_32_26_hi16_and_lo16_relocations(self):
         report, images = relocate_prx(make_prx(), 0x08804000)
         self.assertEqual(report["relocation_total"], 4)
