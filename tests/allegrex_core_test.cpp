@@ -198,6 +198,26 @@ int main() {
     reset(cpu,0xA34); cpu.gpr[2]=0x8001u;
     put(mem,0xA34,r(31,0,2,3,25,0x20)); // SEH
     assert(step(cpu,bus)==Fault::None && cpu.gpr[3]==0xFFFF8001u);
+    // JALR writes only its encoded rd; rd=zero must not alias $ra.
+    reset(cpu,0xA3C); cpu.gpr[1]=0xB00u; cpu.gpr[31]=0xDEADBEEFu;
+    put(mem,0xA3C,r(0,1,0,0,0,0x09)); // JALR $zero,r1
+    assert(step(cpu,bus)==Fault::None && cpu.pc==0xA40u);
+    assert(cpu.gpr[31]==0xDEADBEEFu && cpu.delay_pending);
+    reset(cpu,0xA40); cpu.gpr[1]=0xB00u;
+    put(mem,0xA40,r(0,1,0,5,0,0x09)); // JALR r5,r1
+    assert(step(cpu,bus)==Fault::None && cpu.gpr[5]==0xA48u && cpu.pending_target==0xB00u);
+
+    // REGIMM link branches always write $ra, including the not-taken case.
+    reset(cpu,0xA4C); cpu.gpr[1]=2u;
+    put(mem,0xA4C,i(1,1,16,1)); // BLTZAL not taken
+    assert(step(cpu,bus)==Fault::None && cpu.gpr[31]==0xA54u && !cpu.delay_pending);
+    reset(cpu,0xA50); cpu.gpr[1]=0xFFFFFFFFu;
+    put(mem,0xA50,i(1,1,16,1)); // BLTZAL taken
+    assert(step(cpu,bus)==Fault::None && cpu.gpr[31]==0xA58u && cpu.pending_target==0xA58u);
+    reset(cpu,0xA54); cpu.gpr[1]=0xFFFFFFFFu;
+    put(mem,0xA54,i(1,1,17,1)); // BGEZAL not taken
+    assert(step(cpu,bus)==Fault::None && cpu.gpr[31]==0xA5Cu && !cpu.delay_pending);
+
     reset(cpu,0xA38); cpu.gpr[1]=0x12345678u;
     put(mem,0xA38,r(31,1,2,31,8,0x00)); // invalid EXT: pos + size > 32
     assert(step(cpu,bus)==Fault::ReservedInstruction);
