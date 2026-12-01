@@ -1,6 +1,7 @@
 #include "psp_machine.hpp"
 
 #include <limits>
+#include <utility>
 
 namespace ben10::allegrex {
 
