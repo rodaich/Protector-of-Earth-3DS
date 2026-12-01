@@ -10,8 +10,9 @@ incluído no SDK 0.3.3 para gerar o corpus C++ AOT exploratório.
 - Windows 10/11 64-bit
 - Python 3.11+ para executar o código-fonte (ou o EXE empacotado)
 - ISO própria de Ben 10: Protector of Earth (ULUS10307)
-- ZIP P3P3DS-Builder-0.3.3 anexado pelo usuário, se for gerar AOT
-- devkitPro/devkitARM será necessário quando o runtime Ben 10 estiver pronto para compilar
+- O pacote portátil oficial já inclui `psp_recomp.exe` e o código-fonte do runtime; não é necessário baixar um SDK P3P separado.
+- devkitPro/devkitARM com `3ds-dev` e CMake para compilar o 3DSX localmente.
+- O parâmetro `--sdk-zip` permanece apenas para uso com pacotes SDK legados/alternativos.
 
 ## Executar
 
@@ -21,11 +22,13 @@ Na pasta `windows-recompiler`:
 python builder_gui.py
 ```
 
-Ou via CLI:
+Ou via CLI (o PSPRecomp é localizado automaticamente no pacote portátil):
 
 ```powershell
-python ben10_builder.py --iso "C:\Jogos\Ben10.iso" --sdk-zip "C:\Downloads\P3P3DS-Builder-0.3.3.zip" --output "C:\Ben10Build"
+python ben10_builder.py --iso "C:\Jogos\Ben10.iso" --output "C:\Ben10Build"
 ```
+
+Extraia o ZIP portátil inteiro antes de executar. Mantenha `tools/psp_recomp.exe` e `source/Ben10-3DS-Builder-Source.zip` ao lado do executável; não copie apenas o EXE para outra pasta.
 
 O programa valida PARAM.SFO, exige ULUS10307, extrai a ISO e inspeciona
 PSP_GAME/SYSDIR/BOOT.BIN. Se o SDK for fornecido, importa apenas o PSPRecomp
