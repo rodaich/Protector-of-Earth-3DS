@@ -62,7 +62,7 @@ class Ben10BuilderTests(unittest.TestCase):
             tool.parent.mkdir()
             tool.write_bytes(b"MZ")
             with patch("ben10_builder.sys.executable", str(executable)):
-                self.assertEqual(find_bundled_recompiler(), tool)
+                self.assertEqual(find_bundled_recompiler(), tool.resolve())
 
     def test_rejects_sdk_archive_without_recompiler(self):
         with tempfile.TemporaryDirectory() as directory:
