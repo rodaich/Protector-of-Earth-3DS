@@ -435,6 +435,11 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
         "aot_input_elf_sha256": aot_report.get("input_elf_sha256"),
         "aot_translation_units": len(units),
         "aot_unsupported_audit": aot_unsupported_audit,
+        "gameplay_readiness": (
+            "BLOCKED_BY_AOT_UNSUPPORTED_TRAPS"
+            if aot_unsupported_audit.get("unsupported_instruction_count", 0)
+            else "NOT_HARDWARE_VERIFIED"
+        ),
         "load_base": load_base,
         "cmake_target": "ben10_native_3dsx",
         "artifacts": {
@@ -728,6 +733,12 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
         try:
             notify(85, "COMPILANDO PARA ARM11", "CMake + devkitPro · alvo nativo 3DSX")
             native = build_native_3ds(output / "aot-generated", iso, boot_path, output, load_base)
+            aot_unsupported = (report.get("aot_codegen") or {}).get("aot_unsupported_audit", {})
+            if aot_unsupported.get("unsupported_instruction_count", 0):
+                native["status"] = "NATIVE_3DSX_COMPILED_WITH_UNSUPPORTED_INSTRUCTIONS"
+                native["gameplay_readiness"] = "BLOCKED_BY_AOT_UNSUPPORTED_TRAPS"
+            else:
+                native["gameplay_readiness"] = "NOT_HARDWARE_VERIFIED"
             report["native_3ds_build"] = native
             report["outputs"]["3dsx"] = native["artifact_3dsx"]
             report["outputs"]["elf"] = native["artifact_elf"] or "NOT_EMITTED"
