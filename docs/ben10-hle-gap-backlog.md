@@ -1,0 +1,154 @@
+# Ben 10 HLE implementation backlog
+
+Source: the reproducible static audit of the decrypted Ben 10: Protector of
+Earth `BOOT.BIN` sample, SHA-256
+`054be091039b35e2418dcbf767aab1a5b4ed755d286b2184c7c7d016f0398cee`.
+The audit report is distributed as `Ben10-HLE-Coverage.json` in the
+`ben10-builder-v0.2.5-prealpha` release.
+
+## Current audit totals
+
+| Classification | Imports | Interpretation |
+|---|---:|---|
+| Same-library upstream HLE candidate | 136 | Candidate only; ABI and behavior still need title validation |
+| Ben 10-native handler compiled | 7 | Not yet exercised by a complete game runner |
+| No same-library handler candidate | 46 | Implementation or a verified compatible source is required |
+| P3P-specific registration | 6 | Do not reuse without removing title-specific behavior |
+| **Total** | **195** | Static BOOT.BIN imports only |
+
+This backlog deliberately does not treat global NID names as proof of API
+identity. Names below are catalog candidates and must be checked against
+call-sites, firmware expectations, argument layout, memory side effects and
+return conventions.
+
+## Unmatched imports
+
+### sceAtrac3plus (11)
+
+- `0x5D268707` sceAtracGetStreamDataInfo
+- `0x61EB33F5` sceAtracReleaseAtracID
+- `0x6A8C3CD5` sceAtracDecodeData
+- `0x7A20E7AF` sceAtracSetDataAndGetID
+- `0x7DB31251` sceAtracAddStreamData
+- `0x83BF7AFD` sceAtracSetSecondBuffer
+- `0x83E85EA0` sceAtracGetSecondBufferInfo
+- `0x868120B5` sceAtracSetLoopNum
+- `0x9AE849A7` sceAtracGetRemainFrame
+- `0xE88F759B` sceAtracGetInternalErrorInfo
+- `0xFAA4F89B` sceAtracGetLoopStatus
+
+### ThreadManForUser (8)
+
+- `0xD13BDE95` sceKernelCheckThreadStack
+- `0x2A3D44FF` sceKernelGetCallbackCount
+- `0x383F7BCC` sceKernelTerminateDeleteThread
+- `0x64D4540E` sceKernelReferThreadProfiler
+- `0x6652B8CA` sceKernelSetAlarm
+- `0x7E65B999` sceKernelCancelAlarm
+- `0xA66B0120` sceKernelReferEventFlagStatus
+- `0xBC6FEBC5` sceKernelReferSemaStatus
+
+### sceGe_user (4)
+
+- `0x1C0D95A6` sceGeListEnQueueHead
+- `0x4C06E472` sceGeContinue
+- `0xAB49E76A` sceGeListEnQueue
+- `0xB448EC0D` sceGeBreak
+
+### InterruptManager (3)
+
+- `0xCA04A2B9` sceKernelRegisterSubIntrHandler
+- `0xD61E6961` sceKernelReleaseSubIntrHandler
+- `0xFB8E22EC` sceKernelEnableSubIntr
+
+### IoFileMgrForUser (3)
+
+- `0x54F5FB11` sceIoDevctl
+- `0x779103A0` sceIoRename
+- `0x0FACAB19` sceIoWriteAsync
+
+### StdioForUser (3)
+
+- `0x172D316E` sceKernelStdin
+- `0xA6BAB2E9` sceKernelStdout
+- `0xF78BA90A` sceKernelStderr
+
+### sceCtrl (2)
+
+- `0x687660FA` sceCtrlGetIdleCancelThreshold
+- `0x6A2774F3` sceCtrlSetSamplingCycle
+
+### scePower (2)
+
+- `0x04B7766E` scePowerRegisterCallback
+- `0xFDB5BFE9` scePowerGetCpuClockFrequencyInt
+
+### sceUmdUser (2)
+
+- `0x4A9E5E29` sceUmdWaitDriveStatCB
+- `0x6AF9B50A` sceUmdCancelWaitDriveStat
+
+### ModuleMgrForUser (4)
+
+- `0x2E0911AA` sceKernelUnloadModule
+- `0xF0A26395` sceKernelGetModuleId
+- `0x8F2DF740` unresolved in the pinned global NID catalog
+- `0xD1FF982A` sceKernelStopModule
+
+### Other libraries (4)
+
+- `LoadExecForUser / 0x05572A5F` sceKernelExitGame
+- `sceUtility / 0xE49BFE92` sceUtilityUnloadModule
+- `sceSuspendForUser / 0x3E0271D3` sceKernelVolatileMemLock
+- `sceSuspendForUser / 0xA569E425` sceKernelVolatileMemUnlock
+
+## P3P3DS title-specific registrations (6)
+
+These are not counted as reusable upstream matches. They require inspection
+and a Ben 10-specific implementation or proof that the upstream behavior is
+generic before any reuse.
+
+- `sceUtility / 0x2A2B3DE0` sceUtilityLoadModule
+- `sceImpose / 0x36AA6E91` sceImposeSetLanguageMode
+- `LoadExecForUser / 0x4AC57943` sceKernelRegisterExitCallback
+- `ModuleMgrForUser / 0xD8B73127` sceKernelGetModuleIdByAddress
+- `ModuleMgrForUser / 0x50F0C1EC` sceKernelStartModule
+- `ModuleMgrForUser / 0x977DE386` sceKernelLoadModule
+
+## Suggested implementation order
+
+1. **ThreadMan and InterruptManager:** establish callback, alarm, semaphore,
+   event-flag and sub-interrupt behavior on the actual PSP call sites. These
+   services affect scheduling and can deadlock the game if stubbed incorrectly.
+2. **ModuleMgr and LoadExec:** support dynamic PRX lifecycle only after module
+   loading, relocation, exports and start/stop argument conventions are modeled.
+3. **sceGe_user:** connect enqueue/continue/break semantics to a GE list scheduler;
+   a static command decoder is not a substitute for list lifecycle and interrupts.
+4. **IoFileMgr and UMD:** provide asynchronous completion and device-control
+   semantics over the extracted ISO filesystem.
+5. **sceAtrac3plus:** identify the game's exact audio data path and implement
+   decode/stream-buffer behavior; do not return success without producing audio
+   and correct frame/loop state.
+6. **Power, controller, stdio and utility:** implement the smaller service
+   surfaces against the game's observed call patterns.
+
+## Validation gates
+
+- Resolve each import from the exact library and NID pair, not a global name.
+- Record firmware assumptions and verify the PSP ABI at call sites.
+- Add deterministic host tests for registers, memory writes, return values,
+  error paths and state transitions.
+- Keep unknown or unimplemented imports as explicit traps. Do not silently
+  return success.
+- Test the integrated PSP runner before claiming title compatibility.
+- Imports in dynamically loaded PRXs are not included in this BOOT.BIN-only
+  count and must be audited as those modules become available.
+
+## Current runtime boundary
+
+The current Windows release processes the audited BOOT.BIN's 38,312 relocation
+records and builds the diagnostic relocated memory image, but the loader
+explicitly reports `execution_ready: false`. The PSPRecomp framework, reusable
+HLE module library and 3DS diagnostic harness compile. There is not yet a
+complete Ben 10 execution runner, Allegrex/VFPU coverage, PSP GE-to-PICA200
+renderer or playable CIA/3DSX.
