@@ -11,6 +11,7 @@ namespace {
 
 constexpr std::uint32_t kSuccess = 0u;
 constexpr std::uint32_t kIllegalAddress = 0x80000103u;
+constexpr std::uint32_t kKernelIllegalAddress = 0x800200D3u;
 // PSP SceRtcTick is measured in microseconds since 0001-01-01.
 // The shared P3P3DS virtual clock starts at 2008-01-01 UTC.
 constexpr std::uint64_t kPspEpochOffsetUs = 62135596800000000ull;
@@ -77,7 +78,7 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
             if (address == 0u || !memory.contains(address, 4u) ||
                 memory.load32(address) < kInfoSize ||
                 !memory.contains(address, kInfoSize)) {
-                ctx.set_gpr(2, static_cast<std::uint32_t>(kIllegalAddress));
+                ctx.set_gpr(2, static_cast<std::uint32_t>(kKernelIllegalAddress));
                 return;
             }
             const auto *sema = kernel.threads().get_sema(uid);
@@ -110,7 +111,7 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
             if (address == 0u || !memory.contains(address, 4u) ||
                 memory.load32(address) < kInfoSize ||
                 !memory.contains(address, kInfoSize)) {
-                ctx.set_gpr(2, static_cast<std::uint32_t>(kIllegalAddress));
+                ctx.set_gpr(2, static_cast<std::uint32_t>(kKernelIllegalAddress));
                 return;
             }
             const auto *flag = kernel.threads().get_event_flag(uid);
