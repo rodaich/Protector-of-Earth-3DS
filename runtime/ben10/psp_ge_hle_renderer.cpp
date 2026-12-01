@@ -197,9 +197,10 @@ private:
         out.transformed.screen[0]=v.x; out.transformed.screen[1]=v.y; out.transformed.screen[2]=v.z;
         out.transformed.ndc[0]=v.x/240.0f-1.0f;
         out.transformed.ndc[1]=1.0f-v.y/136.0f;
-        out.transformed.ndc[2]=state.viewport.scale_z!=0.0f
-            ? (v.z-state.viewport.offset_z)/state.viewport.scale_z
-            : 1.0f-2.0f*(v.z/65535.0f);
+        /* Preserve the GE post-viewport Z in 0..65535. The PICA projection
+         * maps it to [-1,0] in the same direction as P3P3DS' reference GPU
+         * renderer (screen_projection: z=-1/65535). */
+        out.transformed.ndc[2]=v.z;
         out.transformed.clip[3]=v.w;
         out.texcoord.u=v.u; out.texcoord.v=v.v;
         out.color.r=v.color[0]; out.color.g=v.color[1];
