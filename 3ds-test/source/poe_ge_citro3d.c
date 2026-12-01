@@ -140,8 +140,14 @@ void poe_ge_c3d_apply_state(const PoeGeState *s, uint16_t w, uint16_t h,
     } else {
         C3D_SetScissor(GPU_SCISSOR_NORMAL, 0, 0, w, h);
     }
+    static const GPU_TESTFUNC reverse_depth_func[8] = {
+        GPU_NEVER, GPU_ALWAYS, GPU_EQUAL, GPU_NOTEQUAL,
+        GPU_GREATER, GPU_GEQUAL, GPU_LESS, GPU_LEQUAL
+    };
     C3D_DepthMap(true, -1.0f, 0.0f);
-    C3D_DepthTest(depth != 0, GPU_GEQUAL, GPU_WRITE_ALL);
+    C3D_DepthTest(depth != 0 && s && s->depth_test_enabled,
+        reverse_depth_func[s ? (s->depth_function & 7u) : 7u],
+        (s && s->depth_write_disabled) ? GPU_WRITE_COLOR : GPU_WRITE_ALL);
 }
 
 int poe_ge_c3d_apply_psp_texture_function(const PoeGeState *s) {
