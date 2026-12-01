@@ -75,6 +75,12 @@ bool PspMachine::load_segment(std::uint32_t address,
 }
 
 bool PspMachine::start(std::uint32_t entry_address) {
+    return start(entry_address, 0u, 0u);
+}
+
+bool PspMachine::start(std::uint32_t entry_address,
+                       std::uint32_t global_pointer,
+                       std::uint32_t stack_pointer) {
     if ((entry_address & 3u) != 0u || !memory_.contains(entry_address, 4))
         return false;
 
@@ -92,7 +98,17 @@ bool PspMachine::start(std::uint32_t entry_address) {
     if (!executable_entry)
         return false;
 
+    if (global_pointer != 0u && !memory_.contains(global_pointer, 1u))
+        return false;
+    if (stack_pointer != 0u &&
+        ((stack_pointer & 7u) != 0u || stack_pointer < 16u ||
+         !memory_.contains(stack_pointer - 16u, 16u)))
+        return false;
+
     reset(cpu_, entry_address);
+    cpu_.gpr[28] = global_pointer; // $gp
+    cpu_.gpr[29] = stack_pointer;  // $sp
+    cpu_.gpr[0] = 0u;
     return true;
 }
 
