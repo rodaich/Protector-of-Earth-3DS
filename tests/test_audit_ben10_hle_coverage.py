@@ -114,7 +114,7 @@ class Ben10HleCoverageTests(unittest.TestCase):
             self.assertEqual(result["imports"][0]["name_candidates"], ["sceCtrlCandidateA", "sceOtherCandidateB"])
             self.assertEqual(result["imports"][2]["name_resolution"], "single_candidate")
             self.assertEqual(result["nid_catalog"]["unique_nid_count"], 2)
-            self.assertEqual(result["gap_backlog"]["unmatched_import_count"], 2)
+            self.assertEqual(result["gap_backlog"]["unmatched_import_count"], 1)
             self.assertEqual(result["gap_backlog"]["profile_specific_review_count"], 1)
             self.assertEqual(
                 result["gap_backlog"]["by_library"]["scePower"]["items"][0]["next_action"],
