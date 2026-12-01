@@ -26,9 +26,12 @@ PSPRecomp `Runtime` and `AllegrexContext` ABI, not this interpreter's
 `Cpu`/memory ABI.
 
 Next integration work:
-1. Parse import stub tables and module/library NIDs from the actual PRX/ELF.
-2. Identify each stub's syscall trampoline encoding and resolve it to
-   (module, NID), retaining the module identity.
+1. The host-side ELF inspector now decodes the base `.lib.stub` records,
+   resolves section-contained library/NID/stub pointers, and inventories each
+   8-byte function stub. Exact `jr $ra; syscall` instruction pairs expose the
+   20-bit code while unknown encodings retain their raw words.
+2. Validate that encoding against the actual Ben 10 PRX/ELF and determine how
+   the module loader assigns syscall codes to (module, NID) pairs.
 3. Add a machine-facing HLE context adapter for guest registers and
    `PspMemory`, starting with verified memory/time/controller calls.
 4. Keep unresolved imports explicit and trap with module/NID diagnostics.
