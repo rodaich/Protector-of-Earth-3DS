@@ -487,6 +487,8 @@ def main() -> int:
                       "native_3ds_build": report.get("native_3ds_build"),
                       "report": str(args.output.resolve() / "ben10-builder-report.json")},
                      indent=2, ensure_ascii=False))
+    if not args.no_build_3ds and report["build_status"] != "NATIVE_3DSX_COMPILED":
+        return 3
     return 0
 
 
