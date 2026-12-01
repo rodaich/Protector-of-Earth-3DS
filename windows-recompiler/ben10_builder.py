@@ -419,6 +419,71 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
     }
 
 
+def audit_vfpu_candidates(elf_path: Path, sample_limit: int = 128) -> dict[str, Any]:
+    """Inventory executable COP2-class words in a PSP ELF/PRX.
+
+    Allegrex VFPU instructions share the COP2 primary opcode with transfer and
+    control instructions. This is deliberately a candidate inventory, not a
+    claim that every matching word is VFPU or that any opcode is implemented.
+    """
+    data = elf_path.read_bytes()
+    if len(data) < 52 or data[:4] != b"\\x7fELF":
+        raise BuilderError("VFPU audit requires an ELF image.")
+    if data[4] != 1 or data[5] != 1 or struct.unpack_from("<H", data, 18)[0] != 8:
+        raise BuilderError("VFPU audit requires ELF32 little-endian MIPS.")
+    phoff = struct.unpack_from("<I", data, 28)[0]
+    phentsize, phnum = struct.unpack_from("<HH", data, 42)
+    if phentsize < 32 or phnum > 4096 or phoff > len(data) or phnum * phentsize > len(data) - phoff:
+        raise BuilderError("ELF program-header table is invalid for VFPU audit.")
+    executable_segments = []
+    opcode_groups: dict[str, int] = {}
+    samples = []
+    total_words = 0
+    candidate_words = 0
+    for index in range(phnum):
+        off = phoff + index * phentsize
+        p_type, p_offset, p_vaddr, _p_paddr, p_filesz, p_memsz, p_flags, _p_align = struct.unpack_from("<IIIIIIII", data, off)
+        if p_type != 1 or not (p_flags & 1):
+            continue
+        if p_filesz > p_memsz or p_offset > len(data) or p_filesz > len(data) - p_offset:
+            raise BuilderError(f"Executable PT_LOAD segment {index} exceeds the ELF file.")
+        if p_filesz % 4:
+            raise BuilderError(f"Executable PT_LOAD segment {index} is not word-aligned.")
+        executable_segments.append({"index": index, "vaddr": f"0x{p_vaddr:08X}", "file_size": p_filesz})
+        for byte_offset in range(0, p_filesz, 4):
+            word = struct.unpack_from("<I", data, p_offset + byte_offset)[0]
+            total_words += 1
+            if (word >> 26) != 0x12:
+                continue
+            candidate_words += 1
+            rs = (word >> 21) & 0x1F
+            key = f"rs_0x{rs:02X}"
+            opcode_groups[key] = opcode_groups.get(key, 0) + 1
+            if len(samples) < max(0, sample_limit):
+                samples.append({
+                    "pc": f"0x{(p_vaddr + byte_offset) & 0xFFFFFFFF:08X}",
+                    "word": f"0x{word:08X}",
+                    "rs": rs,
+                    "classification": "COP2_CANDIDATE_REQUIRES_DECODER_VALIDATION",
+                })
+    return {
+        "status": "INVENTORIED" if executable_segments else "NO_EXECUTABLE_PT_LOAD",
+        "source_sha256": sha256(elf_path),
+        "executable_segments": executable_segments,
+        "executable_word_count": total_words,
+        "cop2_candidate_word_count": candidate_words,
+        "cop2_candidate_ratio": (candidate_words / total_words) if total_words else 0.0,
+        "rs_field_frequency": dict(sorted(opcode_groups.items())),
+        "samples": samples,
+        "sample_limit": max(0, sample_limit),
+        "limitations": [
+            "COP2 primary-opcode words include transfers/control as well as VFPU instructions.",
+            "This inventory does not decode VFPU mnemonics, prefixes, vector lanes or semantics.",
+            "The AOT translator/runtime support matrix must be checked against the exact disassembly.",
+        ],
+    }
+
+
 def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
                 load_base: str = DEFAULT_LOAD_BASE, generate_aot: bool = True,
                 build_3ds: bool = True, progress=None) -> dict[str, Any]:
@@ -458,8 +523,9 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
     boot_path = extracted / "PSP_GAME" / "SYSDIR" / "BOOT.BIN"
     if not boot_path.is_file():
         raise BuilderError("BOOT.BIN is missing. This build path requires the ELF/PRX image from the disc.")
-    notify(55, "ANALISANDO EXECUTÁVEL PSP", "Inspecionando BOOT.BIN e cabeçalhos ELF/PRX")
+    notify(55, "ANALISANDO EXECUTÁVEL PSP", "Inspecionando BOOT.BIN, ELF/PRX e instruções COP2")
     boot_report = inspect_file(boot_path)
+    vfpu_audit = audit_vfpu_candidates(boot_path)
     elf = boot_report.get("elf", {})
     if boot_report.get("container") != "ELF" or elf.get("machine_id") != 8 or elf.get("type") != "0xffa0":
         raise BuilderError("BOOT.BIN is not the expected ELF32 little-endian MIPS PSP PRX.")
@@ -493,6 +559,7 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
                      "extracted_files": analysis["extracted_file_count"],
                      "r4_archives": len(analysis["r4_archives"])},
         "boot_elf": boot_report,
+        "vfpu_opcode_inventory": vfpu_audit,
         "relocation_image": relocation_image,
         "relocation_error": relocation_error,
         "aot_codegen": None,
