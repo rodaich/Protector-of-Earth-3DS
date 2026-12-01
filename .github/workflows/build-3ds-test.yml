@@ -134,6 +134,14 @@ jobs:
               "report": str(output),
           }, indent=2))
           PY
+      - name: Upload exact AOT unsupported-instruction audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ben10-AOT-Unsupported-Instruction-Audit
+          path: build/ben10-aot/unsupported-instruction-audit.json
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Compile and link reference Ben 10 AOT with ARM11 runtime and Citro3D
         run: |
           cmake -S platform/3ds-ben10 -B build/ben10-native -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake -DBEN10_AOT_DIR=$PWD/build/ben10-aot -DBEN10_LOAD_BASE=0x08804000 -DCMAKE_BUILD_TYPE=Release
