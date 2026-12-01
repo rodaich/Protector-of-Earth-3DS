@@ -101,7 +101,7 @@ void write_boot_report(const char *stage, const char *detail,
                        const ben10::PspGeC3DStartupContext *ge = nullptr) {
     std::filesystem::create_directories(std::string(kRoot));
     if (FILE *file = std::fopen("sdmc:/3ds/ben10/boot-report.txt", "w")) {
-        std::fprintf(file, "stage=%s\\ndetail=%s\\n", stage, detail ? detail : "");
+        std::fprintf(file, "stage=%s\ndetail=%s\n", stage, detail ? detail : "");
         if (ge) ben10::psp_ge_c3d_write_calibration_report(file, *ge);
         std::fclose(file);
     }
@@ -198,6 +198,8 @@ int main() {
         kernel.input().source = input;
         if (!ben10::register_psp_hle_modules_citro3d(runtime, kernel, ge_context))
             throw std::runtime_error("Could not register the Ben 10 GE-to-PICA200 HLE renderer.");
+        static p3p3ds::Interpreter interpreter;
+        p3p3ds::install_interpreter_fallback(&interpreter);
 
         std::uint64_t previous_vblank_ms = osGetTime();
         bool frame_open = poe_ge_c3d_begin_frame(&renderer, target) != 0;
