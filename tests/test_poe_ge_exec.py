@@ -19,6 +19,11 @@ class PoeGeExecTests(unittest.TestCase):
                 str(root / "3ds-test" / "source" / "poe_ge_float.c"),
                 str(root / "3ds-test" / "source" / "poe_ge_matrix.c"),
                 str(root / "3ds-test" / "source" / "poe_psp_gum.c"),
+                str(root / "3ds-test" / "source" / "poe_ge_pipeline.c"),
+                str(root / "3ds-test" / "source" / "poe_ge_primitive.c"),
+                str(root / "3ds-test" / "source" / "poe_ge_transform.c"), "-lm",
+                str(root / "3ds-test" / "source" / "poe_ge_matrix.c"),
+                str(root / "3ds-test" / "source" / "poe_psp_gum.c"),
                 "-lm",
                 "-o", str(exe)
             ], check=True)

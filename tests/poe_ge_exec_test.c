@@ -4,11 +4,19 @@
 #include <string.h>
 typedef struct {
  uint32_t words[32],base,signal_payload,finish_payload;
- unsigned seen,signals,finishes;
+ uint8_t ram[128];
+ unsigned seen,signals,finishes,triangles;
 } Memory;
 static int read_word(void*u,uint32_t a,uint32_t*w){
  Memory*m=u;if(a<m->base||((a-m->base)&3u)||((a-m->base)/4u)>=32u)return 0;
  *w=m->words[(a-m->base)/4u];return 1;
+}
+static int read_memory(void*u,uint32_t a,void*d,size_t n){
+ Memory*m=u;if(a<0x2000u||n>sizeof(m->ram)||(size_t)(a-0x2000u)>sizeof(m->ram)-n)return 0;
+ memcpy(d,m->ram+(a-0x2000u),n);return 1;
+}
+static void triangle(void*u,const PoeGePipelineVertex*a,const PoeGePipelineVertex*b,const PoeGePipelineVertex*c){
+ Memory*m=u;(void)a;(void)b;(void)c;m->triangles++;
 }
 static void observe(void*u,uint8_t op,uint32_t p,uint32_t pc){Memory*m=u;(void)op;(void)p;(void)pc;m->seen++;}
 static int test_bbox(void*u,uint32_t p,uint32_t pc){(void)u;(void)pc;return p==1u?1:0;}
@@ -68,5 +76,17 @@ int main(void){
  assert(ge.matrices.world.m[0]==2.0f&&ge.matrices.world.m[5]==1.0f&&ge.matrices.world.m[10]==1.0f);
  assert(ge.matrices.world.m[12]==3.0f&&ge.matrices.world.m[15]==1.0f);
  assert(ge.matrices.dirty==POE_GE_DIRTY_WORLD);
+ /* PRIM triggers the CPU pipeline with the decoded viewport and MVP. */
+ { float xyz[9]={-0.5f,-0.5f,0,0.5f,-0.5f,0,0,0.5f,0};
+   memcpy(m.ram,xyz,sizeof(xyz));poe_ge_state_reset(&ge);
+   ge.vertex_address=0x2000u;ge.has_vertex_address=1;ge.vertex_type=3u<<7;ge.has_vertex_type=1;
+   assert(poe_ge_vertex_layout(ge.vertex_type,&ge.vertex_layout)==POE_GE_VERTEX_OK);ge.vertex_layout_valid=1;
+   ge.viewport.scale_x=100;ge.viewport.scale_y=100;ge.viewport.scale_z=0.5f;
+   ge.viewport.offset_x=160;ge.viewport.offset_y=120;ge.viewport.offset_z=0.5f;ge.viewport_valid=1;
+   m.words[0]=0x04030003u;m.words[1]=0x0C000000u;poe_ge_address_reset(&address);
+   c.read_memory=read_memory;c.on_triangle=triangle;c.pipeline_user=&m;c.max_commands=4;
+   assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_OK);
+   assert(m.triangles==1&&r.pipeline.triangles_emitted==1&&r.pipeline.vertices_decoded==3);
+ }
  return 0;
 }

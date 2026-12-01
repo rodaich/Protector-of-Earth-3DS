@@ -25,13 +25,13 @@ The executor now applies BASE, OFFSETADDR and ORIGIN internally when an address-
 
 ## Not yet a renderer
 
-Primitive assembly, MVP/viewport transformation, and CPU-side homogeneous clipping are implemented as modular stages. Matrix and viewport commands are now decoded into `PoeGeState`, but the executor does not yet invoke the triangle pipeline automatically on PRIM; the runtime still supplies the PSP memory reader and renderer callback. Texture decoding, PICA200 state mapping, Citro3D submission, and image-equivalence tests remain unimplemented. The integer attribute values are exposed in source numeric units; per-game fixed-point scaling still needs confirmation. The module executes bounded display-list control flow only. No claim of game rendering or visual equivalence is made.
+Primitive assembly, MVP/viewport transformation, and CPU-side homogeneous clipping are implemented as modular stages. Matrix and viewport commands are now decoded into `PoeGeState`, but the executor can now optionally invoke the CPU triangle pipeline on triangle PRIM commands when the runtime supplies a PSP memory reader and triangle callback. This is not yet a Citro3D submission backend. Texture decoding, PICA200 state mapping, Citro3D submission, and image-equivalence tests remain unimplemented. The integer attribute values are exposed in source numeric units; per-game fixed-point scaling still needs confirmation. The module executes bounded display-list control flow only. No claim of game rendering or visual equivalence is made.
 
 ## Next milestones
 
 1. Connect the integrated address and BBOX callback contracts to the runtime vertex/memory state; implement SIGNAL behavior modes and asynchronous interrupt scheduling.
 2. Decode VTYPE/index streams completely, including weight attributes and packed formats.
-3. Matrix/viewport decoding is host-tested. Remaining: invoke the pipeline on PRIM with decoded MVP, then implement scissor/depth state, through-mode, skinning and texgen.
+3. Matrix/viewport decoding is host-tested. Remaining: implement scissor/depth state, through-mode, bone skinning and texgen, then map emitted triangles into Citro3D.
 4. Implement polygon clipping and sprite/line/point primitive conversion.
 5. Map texture formats/swizzle, palette, wrap/filter, lighting and texture combiners.
 6. Map blending and alpha/depth/stencil tests, then submit batches through Citro3D.

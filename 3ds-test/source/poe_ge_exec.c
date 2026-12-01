@@ -1,4 +1,5 @@
 #include "poe_ge_exec.h"
+#include "poe_ge_matrix.h"
 #include <stdlib.h>
 #include <string.h>
 #define GE_BBOX 0x07u
@@ -24,7 +25,8 @@ PoeGeExecResult poe_ge_execute_display_list(const PoeGeExecConfig *cfg,PoeGeExec
  int bbox_known=0,bbox_failed=0,signal_pending=0,finish_pending=0;
  uint32_t signal_payload=0,finish_payload=0;PoeGeExecResult result=POE_GE_EXEC_OK;
  if(!cfg||!out||!cfg->read_word||(!cfg->resolve_target&&!cfg->address_state)||
-    (cfg->ge_state&&!cfg->address_state)||cfg->max_commands==0u||
+    (cfg->ge_state&&!cfg->address_state)||((cfg->read_memory==NULL)!=(cfg->on_triangle==NULL))||
+    ((cfg->read_memory||cfg->on_triangle)&&!cfg->ge_state)||cfg->max_commands==0u||
     cfg->max_call_depth==0u||cfg->max_call_depth>2u)return POE_GE_EXEC_INVALID_ARGUMENT;
  memset(out,0,sizeof(*out));
  stack=(PoeGeCallFrame*)calloc(cfg->max_call_depth,sizeof(*stack));
@@ -43,6 +45,25 @@ PoeGeExecResult poe_ge_execute_display_list(const PoeGeExecConfig *cfg,PoeGeExec
   if(cfg->on_command)cfg->on_command(cfg->user,opcode,payload,pc);
   pc+=4u;
   switch(opcode){
+   case 0x04u:
+    if(cfg->on_triangle&&cfg->ge_state->primitive_count>=3u&&
+       cfg->ge_state->primitive_type>=3u&&cfg->ge_state->primitive_type<=5u){
+     PoeGumMatrix mvp;PoeGePipelineReport current;
+     void *pu=cfg->pipeline_user?cfg->pipeline_user:cfg->user;
+     if(!cfg->ge_state->viewport_valid){result=POE_GE_EXEC_PIPELINE_ERROR;goto done;}
+     poe_ge_matrix_mvp(&cfg->ge_state->matrices,&mvp);
+     if(poe_ge_pipeline_draw(cfg->ge_state,&mvp,&cfg->ge_state->viewport,
+        cfg->read_memory,pu,cfg->on_triangle,pu,&current)!=POE_GE_PIPELINE_OK){
+      result=POE_GE_EXEC_PIPELINE_ERROR;goto done;
+     }
+     out->pipeline.indices_decoded+=current.indices_decoded;
+     out->pipeline.vertices_decoded+=current.vertices_decoded;
+     out->pipeline.triangles_processed+=current.triangles_processed;
+     out->pipeline.triangles_emitted+=current.triangles_emitted;
+     out->pipeline.triangles_clipped+=current.triangles_clipped;
+     out->pipeline.triangles_discarded+=current.triangles_discarded;
+    }
+    break;
    case GE_BBOX:
     if(!cfg->test_bounding_box){bbox_known=0;break;}
     {int visible=cfg->test_bounding_box(cfg->user,payload,pc-4u);
