@@ -23,11 +23,17 @@ address in PSP RAM from being accepted as an entry point.
   loader and firmware behavior.
 - The Allegrex core implements only a subset of the ISA. VFPU, COP1/COP2,
   LL/SC, TLB behavior and several Allegrex-specific operations remain gaps.
-- The machine's `Bus::syscall` callback is available at the CPU boundary, but
-  the P3P3DS/PSPRecomp HLE registry is not yet adapted to this interpreter.
-  The reusable HLE modules currently belong to the separate AOT runtime path.
-- Imported NID stubs, module loading, thread scheduling, callbacks, interrupts,
-  UMD I/O, audio and GE command submission are not yet wired into this machine.
+- `Bus::syscall` is now routed into the PSPRecomp/P3P3DS HLE registry by
+  `ben10::PspMachineHleBridge` (`runtime/ben10/psp_machine_hle_bridge.*`).
+  The bridge moves user RAM into the HLE `GuestMemory` (one shared buffer;
+  scratchpad/VRAM/I/O stay on `PspMemory`), syncs GPR/HI/LO/PC both ways around
+  each HLE call, and rewrites each imported NID stub as `jr $ra; syscall <code>`.
+  Stubs come from a `B10I 1` manifest produced by `tools/pack_psp_imports.py`.
+  Unbound syscall codes and NIDs without a handler fault with diagnostics
+  (`stats().last_unbound_code`) instead of silently returning.
+- HLE handlers that block or switch threads still assume the AOT scheduler;
+  module loading, thread scheduling, callbacks, interrupts, UMD I/O, audio and
+  GE command submission are not yet driven from this machine.
 - A bounded `run()` budget ending without a fault means only that the
   instruction budget was consumed. It is not proof of boot or game progress.
 

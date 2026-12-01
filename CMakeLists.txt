@@ -147,6 +147,20 @@ if(BUILD_TESTING)
     add_test(NAME ben10_psp_ge_runtime_test COMMAND ben10_psp_ge_runtime_test)
 endif()
 
+# Interpreter <-> HLE bridge: routes PspMachine syscalls into the PSPRecomp /
+# P3P3DS HLE registry and shares GuestMemory with the CPU.
+if(TARGET ben10_psp_hle_core)
+    add_library(ben10_psp_machine_hle STATIC runtime/ben10/psp_machine_hle_bridge.cpp)
+    target_compile_features(ben10_psp_machine_hle PUBLIC cxx_std_20)
+    target_link_libraries(ben10_psp_machine_hle PUBLIC ben10_allegrex_core ben10_psp_hle_core)
+
+    if(BUILD_TESTING)
+        add_executable(ben10_psp_machine_hle_bridge_test tests/psp_machine_hle_bridge_test.cpp)
+        target_link_libraries(ben10_psp_machine_hle_bridge_test PRIVATE ben10_psp_machine_hle)
+        add_test(NAME ben10_psp_machine_hle_bridge_test COMMAND ben10_psp_machine_hle_bridge_test)
+    endif()
+endif()
+
 
 if(BUILD_TESTING)
     add_executable(psp_ge_performance_test tests/psp_ge_performance_test.cpp)
