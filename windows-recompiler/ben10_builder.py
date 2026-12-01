@@ -305,7 +305,7 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
         "artifacts": {
             "3dsx": {"path": str(artifact), "size_bytes": artifact.stat().st_size, "sha256": sha256(artifact)},
             "elf": {"path": str(elf_artifact), "size_bytes": elf_artifact.stat().st_size, "sha256": sha256(elf_artifact)},
-            "smdh": {"path": str(smdh_artifact), "size_bytes": smdh_artifact.stat().size, "sha256": sha256(smdh_artifact)}
+            "smdh": {"path": str(smdh_artifact), "size_bytes": smdh_artifact.stat().st_size, "sha256": sha256(smdh_artifact)}
         },
         "gameplay_verified": False,
         "runtime_iso_required": True,
