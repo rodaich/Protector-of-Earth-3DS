@@ -37,6 +37,10 @@ public:
                       std::size_t file_size, std::size_t memory_size,
                       std::uint32_t flags = kSegmentExecutable);
     bool start(std::uint32_t entry_address);
+    // Starts with the PSP ABI global pointer and a caller-supplied stack top.
+    // SP must be 8-byte aligned with at least 16 mapped bytes below it.
+    bool start(std::uint32_t entry_address, std::uint32_t global_pointer,
+               std::uint32_t stack_pointer);
     Fault step();
     // Executes at most max_instructions. Returns None on a trap-free budget
     // exhaustion; inspect cpu().instructions to distinguish it from exit.
