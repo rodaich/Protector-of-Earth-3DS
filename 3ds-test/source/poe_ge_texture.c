@@ -43,11 +43,14 @@ static PoeGeTextureResult decode_dxt(const uint8_t*src,size_t src_size,uint32_t 
   decode_dxt_color(cb,fmt!=8,colors);
   for(py=0;py<4;py++)for(px=0;px<4;px++){
    uint32_t x=bx*4u+px,y=by*4u+py;unsigned si=(selectors>>(2u*(py*4u+px)))&3u;uint8_t*p;
-   if(x>=w||y>=h)continue;p=out+((size_t)y*w+x)*4u;memcpy(p,colors[si],4);
+   if(x>=w||y>=h) continue;
+    p=out+((size_t)y*w+x)*4u;
+    memcpy(p,colors[si],4);
    if(fmt==9){uint64_t alpha=0;unsigned i;for(i=0;i<8;i++)alpha|=(uint64_t)b[i]<<(8u*i);p[3]=(uint8_t)(((alpha>>(4u*(py*4u+px)))&15u)*17u);}
    else if(fmt==10){
     uint8_t a0=b[0],a1=b[1];uint64_t bits=0;unsigned i,ai;
-    for(i=0;i<6;i++)bits|=(uint64_t)b[2+i]<<(8u*i);ai=(unsigned)((bits>>(3u*(py*4u+px)))&7u);
+    for(i=0;i<6;i++) bits|=(uint64_t)b[2+i]<<(8u*i);
+     ai=(unsigned)((bits>>(3u*(py*4u+px)))&7u);
     if(ai==0)p[3]=a0;else if(ai==1)p[3]=a1;else if(a0>a1)p[3]=(uint8_t)(((8u-ai)*a0+(ai-1u)*a1)/7u);
     else if(ai<6)p[3]=(uint8_t)(((6u-ai)*a0+(ai-1u)*a1)/5u);else p[3]=ai==6?0:255;
    }
@@ -71,7 +74,8 @@ PoeGeTextureResult poe_ge_texture_decode_ex(const uint8_t*src,size_t src_size,ui
    if(fmt==4){if(off>=src_size)return POE_GE_TEX_BOUNDS;raw=(x&1u)?(src[off]>>4):(src[off]&15u);}
    else {size_t n=pixel_bytes(fmt);if(off>src_size||n>src_size-off)return POE_GE_TEX_BOUNDS;raw=n==1?src[off]:(n==2?rd16(src+off):rd32(src+off));}
    {size_t cb=pixel_bytes(cf),co;uint32_t ci=((raw>>shift)&mask)+((uint32_t)start<<4);
-    if(ci>=entries||ci>SIZE_MAX/cb)return POE_GE_TEX_BOUNDS;co=(size_t)ci*cb;
+    if(ci>=entries||ci>SIZE_MAX/cb) return POE_GE_TEX_BOUNDS;
+     co=(size_t)ci*cb;
     if(co>clut_size||cb>clut_size-co)return POE_GE_TEX_BOUNDS;
     color(cb==2?rd16(clut+co):rd32(clut+co),cf,out+((size_t)y*w+x)*4u);}
   }
