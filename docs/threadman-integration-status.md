@@ -26,6 +26,15 @@ These registrations belong to the PSPRecomp `Runtime` /
 `ben10::allegrex::PspMachine`, whose `Cpu` and `PspMemory` APIs are a
 separate interpreter/runtime.
 
+## Newly implemented status-query services
+
+Two of the audited ThreadMan imports now have concrete PSPRecomp HLE handlers in `runtime/ben10/ben10_hle_services.cpp`:
+
+- `sceKernelReferSemaStatus` (`0xBC6FEBC5`): writes the PSPSDK `SceKernelSemaInfo` 56-byte structure, including name, attributes, initial/current/maximum counts and waiter count.
+- `sceKernelReferEventFlagStatus` (`0xA66B0120`): writes the PSPSDK `SceKernelEventFlagInfo` 52-byte structure, including name, attributes, initial/current patterns and waiter count.
+
+Both handlers validate the guest output range and caller-provided structure size, and return the corresponding unknown-object error for invalid UIDs. A CTest regression target covers successful reads, field offsets, invalid IDs and undersized buffers. These handlers are registered only on the PSPRecomp `Runtime` path. They do not yet connect the separate `PspMachine` interpreter or establish that the Ben 10 call sites use the expected ABI.
+
 ## Ben 10 BOOT.BIN imports still missing
 
 The static audit identifies these ThreadManForUser imports without a
