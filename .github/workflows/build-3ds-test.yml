@@ -117,6 +117,25 @@ jobs:
           test -s build/ben10-aot/generated_registry.cpp
           test -s build/ben10-aot/generated_units.hpp
           test "$(find build/ben10-aot -maxdepth 1 -name 'generated_unit_*.cpp' | wc -l)" -gt 0
+      - name: Audit exact AOT instructions that remain runtime traps
+        run: |
+          python3 - <<'PY'
+          import importlib.util, json, pathlib
+          module_path = pathlib.Path("windows-recompiler/ben10_builder.py")
+          spec = importlib.util.spec_from_file_location("ben10_builder", module_path)
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          report = module.audit_aot_unsupported(pathlib.Path("build/ben10-aot"), sample_limit=4096)
+          output = pathlib.Path("build/ben10-aot/unsupported-instruction-audit.json")
+          output.write_text(json.dumps(report, indent=2) + "\\n", encoding="utf-8")
+          print(json.dumps({
+              "status": report["status"],
+              "unsupported_instruction_count": report["unsupported_instruction_count"],
+              "unlowered_vfpu_instruction_count": report["unlowered_vfpu_instruction_count"],
+              "unsupported_mnemonic_frequency": report["unsupported_mnemonic_frequency"],
+              "report": str(output),
+          }, indent=2))
+          PY
       - name: Compile and link reference Ben 10 AOT with ARM11 runtime and Citro3D
         run: |
           cmake -S platform/3ds-ben10 -B build/ben10-native -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake -DBEN10_AOT_DIR=$PWD/build/ben10-aot -DBEN10_LOAD_BASE=0x08804000 -DCMAKE_BUILD_TYPE=Release
@@ -135,6 +154,7 @@ jobs:
             build/ben10-native/Ben10-Protector-of-Earth.3dsx
             build/ben10-native/Ben10-Protector-of-Earth.elf
             build/ben10-native/ben10.smdh
+            build/ben10-aot/unsupported-instruction-audit.json
           if-no-files-found: error
           retention-days: 14
 
