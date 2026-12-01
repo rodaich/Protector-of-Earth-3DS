@@ -67,6 +67,21 @@ int poe_ge_c3d_init(PoeGeC3DRenderer *r, size_t max_vertices) {
 void poe_ge_c3d_begin(PoeGeC3DRenderer *r) {
     if (r && r->initialized) r->count = 0;
 }
+int poe_ge_c3d_begin_frame(PoeGeC3DRenderer *r,C3D_RenderTarget *target) {
+    if(!r||!r->initialized||!target)return 0;
+    C3D_FrameBegin(0);
+    for(size_t i=0;i<r->retired_count;++i)C3D_TexDelete(&r->retired_textures[i]);
+    r->retired_count=0;
+    C3D_FrameDrawOn(target);
+    poe_ge_c3d_begin(r);
+    return 1;
+}
+int poe_ge_c3d_end_frame(PoeGeC3DRenderer *r) {
+    if(!r||!r->initialized)return 0;
+    poe_ge_c3d_flush(r);
+    C3D_FrameEnd(0);
+    return 1;
+}
 
 void poe_ge_c3d_emit_triangle(void *user, const PoeGePipelineVertex *a,
                               const PoeGePipelineVertex *b,
@@ -107,9 +122,14 @@ int poe_ge_c3d_bind_psp_texture(PoeGeC3DRenderer *r,const uint8_t *rgba,
  uint16_t w,uint16_t h,uint64_t hash,const PoeGeState *s,
  uint16_t target_w,uint16_t target_h,int depth_test) {
     if(!r||!r->initialized||!s)return 0;
+    /* Preserve ordering: submit prior vertices with their previous texture/state. */
+    poe_ge_c3d_flush(r);
     if(rgba&&w&&h) {
         if(!r->owns_texture||r->texture_hash!=hash||r->texture_width!=w||r->texture_height!=h) {
-            if(r->owns_texture) C3D_TexDelete(&r->owned_texture);
+            if(r->owns_texture) {
+                if(r->retired_count>=32u)return 0;
+                r->retired_textures[r->retired_count++]=r->owned_texture;
+            }
             memset(&r->owned_texture,0,sizeof(r->owned_texture));
             if(!poe_ge_c3d_upload_rgba_texture(&r->owned_texture,rgba,w,h,GPU_RGBA8)) {
                 r->owns_texture=0;r->texture=NULL;return 0;
@@ -123,8 +143,8 @@ int poe_ge_c3d_bind_psp_texture(PoeGeC3DRenderer *r,const uint8_t *rgba,
             (s->texture_wrap&0x100u)?GPU_CLAMP_TO_EDGE:GPU_REPEAT);
         C3D_TexBind(0,r->texture);
     } else {
+        /* Keep the last decoded texture cached; an untextured draw only unbinds it. */
         r->texture=NULL;
-        if(r->owns_texture){C3D_TexDelete(&r->owned_texture);r->owns_texture=0;r->texture_hash=0;}
     }
     poe_ge_c3d_set_texgen(r,&s->matrices.texgen);
     poe_ge_c3d_set_psp_state(r,s,target_w,target_h,depth_test);
@@ -255,12 +275,14 @@ int poe_ge_c3d_flush(PoeGeC3DRenderer *r) {
     BufInfo_Add(buf, r->vbo, sizeof(PoeGeC3DVertex), 3, 0x210);
     GSPGPU_FlushDataCache(r->vbo, r->count * sizeof(PoeGeC3DVertex));
     C3D_DrawArrays(GPU_TRIANGLES, 0, (int)r->count);
+    r->count=0;
     return 1;
 }
 
 void poe_ge_c3d_destroy(PoeGeC3DRenderer *r) {
     if (!r) return;
     if (r->owns_texture) C3D_TexDelete(&r->owned_texture);
+    for(size_t i=0;i<r->retired_count;++i) C3D_TexDelete(&r->retired_textures[i]);
     if (r->vbo) linearFree(r->vbo);
     if (r->initialized) shaderProgramFree(&r->program);
     if (r->dvlb) DVLB_Free(r->dvlb);
