@@ -22,9 +22,8 @@ std::uint32_t f24(float value) {
 int main() {
     psprecomp::Runtime runtime;
     p3p3ds::KernelState kernel;
-    ben10::register_psp_hle_modules(runtime, kernel);
     GeCapture ge_capture{};
-    ben10::install_psp_ge_hle_renderer(kernel, &capture_triangle, &ge_capture);
+    ben10::register_psp_hle_modules(runtime, kernel, &capture_triangle, &ge_capture);
 
     // The reusable P3P3DS GE HLE module installs the real sceGe_user NIDs.
     // Verify dispatch through PSPRecomp's import table (not just NID audit data).
