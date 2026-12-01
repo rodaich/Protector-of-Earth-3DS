@@ -180,7 +180,7 @@ class Ben10BuilderTests(unittest.TestCase):
     def test_vfpu_audit_inventories_cop2_words_only_in_executable_segments(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "BOOT.BIN"
-            data = bytearray(52 + 32 + 12)
+            data = bytearray(52 + 32 + 13)
             data[:4] = b"\x7fELF"
             data[4] = 1  # ELF32
             data[5] = 1  # little-endian
@@ -188,14 +188,16 @@ class Ben10BuilderTests(unittest.TestCase):
             struct.pack_into("<I", data, 28, 52)  # e_phoff
             struct.pack_into("<HH", data, 42, 32, 1)  # phentsize, phnum
             struct.pack_into("<IIIIIIII", data, 52,
-                             1, 84, 0x08800000, 0, 12, 12, 5, 4)
+                             1, 84, 0x08800000, 0, 13, 13, 5, 4)
             struct.pack_into("<III", data, 84, 0x48000000, 0x24020001, 0x4A000000)
+            data[96] = 0xAA  # trailing data byte, not a partial instruction
             path.write_bytes(data)
 
             report = audit_vfpu_candidates(path)
             self.assertEqual(report["status"], "INVENTORIED")
             self.assertEqual(report["executable_word_count"], 3)
             self.assertEqual(report["cop2_candidate_word_count"], 2)
+            self.assertEqual(report["executable_segments"][0]["trailing_non_instruction_bytes"], 1)
             self.assertEqual(len(report["samples"]), 2)
             self.assertIn("not decode VFPU mnemonics", " ".join(report["limitations"]))
 
