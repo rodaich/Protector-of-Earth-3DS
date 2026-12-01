@@ -12,7 +12,7 @@
 #include <cstring>
 
 namespace {
-struct GeCapture { unsigned triangles{}; unsigned states{}; unsigned primitives[7]{}; };
+struct GeCapture { unsigned triangles{}; unsigned states{}; unsigned primitives[7]{}; unsigned texture_draws{}; };
 void capture_triangle(void *user, const PoeGePipelineVertex *,
                       const PoeGePipelineVertex *, const PoeGePipelineVertex *) {
     ++static_cast<GeCapture *>(user)->triangles;
@@ -24,7 +24,11 @@ void capture_state(void *user, psprecomp::GuestMemory &,
     assert(state.has_vertex_type && state.vertex_layout_valid);
     if(state.has_primitive && state.primitive_type<7u) ++capture.primitives[state.primitive_type];
     assert(state.morph_weights[0]==1.0f);
-    (void)texture;
+    if(texture.valid) {
+        ++capture.texture_draws;
+        assert(texture.width==2u && texture.height==2u);
+        assert(texture.size==16u);
+    }
 }
 std::uint32_t f24(float value) {
     std::uint32_t bits{}; std::memcpy(&bits,&value,sizeof(bits)); return bits>>8u;
@@ -112,6 +116,38 @@ int main() {
     assert(ge_capture.primitives[1]==1u);
     assert(ge_capture.primitives[2]==1u);
     assert(ge_capture.primitives[6]==1u);
+
+    // A guest-memory RGB565 texture is decoded once and delivered to the
+    // state callback as a stable RGBA view for the Citro3D upload/cache.
+    constexpr std::uint32_t texture_addr=0x08002000u;
+    const std::uint16_t texels[4]={0xF800u,0x07E0u,0x001Fu,0xFFFFu};
+    for(unsigned i=0;i<4u;++i) runtime.memory().store16(texture_addr+i*2u,texels[i]);
+    constexpr std::uint32_t textured_vertex=0x08000300u;
+    const float textured_vertices[15]={
+        0.0f,0.0f,-0.5f,-0.5f,0.0f,
+        1.0f,0.0f, 0.5f,-0.5f,0.0f,
+        0.5f,1.0f,0.0f, 0.5f,0.0f
+    };
+    for(unsigned i=0;i<15u;++i)
+        runtime.memory().store32(textured_vertex+i*4u,std::bit_cast<std::uint32_t>(textured_vertices[i]));
+    cursor=list+0x500u;
+    command(0x10u,0x80000u);
+    command(0x12u,0x183u); // float32 UV + float32 XYZ
+    command(0x01u,0x300u);
+    command(0x1Eu,1u);     // TEXTURE_ENABLE
+    command(0xA0u,0x2000u);// TEXADDR0
+    command(0xA8u,2u);     // TEXBUFWIDTH0
+    command(0xB8u,0x101u); // 2x2 TEXSIZE0
+    command(0xC2u,0u);     // linear texture
+    command(0xC3u,0u);     // PSM_5650
+    command(0x04u,0x00030003u);
+    command(0x0Cu,0u);
+    psprecomp::AllegrexContext texture_call{};
+    texture_call.gpr[4]=list+0x500u; texture_call.gpr[5]=0u;
+    texture_call.gpr[6]=0xFFFFFFFFu; texture_call.gpr[7]=0u;
+    runtime.invoke_import("sceGe_user",0xAB49E76Au,texture_call);
+    assert(static_cast<std::int32_t>(texture_call.gpr[2])>0);
+    assert(ge_capture.texture_draws==1u);
 
     constexpr std::uint32_t sema_info = 0x08000100u;
     constexpr std::uint32_t event_info = 0x08000200u;
