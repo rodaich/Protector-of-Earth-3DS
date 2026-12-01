@@ -62,12 +62,14 @@ if(BEN10_BUILD_REUSABLE_PSP_HLE)
         ${P3P3DS_CORE_SOURCES}
         runtime/ben10/ben10_hle_modules.cpp
         runtime/ben10/ben10_hle_services.cpp
+        runtime/ben10/psp_ge_hle_renderer.cpp
     )
     target_compile_features(ben10_psp_hle_core PUBLIC cxx_std_20)
     target_include_directories(ben10_psp_hle_core PUBLIC
         "${BEN10_P3P3DS_ROOT}/core/include"
         "${BEN10_P3P3DS_ROOT}/recomp/PSPRecomp/include"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/ben10"
+        "${CMAKE_CURRENT_SOURCE_DIR}/3ds-test/source"
     )
     target_link_libraries(ben10_psp_hle_core PUBLIC psprecomp_core)
 
@@ -100,6 +102,9 @@ add_library(ben10_ge_core STATIC
 )
 target_include_directories(ben10_ge_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/3ds-test/source")
 target_link_libraries(ben10_ge_core PUBLIC m)
+if(TARGET ben10_psp_hle_core)
+    target_link_libraries(ben10_psp_hle_core PUBLIC ben10_ge_core)
+endif()
 
 # Portable Allegrex integer interpreter plus the PSP-memory-backed GE runtime.
 add_library(ben10_allegrex_core STATIC
