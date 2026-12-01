@@ -82,18 +82,39 @@ if(BEN10_BUILD_REUSABLE_PSP_HLE)
 endif()
 
 
-# Portable Allegrex integer interpreter foundation. Kept independent of the
-# 3DS demo and the P3P3DS runner until memory-map/ABI validation is complete.
+# Portable GE CPU frontend. The Citro3D sink remains a 3DS-only target; this
+# library can execute display lists against the same PspMemory used by Allegrex.
+add_library(ben10_ge_core STATIC
+    3ds-test/source/poe_ge_exec.c
+    3ds-test/source/poe_ge_address.c
+    3ds-test/source/poe_ge_state.c
+    3ds-test/source/poe_ge_vertex.c
+    3ds-test/source/poe_ge_float.c
+    3ds-test/source/poe_ge_matrix.c
+    3ds-test/source/poe_psp_gum.c
+    3ds-test/source/poe_ge_pipeline.c
+    3ds-test/source/poe_ge_primitive.c
+    3ds-test/source/poe_ge_transform.c
+    3ds-test/source/poe_ge_morph.c
+    3ds-test/source/poe_ge_texture.c
+)
+target_include_directories(ben10_ge_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/3ds-test/source")
+target_link_libraries(ben10_ge_core PUBLIC m)
+
+# Portable Allegrex integer interpreter plus the PSP-memory-backed GE runtime.
 add_library(ben10_allegrex_core STATIC
     runtime/ben10/allegrex_core.cpp
     runtime/ben10/psp_memory.cpp
     runtime/ben10/psp_machine.cpp
     runtime/ben10/psp_runtime_extensions.cpp
+    runtime/ben10/psp_ge_runtime.cpp
 )
 target_compile_features(ben10_allegrex_core PUBLIC cxx_std_17)
 target_include_directories(ben10_allegrex_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/ben10"
+    "${CMAKE_CURRENT_SOURCE_DIR}/3ds-test/source"
 )
+target_link_libraries(ben10_allegrex_core PUBLIC ben10_ge_core)
 
 include(CTest)
 if(BUILD_TESTING)
@@ -115,4 +136,8 @@ if(BUILD_TESTING)
     add_executable(ben10_psp_runtime_package_test tests/psp_runtime_package_test.cpp)
     target_link_libraries(ben10_psp_runtime_package_test PRIVATE ben10_allegrex_core)
     add_test(NAME ben10_psp_runtime_package_test COMMAND ben10_psp_runtime_package_test)
+
+    add_executable(ben10_psp_ge_runtime_test tests/psp_ge_runtime_test.cpp)
+    target_link_libraries(ben10_psp_ge_runtime_test PRIVATE ben10_allegrex_core)
+    add_test(NAME ben10_psp_ge_runtime_test COMMAND ben10_psp_ge_runtime_test)
 endif()

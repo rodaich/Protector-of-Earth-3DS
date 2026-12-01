@@ -23,7 +23,9 @@ typedef struct {
  PoeGeEventFn on_event;
  PoeGeMemoryReadFn read_memory;
  PoeGePipelineTriangleFn on_triangle;
- void *pipeline_user;
+ void *pipeline_user; /* legacy shared callback context */
+ void *memory_user;
+ void *triangle_user;
  PoeGeCommandFn on_command;
  void *user;
  uint32_t start_address;
