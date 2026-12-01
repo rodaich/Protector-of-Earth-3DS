@@ -32,6 +32,7 @@ int main() {
     std::uint32_t bss = 1;
     assert(machine.memory().read32(0x08804014u, bss) && bss == 0u);
     assert(machine.start(0x08804000u));
+    assert(machine.cpu().gpr[28] == 0u && machine.cpu().gpr[29] == 0u);
     machine.cpu().gpr[4] = 0x08804100u;
     assert(machine.run(3) == Fault::None);
     std::uint32_t stored = 0;
@@ -79,6 +80,17 @@ int main() {
     assert(unhandled_machine.start(0x08807000u));
     assert(unhandled_machine.step() == Fault::Syscall);
     assert(unhandled_machine.cpu().fault_pc == 0x08807000u);
+    // Explicit PSP startup context initializes $gp/$sp and validates alignment.
+    PspMachine context_machine;
+    assert(context_machine.load_segment(0x08808000u, bytes, sizeof(words), sizeof(words)));
+    assert(context_machine.load_segment(0x08809000u, data_bytes, sizeof(data_word), sizeof(data_word), 0u));
+    assert(!context_machine.start(0x08808000u, 0x0A000000u, 0x08810000u));
+    assert(!context_machine.start(0x08808000u, 0x08809000u, 0x08810004u));
+    assert(!context_machine.start(0x08808000u, 0x08809000u, 0x0A000000u));
+    assert(context_machine.start(0x08808000u, 0x08809000u, 0x08810000u));
+    assert(context_machine.cpu().gpr[28] == 0x08809000u);
+    assert(context_machine.cpu().gpr[29] == 0x08810000u);
+
     assert(!machine.start(0x0A000000u));    // unmapped entry rejected
     assert(!machine.load_segment(0x08806000u, bytes, sizeof(words), 2));
     assert(!machine.load_segment(0x08806000u, nullptr, 0, 0));
