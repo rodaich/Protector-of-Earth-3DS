@@ -181,7 +181,7 @@ class Ben10BuilderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "BOOT.BIN"
             data = bytearray(52 + 32 + 12)
-            data[:4] = b"\\x7fELF"
+            data[:4] = b"\x7fELF"
             data[4] = 1  # ELF32
             data[5] = 1  # little-endian
             struct.pack_into("<H", data, 18, 8)  # EM_MIPS
