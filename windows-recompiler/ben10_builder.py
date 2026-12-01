@@ -245,10 +245,7 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
     if not devkitpro:
         raise BuilderError("devkitPro was not found. Install devkitPro with the Nintendo 3DS development tools (3ds-dev).")
     source_root = _find_builder_source(output)
-    # Prefer the CMake shipped with devkitPro/MSYS2. A native Linux CMake
-    # found earlier on PATH can misinterpret Windows drive paths as relative
-    # paths (for example /home/.../C:/Users/...), producing a misleading
-    # "source directory does not exist" error.
+    # Select a CMake executable that matches the active host environment.
     bundled_cmake = (
         devkitpro / "msys2" / "mingw64" / "bin" / "cmake.exe",
         devkitpro / "msys2" / "usr" / "bin" / "cmake.exe",
@@ -268,6 +265,7 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
     if cmake is None:
         raise BuilderError("CMake was not found. Install CMake and ensure it is on PATH.")
 
+    toolchain = devkitpro / "cmake" / "3DS.cmake"
     # Fail early instead of letting a POSIX CMake silently prepend its
     # working directory to Windows-style paths.
     import re
@@ -290,7 +288,6 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
             "No Linux/WSL, instale o pacote devkitPro para Linux (3ds-dev); uma instalação "
             "Windows com arm-none-eabi-gcc.exe não pode ser usada pelo CMake Linux."
         )
-    toolchain = devkitpro / "cmake" / "3DS.cmake"
     if not toolchain.is_file():
         raise BuilderError(f"devkitPro 3DS CMake toolchain is missing: {toolchain}")
 
