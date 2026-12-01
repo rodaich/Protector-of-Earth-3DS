@@ -9,8 +9,8 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "windows-recompiler"))
-from ben10_builder import (BuilderError, find_bundled_recompiler,
-                             parse_param_sfo, safe_extract_sdk)
+from ben10_builder import (BuilderError, build_native_3ds, find_bundled_recompiler,
+                             parse_param_sfo, safe_extract_sdk, sha256)
 
 
 def make_sfo():
@@ -63,6 +63,76 @@ class Ben10BuilderTests(unittest.TestCase):
             tool.write_bytes(b"MZ")
             with patch("ben10_builder.sys.executable", str(executable)):
                 self.assertEqual(find_bundled_recompiler(), tool.resolve())
+
+
+    def test_native_builder_builds_game_3dsx_target_from_matching_iso_aot_only(self):
+        from types import SimpleNamespace
+        import json
+        import hashlib
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            devkit = root / "devkitPro"
+            (devkit / "cmake").mkdir(parents=True)
+            (devkit / "cmake" / "3DS.cmake").write_text("# toolchain")
+            (devkit / "devkitARM").mkdir()
+            source = root / "source"
+            (source / "platform" / "3ds-ben10").mkdir(parents=True)
+            cmake = root / "cmake.exe"
+            cmake.write_bytes(b"cmake")
+            iso = root / "Ben10.iso"
+            iso.write_bytes(b"selected-user-iso")
+            boot = root / "BOOT.BIN"
+            boot.write_bytes(b"selected-iso-boot-elf")
+            output = root / "output"
+            aot = output / "aot-generated"
+            aot.mkdir(parents=True)
+            (aot / "generated_registry.cpp").write_text("// registry")
+            (aot / "generated_unit_000.cpp").write_text("// game AOT")
+            (aot / "auto_codegen_report.json").write_text(json.dumps({
+                "input_elf_sha256": sha256(boot),
+                "mode": "automatic_global_cfg"
+            }))
+
+            calls = []
+            def fake_run(command, **kwargs):
+                calls.append(command)
+                if "--build" in command:
+                    build_dir = Path(command[command.index("--build") + 1])
+                    (build_dir / "Ben10-Protector-of-Earth.3dsx").write_bytes(b"GAME-3DSX")
+                    (build_dir / "Ben10-Protector-of-Earth.elf").write_bytes(b"GAME-ELF")
+                    (build_dir / "ben10.smdh").write_bytes(b"GAME-SMDH")
+                return SimpleNamespace(returncode=0)
+
+            with patch("ben10_builder._find_devkitpro", return_value=devkit), \\
+                 patch("ben10_builder._find_builder_source", return_value=source), \\
+                 patch("ben10_builder.shutil.which", side_effect=lambda name, path=None: str(cmake) if name == "cmake" else None), \\
+                 patch("ben10_builder.subprocess.run", side_effect=fake_run):
+                result = build_native_3ds(aot, iso, boot, output)
+
+            build_call = next(call for call in calls if "--build" in call)
+            self.assertIn("ben10_native_3dsx", build_call)
+            self.assertEqual(Path(result["artifact_3dsx"]).read_bytes(), b"GAME-3DSX")
+            self.assertTrue(Path(result["provenance_report"]).is_file())
+            provenance = json.loads(Path(result["provenance_report"]).read_text())
+            self.assertEqual(provenance["boot_elf_sha256"], hashlib.sha256(boot.read_bytes()).hexdigest())
+            self.assertEqual(provenance["source_iso_sha256"], hashlib.sha256(iso.read_bytes()).hexdigest())
+            self.assertEqual(provenance["cmake_target"], "ben10_native_3dsx")
+
+    def test_native_builder_rejects_aot_generated_from_another_iso(self):
+        import json
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            aot = root / "aot"
+            aot.mkdir()
+            boot = root / "BOOT.BIN"
+            boot.write_bytes(b"this-iso-boot")
+            (aot / "auto_codegen_report.json").write_text(json.dumps({
+                "input_elf_sha256": "wrong-hash"
+            }))
+            with patch("ben10_builder._find_devkitpro", return_value=root):
+                with self.assertRaisesRegex(BuilderError, "does not match BOOT.BIN"):
+                    build_native_3ds(aot, root / "game.iso", boot, root / "out")
 
     def test_rejects_sdk_archive_without_recompiler(self):
         with tempfile.TemporaryDirectory() as directory:
