@@ -472,11 +472,11 @@ def _classify_vfpu_candidate(word: int) -> str:
 
 
 def audit_vfpu_candidates(elf_path: Path, sample_limit: int = 128) -> dict[str, Any]:
-    """Inventory executable COP2-class words in a PSP ELF/PRX.
+    """Inventory coarse VFPU instruction-family candidates in executable ELF segments.
 
-    Allegrex VFPU instructions share the COP2 primary opcode with transfer and
-    control instructions. This is deliberately a candidate inventory, not a
-    claim that every matching word is VFPU or that any opcode is implemented.
+    This classifies the major opcode/sub-opcode families used by Allegrex VFPU.
+    It does not decode register lanes, prefixes, or instruction semantics and
+    must not be treated as a complete disassembly or implementation audit.
     """
     data = elf_path.read_bytes()
     if len(data) < 52 or data[:4] != b"\x7fELF":
