@@ -7,7 +7,7 @@ Continuar o projeto de portabilidade nativa de **BEN 10: Protector of Earth (PSP
 - Repositório: https://github.com/rodaich/Protector-of-Earth-3DS
 - Branch de trabalho: `builder/ben10-native-builder`
 - PR: https://github.com/rodaich/Protector-of-Earth-3DS/pull/2
-- Commit de referência ao gerar este pacote: `94608f815d69c4d72fd0b92e2b96efe598e4b707`
+- Commit de referência ao gerar este pacote: `3c3b26430b6b2cd7e3fc5cf0ddd74787a273d71a`
 - Usuário possui New Nintendo 3DS XL com Luma3DS.
 - devkitPro/devkitARM instalados no PC Windows.
 - Harness homebrew 3DS já foi compilado e executado no console. O harness é apenas teste de UI/comandos, NÃO é o jogo.
@@ -42,6 +42,14 @@ Continuar o projeto de portabilidade nativa de **BEN 10: Protector of Earth (PSP
 - B10P é pacote de segmentos relocados para memória de convidado, não executável independente, não emulador, não CIA e não prova de jogabilidade.
 - Load base, ABI de inicialização do módulo, imports, stack e estado PSP real ainda precisam ser validados.
 
+## Atualização GE integrada (2026-12-01)
+- Integrado o arquivo poe_ge_matrix_integration.zip fornecido pelo usuário: comandos WORLD/VIEW/PROJ/TGEN/BONE decodificados, matrizes 4x3/4x4 e dirty/overflow diagnostics.
+- O executor pode disparar o pipeline CPU em PRIM triangular e agrega contadores de vértices/triângulos; leitura de memória PSP e callback de triângulo continuam sendo fornecidos pelo runtime.
+- Pesos PSP são decodificados como unsigned: u8 / 128 e u16 / 32768.
+- Skinning CPU aplica até oito matrizes bone a posição e normal antes de MVP. A ordem segue a documentação PPSSPP, mas a precisão GE float24 ainda não foi reproduzida bit a bit.
+- Testes host incluem blend de duas bones, matrix state, executor->PRIM e clipping.
+- Isso ainda não é backend Citro3D e não demonstra gameplay real.
+- Validação confirmada em commits anteriores: PSPRecomp e Windows Builder passaram em e567d89; consulte os workflows da branch para o commit mais recente.
 ## Requisitos de interface 3DS
 - Tela superior: gameplay sem HUD sobreposto.
 - Tela inferior: vida, energia, contadores/recursos e seletor circular do Omnitrix.
@@ -53,7 +61,7 @@ Continuar o projeto de portabilidade nativa de **BEN 10: Protector of Earth (PSP
 2. **HLE:** selecionar somente imports efetivamente presentes no executável e necessários no caminho de boot. Implementar handlers com ABI, estruturas de memória, códigos de erro e semântica corretos. Imports desconhecidos devem parar com diagnóstico claro; nunca retornar sucesso genérico.
 3. **Threads:** integrar scheduler com contexto completo da CPU (GPR, HI/LO, PC, delay slot, CP0 e estado VFPU), stacks e continuations. O scheduler isolado atual não troca contexto de CPU e não substitui ThreadMan. Respeitar callbacks e chamadas bloqueantes.
 4. **VFPU:** implementar decodificador Allegrex VFPU com mapeamento real de registradores, prefixes S/T/D, swizzles, operações escalares/vetoriais/matrizes e flags/saturação conforme PSP. Adicionar testes por opcode e fixtures independentes.
-5. **GE → PICA200:** conectar display-list executor, state, VTYPE/vertex pipeline, transform/clipping e batches ao backend Citro3D. Implementar texturas/CLUT, filtros, wrap, combiners, blend/depth/culling e validação visual por capturas de referência.
+5. **GE → PICA200:** implementar through-mode, texgen/TGEN e estado scissor/depth; decodificar texturas/CLUT, filtros, wrap, combiners, blend/depth/culling; criar submissão Citro3D e validar capturas de referência.
 
 ## Regras de engenharia
 - Antes de editar, inspecionar os arquivos e testes atuais; não sobrescrever implementações existentes por versões simplificadas.
