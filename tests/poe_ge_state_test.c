@@ -30,6 +30,7 @@ int main(void){
  assert(poe_ge_state_command(&s,&a,0xD6u,0x12345u)==POE_GE_STATE_OK);
  assert(poe_ge_state_command(&s,&a,0xD7u,0xABCDEu)==POE_GE_STATE_OK);
  assert(s.depth_range_valid&&s.near_z==0x2345u&&s.far_z==0xBCDEu);
+ poe_ge_address_reset(&a);
  assert(poe_ge_state_command(&s,&a,0xA0u,0x12345Fu)==POE_GE_STATE_OK);
  assert(poe_ge_state_command(&s,&a,0xA8u,0x120u)==POE_GE_STATE_OK);
  assert(poe_ge_state_command(&s,&a,0xB8u,0x305u)==POE_GE_STATE_OK);
