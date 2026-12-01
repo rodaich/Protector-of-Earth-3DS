@@ -82,7 +82,7 @@ int main(void){
    ge.vertex_address=0x2000u;ge.has_vertex_address=1;ge.vertex_type=3u<<7;ge.has_vertex_type=1;
    assert(poe_ge_vertex_layout(ge.vertex_type,&ge.vertex_layout)==POE_GE_VERTEX_OK);ge.vertex_layout_valid=1;
    ge.viewport.scale_x=100;ge.viewport.scale_y=100;ge.viewport.scale_z=0.5f;
-   ge.viewport.offset_x=160;ge.viewport.offset_y=120;ge.viewport.offset_z=0.5f;ge.viewport_valid=1;
+   ge.viewport.offset_x=160;ge.viewport.offset_y=120;ge.viewport.offset_z=0.5f;ge.viewport_valid_mask=0x3Fu;ge.viewport_valid=1;
    m.words[0]=0x04030003u;m.words[1]=0x0C000000u;poe_ge_address_reset(&address);
    c.read_memory=read_memory;c.on_triangle=triangle;c.pipeline_user=&m;c.max_commands=4;
    assert(poe_ge_execute_display_list(&c,&r)==POE_GE_EXEC_OK);
