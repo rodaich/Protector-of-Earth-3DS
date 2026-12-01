@@ -29,6 +29,8 @@ int main() {
     assert(!machine.start(0x08805000u)); // mapped data is not executable
     assert(!machine.load_segment(0x08804004u, bytes, sizeof(words) - 4,
                                  sizeof(words) - 4)); // overlapping PT_LOAD rejected
+    assert(!machine.load_segment(0x88804000u, bytes, sizeof(words), sizeof(words),
+                                PspMachine::kSegmentExecutable)); // KSEG0 alias overlap
     std::uint32_t bss = 1;
     assert(machine.memory().read32(0x08804014u, bss) && bss == 0u);
     assert(machine.start(0x08804000u));
@@ -95,6 +97,36 @@ int main() {
     assert(context_machine.start(0x08808000u, 0x08809000u, 0x08810000u));
     assert(context_machine.cpu().gpr[28] == 0x08809000u);
     assert(context_machine.cpu().gpr[29] == 0x08810000u);
+
+    // The guest may enter the same loaded code through its KSEG0 alias.
+    PspMachine alias_machine;
+    assert(alias_machine.load_segment(0x0880A000u, bytes, sizeof(words), sizeof(words)));
+    assert(alias_machine.start(0x8880A000u));
+    assert(alias_machine.cpu().pc == 0x8880A000u);
+    assert(alias_machine.step() == Fault::None);
+
+    // Batch module handoff: all PT_LOAD ranges, entry, GP and SP are validated
+    // before the machine mutates guest memory.
+    PspMachine module_machine;
+    const PspMachine::SegmentImage module_segments[] = {
+        {0x0880B000u, bytes, sizeof(words), sizeof(words) + 16,
+         PspMachine::kSegmentExecutable},
+        {0x0880C000u, data_bytes, sizeof(data_word), sizeof(data_word), 0u},
+    };
+    assert(module_machine.load_module(module_segments, 2, 0x0880B000u,
+                                      0x0880C000u, 0x0880D000u));
+    assert(module_machine.cpu().pc == 0x0880B000u);
+    assert(module_machine.cpu().gpr[28] == 0x0880C000u);
+    assert(module_machine.cpu().gpr[29] == 0x0880D000u);
+    assert(module_machine.memory().read32(0x0880B014u, bss) && bss == 0u);
+    PspMachine invalid_module;
+    const PspMachine::SegmentImage alias_overlap[] = {
+        {0x0880E000u, bytes, sizeof(words), sizeof(words), PspMachine::kSegmentExecutable},
+        {0x8880E000u, data_bytes, sizeof(data_word), sizeof(data_word), 0u},
+    };
+    assert(!invalid_module.load_module(alias_overlap, 2, 0x0880E000u, 0u, 0u));
+    std::uint32_t untouched = 1u;
+    assert(invalid_module.memory().read32(0x0880E000u, untouched) && untouched == 0u);
 
     assert(!machine.start(0x0A000000u));    // unmapped entry rejected
     assert(!machine.load_segment(0x08806000u, bytes, sizeof(words), 2));
