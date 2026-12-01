@@ -28,7 +28,6 @@ public:
             if (a.clipped || b.clipped || c.clipped) return;
             const auto va = convert(a), vb = convert(b), vc = convert(c);
             sink_(sink_user_, &va, &vb, &vc);
-            ++stats_.triangles;
         };
         switch (prim) {
         case p3p3ds::ge::Prim::Triangles:
@@ -71,7 +70,6 @@ private:
     PspGeHleStateCallback state_callback_{};
     void *state_user_{};
     std::vector<p3p3ds::ge::ScreenVertex> vertices_;
-    p3p3ds::ge::DrawStats stats_{};
 };
 }
 void install_psp_ge_hle_renderer(p3p3ds::KernelState &kernel,
