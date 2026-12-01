@@ -3,7 +3,8 @@
 #include "p3p3ds/ge/renderer.hpp"
 #include "p3p3ds/kernel_state.hpp"
 #include "psp_ge_hle_types.hpp"
-#include <cstdint>\n#include <memory>
+#include <cstdint>
+#include <memory>
 #include <vector>
 namespace psprecomp { class GuestMemory; }
 namespace p3p3ds::ge { struct GeRegisters; }
