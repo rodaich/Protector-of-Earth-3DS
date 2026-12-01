@@ -89,7 +89,9 @@ class BuilderApp(tk.Tk):
                          f"{aot.get('import_wrappers')} wrappers de importação.\n")
             native = report.get("native_3ds_build") or {}
             if native.get("artifact_3dsx"):
-                text += f"3DSX ARM11: {native['artifact_3dsx']}\n"
+                text += f"3DSX ARM11 do jogo: {native['artifact_3dsx']}\n"
+                text += f"Proveniência/hash da ISO e BOOT.BIN: {native.get('provenance_report')}\n"
+                text += "Copie para o SD a mesma ISO selecionada no Builder; o 3DSX não contém os arquivos da ISO.\n"
             elif native.get("error"):
                 text += f"Build 3DS: {native['error']}\\nLog: {native.get('build_log')}\n"
             text += "CIA: aguardando validação do primeiro boot no console.\n"
