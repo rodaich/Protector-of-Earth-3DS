@@ -88,6 +88,58 @@ std::string find_iso() {
     return {};
 }
 
+std::uint32_t read_le32(const std::vector<std::uint8_t> &data, std::size_t offset) {
+    if (offset > data.size() || data.size() - offset < 4u)
+        throw std::runtime_error("Truncated PARAM.SFO integer field.");
+    return static_cast<std::uint32_t>(data[offset]) |
+        (static_cast<std::uint32_t>(data[offset + 1u]) << 8u) |
+        (static_cast<std::uint32_t>(data[offset + 2u]) << 16u) |
+        (static_cast<std::uint32_t>(data[offset + 3u]) << 24u);
+}
+
+void validate_disc_id(const std::shared_ptr<p3p3ds::vfs::IsoFileSystem> &iso) {
+    const auto source = iso->open("PSP_GAME/PARAM.SFO");
+    const auto data = read_source(source);
+    if (data.size() < 20u || data[0] != 0u || data[1] != 'P' ||
+        data[2] != 'S' || data[3] != 'F')
+        throw std::runtime_error("PARAM.SFO is missing or malformed.");
+    const std::uint32_t key_table = read_le32(data, 8u);
+    const std::uint32_t value_table = read_le32(data, 12u);
+    const std::uint32_t count = read_le32(data, 16u);
+    if (count > 4096u || 20u + static_cast<std::uint64_t>(count) * 16u > data.size() ||
+        key_table >= data.size() || value_table > data.size())
+        throw std::runtime_error("PARAM.SFO table offsets are invalid.");
+    std::string disc_id;
+    for (std::uint32_t i = 0; i < count; ++i) {
+        const std::size_t entry = 20u + static_cast<std::size_t>(i) * 16u;
+        const std::uint16_t key_offset = static_cast<std::uint16_t>(data[entry]) |
+            static_cast<std::uint16_t>(data[entry + 1u] << 8u);
+        const std::uint32_t value_size = read_le32(data, entry + 4u);
+        const std::uint32_t value_offset = read_le32(data, entry + 12u);
+        const std::size_t key_at = static_cast<std::size_t>(key_table) + key_offset;
+        if (key_at >= data.size() || key_at >= value_table) continue;
+        std::size_t key_end = key_at;
+        while (key_end < value_table && data[key_end] != 0u) ++key_end;
+        if (key_end == value_table) continue;
+        const std::string key(reinterpret_cast<const char *>(data.data() + key_at), key_end - key_at);
+        if (key != "DISC_ID") continue;
+        const std::size_t value_at = static_cast<std::size_t>(value_table) + value_offset;
+        if (value_at > data.size() || value_size > data.size() - value_at)
+            throw std::runtime_error("PARAM.SFO DISC_ID value is out of bounds.");
+        const auto end = std::find(data.begin() + static_cast<std::ptrdiff_t>(value_at),
+                                   data.begin() + static_cast<std::ptrdiff_t>(value_at + value_size), 0u);
+        disc_id.assign(reinterpret_cast<const char *>(data.data() + value_at),
+                       static_cast<std::size_t>(end - (data.begin() + static_cast<std::ptrdiff_t>(value_at))));
+        break;
+    }
+    disc_id.erase(std::remove(disc_id.begin(), disc_id.end(), '-'), disc_id.end());
+    std::transform(disc_id.begin(), disc_id.end(), disc_id.begin(),
+        [](unsigned char ch) { return static_cast<char>(std::toupper(ch)); });
+    if (disc_id != "ULUS10307")
+        throw std::runtime_error("Wrong ISO: expected DISC_ID ULUS-10307, found " +
+                                 (disc_id.empty() ? std::string("<missing>") : disc_id) + ".");
+}
+
 std::vector<std::uint8_t> read_source(const std::shared_ptr<const p3p3ds::vfs::Source> &source) {
     if (!source || source->size() == 0u || source->size() > 64u * 1024u * 1024u)
         throw std::runtime_error("BOOT.BIN is missing or exceeds the 64 MiB safety limit.");
@@ -151,6 +203,7 @@ int main() {
         const std::string iso_path = find_iso();
         if (iso_path.empty()) throw std::runtime_error("No .iso found. Copy your legally dumped ULUS10307 ISO into sdmc:/3ds/ben10/.");
         auto iso = std::make_shared<p3p3ds::vfs::IsoFileSystem>(iso_path);
+        validate_disc_id(iso);
         const auto boot_source = iso->open("PSP_GAME/SYSDIR/BOOT.BIN");
         auto elf = psprecomp::Elf32Image::from_bytes(read_source(boot_source), "PSP_GAME/SYSDIR/BOOT.BIN");
         if (!elf.is_psp_prx()) throw std::runtime_error("BOOT.BIN is not an ELF32 PSP PRX (type 0xFFA0).");
