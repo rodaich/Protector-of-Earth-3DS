@@ -238,11 +238,14 @@ int main() {
         std::printf("Imports: %lu\n", static_cast<unsigned long>(kernel.modules().host_imports().size()));
         std::printf("Renderer: GE HLE -> PICA200 (top screen)\n");
         std::printf("START+SELECT exits.\n\n");
+        write_boot_report("runtime-starting", "AOT/HLE/GE initialized.", &ge_context);
         try { runtime.run(entry, ~0ull); }
         catch (const psprecomp::FrontierHalt &) {}
         if (frame_open) poe_ge_c3d_end_frame(&renderer);
         std::printf("\nRuntime stopped: %s\n", runtime.stop_reason().c_str());
+        write_boot_report("runtime-stopped", runtime.stop_reason().c_str(), &ge_context);
     } catch (const std::exception &e) {
+        write_boot_report("boot-error", e.what(), &ge_context);
         std::printf("\nBOOT ERROR: %s\n", e.what());
         wait_for_exit("The game did not reach the guest runtime.");
     }
