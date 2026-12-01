@@ -5,6 +5,14 @@
 
 using namespace ben10::allegrex;
 
+static bool test_syscall(void *user, Cpu *cpu, std::uint32_t code) {
+    auto *calls = static_cast<unsigned *>(user);
+    if (code != 0x12345u || !cpu || !calls) return false;
+    ++*calls;
+    cpu->gpr[2] = 0xB10u;
+    return true;
+}
+
 int main() {
     PspMachine machine;
     // addiu r2,r0,42 ; addiu r3,r2,1 ; sw r3,0(r4) ; loop: j loop ; nop
@@ -30,6 +38,26 @@ int main() {
     assert(machine.memory().read32(0x08804100u, stored) && stored == 43u);
     assert(machine.cpu().gpr[2] == 42u && machine.cpu().gpr[3] == 43u);
     assert(machine.run(10) == Fault::None); // loop remains within budget
+
+    // A handled syscall advances past the instruction and updates guest state.
+    PspMachine syscall_machine;
+    const std::uint32_t syscall_word = (0x12345u << 6) | 0x0Cu;
+    assert(syscall_machine.load_segment(0x08806000u,
+        reinterpret_cast<const std::uint8_t *>(&syscall_word), 4, 4));
+    assert(syscall_machine.start(0x08806000u));
+    unsigned syscall_count = 0;
+    syscall_machine.set_syscall_handler(&test_syscall, &syscall_count);
+    assert(syscall_machine.step() == Fault::None);
+    assert(syscall_count == 1u && syscall_machine.cpu().gpr[2] == 0xB10u);
+    assert(syscall_machine.cpu().pc == 0x08806004u);
+
+    // An unhandled syscall remains a visible guest trap.
+    PspMachine unhandled_machine;
+    assert(unhandled_machine.load_segment(0x08807000u,
+        reinterpret_cast<const std::uint8_t *>(&syscall_word), 4, 4));
+    assert(unhandled_machine.start(0x08807000u));
+    assert(unhandled_machine.step() == Fault::Syscall);
+    assert(unhandled_machine.cpu().fault_pc == 0x08807000u);
     assert(!machine.start(0x0A000000u));    // unmapped entry rejected
     assert(!machine.load_segment(0x08806000u, bytes, sizeof(words), 2));
     assert(!machine.load_segment(0x08806000u, nullptr, 0, 0));
