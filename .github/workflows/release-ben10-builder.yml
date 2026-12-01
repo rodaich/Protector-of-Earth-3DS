@@ -84,7 +84,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Path README.md,CMakeLists.txt,.gitmodules, .github/workflows,platform,windows-recompiler,tools,profiles,docs,tests,3ds-test,runtime,third_party/P3P3DS,third_party/psp-nid-db -DestinationPath dist/Ben10-3DS-Builder-Source.zip -Force
+          Compress-Archive -Path README.md,CMakeLists.txt,.gitmodules,.github/workflows,platform,windows-recompiler,tools,profiles,docs,tests,3ds-test,runtime,third_party/P3P3DS,third_party/psp-nid-db -DestinationPath dist/Ben10-3DS-Builder-Source.zip -Force
           Copy-Item "$env:RUNNER_TEMP\Ben10-HLE-Coverage.json" dist/Ben10-HLE-Coverage.json
           @"
           Ben 10 Native 3DS Builder v0.2.6-prealpha
