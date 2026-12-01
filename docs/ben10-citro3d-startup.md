@@ -13,14 +13,14 @@ render target:
 ```cpp
 PoeGeC3DRenderer ge_renderer{};
 if (!poe_ge_c3d_init(&ge_renderer, 65536)) {
-    // Fail startup cleanly; do not install an uninitialized PICA sink.
+    return false; // Fail startup cleanly; do not install an uninitialized PICA sink.
 }
 ben10::PspGeC3DStartupContext ge_context{};
 ge_context.renderer = &ge_renderer;
 ge_context.target_width = 400;
 ge_context.target_height = 240;
 ge_context.depth_test = 1;
-ben10::register_psp_hle_modules_citro3d(runtime, kernel, ge_context);
+if (!ben10::register_psp_hle_modules_citro3d(runtime, kernel, ge_context)) return false;
 ```
 
 The helper registers the reusable PSP HLE modules and installs
