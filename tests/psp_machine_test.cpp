@@ -84,6 +84,7 @@ int main() {
     PspMachine context_machine;
     assert(context_machine.load_segment(0x08808000u, bytes, sizeof(words), sizeof(words)));
     assert(context_machine.load_segment(0x08809000u, data_bytes, sizeof(data_word), sizeof(data_word), 0u));
+    assert(!context_machine.start(0x08808000u, 0x04000010u, 0x08810000u)); // GP cannot point to VRAM
     assert(!context_machine.start(0x08808000u, 0x0A000000u, 0x08810000u));
     assert(!context_machine.start(0x08808000u, 0x08809000u, 0x08810004u));
     assert(!context_machine.start(0x08808000u, 0x08809000u, 0x0A000000u));
