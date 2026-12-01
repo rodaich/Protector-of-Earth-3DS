@@ -14,8 +14,8 @@ int main() {
     PspGeRuntime ge(machine);
     constexpr std::uint32_t list=0x08001000, verts=0x08002000;
     const std::array<float,9> xyz={-0.5f,-0.5f,0.0f,0.5f,-0.5f,0.0f,0.0f,0.5f,0.0f};
-    const std::array<std::uint32_t,12> dl={
-        cmd(0x01,0x002000), cmd(0x12,3u<<7),
+    const std::array<std::uint32_t,13> dl={
+        cmd(0x10,0x00080000), cmd(0x01,0x002000), cmd(0x12,3u<<7),
         cmd(0x42,0x3F8000),cmd(0x43,0x3F8000),cmd(0x44,0x3F8000),
         cmd(0x45,0),cmd(0x46,0),cmd(0x47,0),
         cmd(0x04,(3u<<16)|3u),cmd(0x0C,0),
