@@ -88,6 +88,8 @@ std::string find_iso() {
     return {};
 }
 
+std::vector<std::uint8_t> read_source(const std::shared_ptr<const p3p3ds::vfs::Source> &source);
+
 std::uint32_t read_le32(const std::vector<std::uint8_t> &data, std::size_t offset) {
     if (offset > data.size() || data.size() - offset < 4u)
         throw std::runtime_error("Truncated PARAM.SFO integer field.");
