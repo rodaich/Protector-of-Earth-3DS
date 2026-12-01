@@ -40,3 +40,17 @@ basic instruction execution and rejection of invalid/empty segments.
 The PSPRecomp workflow builds `ben10_psp_machine_test` and runs it through
 CTest. Hardware or trusted PSP-reference validation is still required before
 claiming that the game boots.
+
+
+## Explicit PSP entry context
+
+The portable machine now has an overload accepting `entry`, `$gp` and `$sp`.
+The entry must still lie inside an executable loaded PT_LOAD segment. A nonzero
+GP must be mapped; a nonzero SP must be 8-byte aligned and have at least 16
+mapped bytes below it. On successful start, registers `$gp` (r28) and
+`$sp` (r29) are initialized. The legacy `start(entry)` path remains available
+and leaves both registers at zero so existing harness/tests are unchanged.
+
+The host-side loader must still supply title/firmware-validated GP and stack
+values. This API does not guess a stack layout or assert that the provisional
+Ben 10 load base is correct.
