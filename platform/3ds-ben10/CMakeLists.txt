@@ -119,3 +119,41 @@ ctr_generate_smdh(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ben10.smdh"
   DESCRIPTION "Native PSP recompilation for New Nintendo 3DS"
   AUTHOR "Ben10 PSP2CTR")
 ctr_create_3dsx(ben10_native SMDH "${CMAKE_CURRENT_BINARY_DIR}/ben10.smdh")
+
+# Optional CIA packaging. Requires a reviewed RSF and Project_CTR makerom.
+# This is deliberately not an ALL target: first-boot validation is a separate gate.
+set(BEN10_MAKEROM "" CACHE FILEPATH "Path to Project_CTR makerom executable")
+set(BEN10_RSF_FILE "" CACHE FILEPATH "Reviewed makerom RSF for this New 3DS application")
+set(BEN10_BANNER_FILE "" CACHE FILEPATH "Optional prebuilt BNR banner")
+set(BEN10_LOGO_FILE "" CACHE FILEPATH "Optional logo asset accepted by makerom")
+set(BEN10_CIA_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/Ben10-Protector-of-Earth.cia" CACHE FILEPATH "CIA output path")
+if(BEN10_MAKEROM AND BEN10_RSF_FILE)
+  if(NOT EXISTS "${BEN10_MAKEROM}")
+    message(FATAL_ERROR "BEN10_MAKEROM does not exist: ${BEN10_MAKEROM}")
+  endif()
+  if(NOT EXISTS "${BEN10_RSF_FILE}")
+    message(FATAL_ERROR "BEN10_RSF_FILE does not exist: ${BEN10_RSF_FILE}")
+  endif()
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  set(_ben10_cia_args
+    --elf "$<TARGET_FILE:ben10_native>"
+    --smdh "${CMAKE_CURRENT_BINARY_DIR}/ben10.smdh"
+    --rsf "${BEN10_RSF_FILE}"
+    --makerom "${BEN10_MAKEROM}"
+    --output "${BEN10_CIA_OUTPUT}"
+  )
+  if(BEN10_BANNER_FILE)
+    list(APPEND _ben10_cia_args --banner "${BEN10_BANNER_FILE}")
+  endif()
+  if(BEN10_LOGO_FILE)
+    list(APPEND _ben10_cia_args --logo "${BEN10_LOGO_FILE}")
+  endif()
+  add_custom_target(ben10_cia
+    COMMAND "${Python3_EXECUTABLE}" "${BEN10_ROOT}/tools/package_ben10_cia.py" ${_ben10_cia_args}
+    DEPENDS ben10_native
+    VERBATIM
+    COMMENT "Packaging Ben 10 ARM11 executable as CIA using the supplied RSF"
+  )
+else()
+  message(STATUS "CIA target disabled: set BEN10_MAKEROM and BEN10_RSF_FILE to enable explicit packaging.")
+endif()
