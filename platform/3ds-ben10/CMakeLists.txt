@@ -1,0 +1,112 @@
+cmake_minimum_required(VERSION 3.20)
+project(Ben10Native3DS LANGUAGES C CXX)
+
+if(NOT NINTENDO_3DS)
+  message(FATAL_ERROR "Configure with devkitPro's cmake/3DS.cmake toolchain")
+endif()
+
+get_filename_component(BEN10_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+set(BEN10_AOT_DIR "" CACHE PATH "Directory containing PSPRecomp generated_registry.cpp and generated_unit_*.cpp")
+set(BEN10_ISO_PATH "" CACHE FILEPATH "User-owned ULUS10307 ISO (used only as build provenance)")
+set(BEN10_LOAD_BASE "0x08804000" CACHE STRING "PSP PRX load base; must match PSPRecomp AOT generation")
+set(BEN10_AOT_OPT "-Os -fno-gcse -fno-schedule-insns -fno-schedule-insns2" CACHE STRING "AOT optimization flags")
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+if(NOT BEN10_AOT_DIR OR NOT EXISTS "${BEN10_AOT_DIR}/generated_registry.cpp" OR
+   NOT EXISTS "${BEN10_AOT_DIR}/generated_units.hpp")
+  message(FATAL_ERROR "Missing generated AOT. Run the Windows Builder first and set BEN10_AOT_DIR.")
+endif()
+file(GLOB BEN10_AOT_SOURCES CONFIGURE_DEPENDS "${BEN10_AOT_DIR}/generated_unit_*.cpp")
+if(NOT BEN10_AOT_SOURCES)
+  message(FATAL_ERROR "PSPRecomp emitted no generated_unit_*.cpp files.")
+endif()
+list(APPEND BEN10_AOT_SOURCES "${BEN10_AOT_DIR}/generated_registry.cpp")
+
+include("${BEN10_ROOT}/cmake/p3p3ds_sources.cmake")
+set(BEN10_CORE_SOURCES ${P3P3DS_CORE_SOURCES})
+list(REMOVE_ITEM BEN10_CORE_SOURCES
+  "core/src/hle/hle_modules.cpp"
+  "core/src/hle/modulemgr.cpp"
+)
+list(TRANSFORM BEN10_CORE_SOURCES PREPEND "${BEN10_ROOT}/")
+list(TRANSFORM PSPRECOMP_RUNTIME_SOURCES PREPEND "${BEN10_ROOT}/")
+
+add_compile_definitions(
+  PSPRECOMP_AOT_PRODUCTION_FASTPATHS=1
+  PSPRECOMP_NO_FRONTIER_DIAGNOSTICS=1
+  PSPRECOMP_CHAIN_NOINLINE=1
+  PSPRECOMP_AOT_ASSUME_NO_WRITE_WATCH=1
+  BEN10_PSP_LOAD_BASE=${BEN10_LOAD_BASE}
+)
+
+add_library(psprecomp_runtime STATIC ${PSPRECOMP_RUNTIME_SOURCES})
+target_include_directories(psprecomp_runtime PUBLIC "${BEN10_ROOT}/third_party/P3P3DS/recomp/PSPRecomp/include")
+target_compile_definitions(psprecomp_runtime PRIVATE PSPRECOMP_DIRECT_WINDOW_MAX=0x400000u)
+
+add_library(ben10_psp_core STATIC ${BEN10_CORE_SOURCES})
+target_include_directories(ben10_psp_core PUBLIC
+  "${BEN10_ROOT}/third_party/P3P3DS/core/include"
+  "${BEN10_ROOT}/third_party/P3P3DS/recomp/PSPRecomp/include"
+  "${BEN10_ROOT}/runtime/ben10"
+)
+target_link_libraries(ben10_psp_core PUBLIC psprecomp_runtime)
+
+add_library(ben10_ge_cpu STATIC
+  "${BEN10_ROOT}/3ds-test/source/poe_ge_address.c"
+  "${BEN10_ROOT}/3ds-test/source/poe_ge_state.c"
+  "${BEN10_ROOT}/3ds-test/source/poe_ge_float.c"
+  "${BEN10_ROOT}/3ds-test/source/poe_ge_vertex.c"
+  "${BEN10_ROOT}/3ds-test/source/poe_ge_matrix.c"
+  "${BEN10_ROOT}/3ds-test/source/poe_ge_pipeline.c"
+  "${BEN10_ROOT}/3ds-test/source/poe_ge_primitive.c"
+  "${BEN10_ROOT}/3ds-test/source/poe_ge_transform.c"
+  "${BEN10_ROOT}/3ds-test/source/poe_ge_morph.c"
+  "${BEN10_ROOT}/3ds-test/source/poe_ge_texture.c"
+)
+target_include_directories(ben10_ge_cpu PUBLIC "${BEN10_ROOT}/3ds-test/source")
+target_link_libraries(ben10_ge_cpu PUBLIC m)
+
+add_library(ben10_hle STATIC
+  "${BEN10_ROOT}/runtime/ben10/ben10_hle_modules.cpp"
+  "${BEN10_ROOT}/runtime/ben10/ben10_hle_services.cpp"
+  "${BEN10_ROOT}/runtime/ben10/psp_ge_hle_renderer.cpp"
+)
+target_include_directories(ben10_hle PUBLIC
+  "${BEN10_ROOT}/runtime/ben10"
+  "${BEN10_ROOT}/3ds-test/source"
+  "${BEN10_ROOT}/third_party/P3P3DS/core/include"
+  "${BEN10_ROOT}/third_party/P3P3DS/recomp/PSPRecomp/include"
+)
+target_link_libraries(ben10_hle PUBLIC ben10_psp_core ben10_ge_cpu)
+
+ctr_add_shader_library(ben10_ge_shader "${BEN10_ROOT}/3ds-test/source/poe_ge.v.pica"
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/poe_ge.shbin")
+dkp_add_embedded_binary_library(ben10_ge_shader_bin ben10_ge_shader)
+
+add_executable(ben10_native
+  main.cpp
+  "${BEN10_ROOT}/3ds-test/source/poe_ge_citro3d.c"
+  "${BEN10_ROOT}/3ds-test/source/psp_ge_c3d_hle_callback.cpp"
+  ${BEN10_AOT_SOURCES}
+)
+target_include_directories(ben10_native PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}"
+  "${BEN10_ROOT}/runtime/ben10"
+  "${BEN10_ROOT}/3ds-test/source"
+  "${BEN10_ROOT}/third_party/P3P3DS/core/include"
+  "${BEN10_ROOT}/third_party/P3P3DS/recomp/PSPRecomp/include"
+  "${BEN10_AOT_DIR}"
+)
+target_link_libraries(ben10_native PRIVATE
+  ben10_hle ben10_psp_core ben10_ge_cpu ben10_ge_shader_bin citro3d ctru m
+)
+separate_arguments(_ben10_aot_opt NATIVE_COMMAND "${BEN10_AOT_OPT}")
+set_source_files_properties(${BEN10_AOT_SOURCES} PROPERTIES COMPILE_OPTIONS "${_ben10_aot_opt}")
+set_target_properties(ben10_native PROPERTIES OUTPUT_NAME "Ben10-Protector-of-Earth")
+
+ctr_generate_smdh(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ben10.smdh"
+  NAME "Ben 10: Protector of Earth"
+  DESCRIPTION "Native PSP recompilation for New Nintendo 3DS"
+  AUTHOR "Ben10 PSP2CTR")
+ctr_create_3dsx(ben10_native SMDH "${CMAKE_CURRENT_BINARY_DIR}/ben10.smdh")
