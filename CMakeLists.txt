@@ -73,6 +73,12 @@ if(BEN10_BUILD_REUSABLE_PSP_HLE)
 
     message(STATUS "Ben 10 PSP HLE core enabled from pinned P3P3DS reusable modules.")
     message(STATUS "P3P3DS-specific HLE aggregator, ModuleMgr and title overrides are excluded.")
+
+    if(BUILD_TESTING)
+        add_executable(ben10_hle_services_test tests/ben10_hle_services_test.cpp)
+        target_link_libraries(ben10_hle_services_test PRIVATE ben10_psp_hle_core)
+        add_test(NAME ben10_hle_services_test COMMAND ben10_hle_services_test)
+    endif()
 endif()
 
 
