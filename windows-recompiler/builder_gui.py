@@ -18,6 +18,7 @@ class BuilderApp(tk.Tk):
         self.output = tk.StringVar(value=str(Path.cwd() / "Ben10_Builder_Output"))
         self.load_base = tk.StringVar(value="0x08804000")
         self.generate_aot = tk.BooleanVar(value=True)
+        self.build_3ds = tk.BooleanVar(value=True)
         self._build_ui()
 
     def _build_ui(self):
@@ -34,9 +35,11 @@ class BuilderApp(tk.Tk):
         ttk.Entry(row, textvariable=self.load_base, width=18).pack(side="left")
         ttk.Label(row, text="Base experimental; ainda não validada no jogo real.").pack(side="left", padx=8)
         ttk.Checkbutton(root, text="Gerar código AOT com PSPRecomp após a análise",
-                        variable=self.generate_aot).pack(anchor="w", pady=8)
+                        variable=self.generate_aot).pack(anchor="w", pady=4)
+        ttk.Checkbutton(root, text="Compilar automaticamente o executável ARM11 (.3dsx) com devkitPro",
+                        variable=self.build_3ds).pack(anchor="w", pady=4)
         actions = ttk.Frame(root); actions.pack(fill="x", pady=8)
-        self.run_button = ttk.Button(actions, text="ANALISAR ISO E RECOMPILAR AOT",
+        self.run_button = ttk.Button(actions, text="RECOMPILAR ISO E GERAR BUILD 3DS",
                                      command=self._start)
         self.run_button.pack(side="left")
         self.log = tk.Text(root, height=18, wrap="word", font=("Consolas", 9))
@@ -44,8 +47,8 @@ class BuilderApp(tk.Tk):
         self.log.insert("end",
             "Este Builder não aplica patches do Persona 3 ao Ben 10.\n"
             "O PSPRecomp acompanha o pacote standalone do Builder.\n"
-            "Você só precisa selecionar a ISO; o Builder fará a análise e o AOT automaticamente.\n"
-            "O .3dsx/.cia permanece bloqueado até o runtime completo Ben 10 ser ligado ao executável 3DS.\n")
+            "Selecione a ISO. O Builder gera AOT e, com devkitPro instalado, compila o runtime ARM11 e o renderer Citro3D.\n"
+            "A saída .3dsx ainda precisa ser testada no console; o CIA só será liberado após validar o primeiro boot.\n")
 
     def _path(self, parent, label, var, command, button):
         row = ttk.Frame(parent); row.pack(fill="x", pady=5)
@@ -72,7 +75,7 @@ class BuilderApp(tk.Tk):
     def _worker(self):
         try:
             report = run_builder(Path(self.iso.get()), Path(self.output.get()),
-                                 None, self.load_base.get(), self.generate_aot.get())
+                                 None, self.load_base.get(), self.generate_aot.get(), self.build_3ds.get())
             status = report["build_status"]
             text = (f"\nStatus: {status}\n"
                     f"DISC_ID: {report['game']['disc_id']}\n"
@@ -82,7 +85,12 @@ class BuilderApp(tk.Tk):
                 text += (f"AOT: {aot.get('unique_emitted_instructions')} instruções; "
                          f"{aot.get('translation_units')} unidades; "
                          f"{aot.get('import_wrappers')} wrappers de importação.\n")
-            text += "\nAinda bloqueado: .3dsx/.cia jogável requer runtime específico Ben 10.\n"
+            native = report.get("native_3ds_build") or {}
+            if native.get("artifact_3dsx"):
+                text += f"3DSX ARM11: {native['artifact_3dsx']}\\n"
+            elif native.get("error"):
+                text += f"Build 3DS: {native['error']}\\nLog: {native.get('build_log')}\\n"
+            text += "CIA: aguardando validação do primeiro boot no console.\\n"
             self.after(0, lambda: self.log.insert("end", text))
             self.after(0, lambda: messagebox.showinfo("Preparação concluída", status))
         except Exception as exc:
