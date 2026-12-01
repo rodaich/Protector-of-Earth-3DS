@@ -128,7 +128,7 @@ int poe_ge_c3d_bind_psp_texture(PoeGeC3DRenderer *r,const uint8_t *rgba,
     if(rgba&&w&&h) {
         if(!r->owns_texture||r->texture_hash!=hash||r->texture_width!=w||r->texture_height!=h) {
             if(r->owns_texture) {
-                if(r->retired_count>=32u)return 0;
+                if(r->retired_count>=128u)return 0;
                 r->retired_textures[r->retired_count++]=r->owned_texture;
             }
             memset(&r->owned_texture,0,sizeof(r->owned_texture));
