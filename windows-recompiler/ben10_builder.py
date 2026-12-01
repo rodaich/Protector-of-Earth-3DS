@@ -257,7 +257,14 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
     )
     bundled = next((p for p in bundled_cmake if p.is_file()), None)
     path_cmake = shutil.which("cmake")
-    cmake = bundled or (Path(path_cmake) if path_cmake else None)
+    # On POSIX/WSL use a native CMake with native toolchain paths. On Windows,
+    # prefer the CMake bundled inside devkitPro/MSYS2 over unrelated PATH entries.
+    if os.name == "nt":
+        cmake = bundled or (Path(path_cmake) if path_cmake else None)
+    else:
+        cmake = Path(path_cmake) if path_cmake else (
+            bundled if bundled and not bundled.name.lower().endswith(".exe") else None
+        )
     if cmake is None:
         raise BuilderError("CMake was not found. Install CMake and ensure it is on PATH.")
 
@@ -276,6 +283,12 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
             "caminhos Windows (C:\\...). Execute o Builder no Windows com o CMake "
             "do devkitPro/MSYS2, ou use caminhos POSIX em todo o processo. "
             f"CMake selecionado: {cmake}"
+        )
+    if os.name != "nt" and not (devkitpro / "devkitARM" / "bin" / "arm-none-eabi-gcc").is_file():
+        raise BuilderError(
+            "O devkitPro detectado não contém o compilador ARM nativo deste ambiente. "
+            "No Linux/WSL, instale o pacote devkitPro para Linux (3ds-dev); uma instalação "
+            "Windows com arm-none-eabi-gcc.exe não pode ser usada pelo CMake Linux."
         )
     toolchain = devkitpro / "cmake" / "3DS.cmake"
     if not toolchain.is_file():
