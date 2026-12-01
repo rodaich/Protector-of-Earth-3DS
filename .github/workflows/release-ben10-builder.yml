@@ -71,7 +71,6 @@ jobs:
         run: |
           python -m pip install --upgrade pip pyinstaller
           pyinstaller --noconfirm --clean --paths . --hidden-import tools.psp_prx_inspect --hidden-import tools.psp_prx_loader --onefile --windowed --name Ben10-3DS-Builder windows-recompiler/builder_gui.py
-          pyinstaller --noconfirm --clean --paths . --hidden-import tools.psp_prx_inspect --hidden-import tools.psp_prx_loader --onefile --console --name Ben10-3DS-Builder-CLI windows-recompiler/ben10_builder.py
           New-Item -ItemType Directory -Force dist/tools | Out-Null
 
       - name: Validate relocation and HLE coverage on audited Ben 10 BOOT.BIN
@@ -114,7 +113,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist/source | Out-Null
           Copy-Item dist/Ben10-3DS-Builder-Source.zip dist/source/Ben10-3DS-Builder-Source.zip
-          Compress-Archive -Path dist/Ben10-3DS-Builder.exe,dist/Ben10-3DS-Builder-CLI.exe,dist/tools,dist/source -DestinationPath dist/Ben10-3DS-Builder-Portable.zip -Force
+          Compress-Archive -Path dist/Ben10-3DS-Builder.exe,dist/tools,dist/source -DestinationPath dist/Ben10-3DS-Builder-Portable.zip -Force
 
       - name: Upload complete release package as a workflow artifact
         uses: actions/upload-artifact@v4
@@ -122,7 +121,6 @@ jobs:
           name: Ben10-3DS-Builder-v0.2.6-prealpha
           path: |
             dist/Ben10-3DS-Builder.exe
-            dist/Ben10-3DS-Builder-CLI.exe
             dist/Ben10-3DS-Builder-Portable.zip
             dist/tools/psp_recomp.exe
             dist/Ben10-3DS-Builder-Source.zip
