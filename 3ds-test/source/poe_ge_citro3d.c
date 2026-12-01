@@ -144,6 +144,45 @@ void poe_ge_c3d_apply_state(const PoeGeState *s, uint16_t w, uint16_t h,
     C3D_DepthTest(depth != 0, GPU_GEQUAL, GPU_WRITE_ALL);
 }
 
+int poe_ge_c3d_apply_psp_texture_function(const PoeGeState *s) {
+    C3D_TexEnv *env; unsigned mode; int tcc;
+    if (!s || !s->has_texture_function) return 0;
+    mode = s->texture_function & 7u; tcc = (s->texture_function & 0x100u) != 0;
+    if (mode > 4u) return 0;
+    env = C3D_GetTexEnv(0); C3D_TexEnvInit(env);
+    switch (mode) {
+    case 0: /* MODULATE */
+        C3D_TexEnvSrc(env,C3D_RGB,GPU_TEXTURE0,GPU_PRIMARY_COLOR,0);
+        C3D_TexEnvFunc(env,C3D_RGB,GPU_MODULATE); break;
+    case 1: /* DECAL: tex.rgb * tex.a + primary * (1-tex.a) */
+        C3D_TexEnvSrc(env,C3D_RGB,GPU_TEXTURE0,GPU_PRIMARY_COLOR,GPU_TEXTURE0);
+        C3D_TexEnvOpRgb(env,GPU_TEVOP_RGB_SRC_COLOR,GPU_TEVOP_RGB_SRC_COLOR,GPU_TEVOP_RGB_SRC_ALPHA);
+        C3D_TexEnvFunc(env,C3D_RGB,GPU_INTERPOLATE); break;
+    case 2: /* BLEND: env * tex.rgb + primary * (1-tex.rgb) */
+        C3D_TexEnvSrc(env,C3D_RGB,GPU_CONSTANT,GPU_PRIMARY_COLOR,GPU_TEXTURE0);
+        C3D_TexEnvOpRgb(env,GPU_TEVOP_RGB_SRC_COLOR,GPU_TEVOP_RGB_SRC_COLOR,GPU_TEVOP_RGB_SRC_COLOR);
+        C3D_TexEnvFunc(env,C3D_RGB,GPU_INTERPOLATE);
+        C3D_TexEnvColor(env,0xFF000000u | (s->has_texture_env_color ? s->texture_env_color : 0u)); break;
+    case 3: /* REPLACE */
+        C3D_TexEnvSrc(env,C3D_RGB,GPU_TEXTURE0,0,0);
+        C3D_TexEnvFunc(env,C3D_RGB,GPU_REPLACE); break;
+    case 4: /* ADD */
+        C3D_TexEnvSrc(env,C3D_RGB,GPU_TEXTURE0,GPU_PRIMARY_COLOR,0);
+        C3D_TexEnvFunc(env,C3D_RGB,GPU_ADD); break;
+    }
+    if (!tcc || mode == 1u) {
+        C3D_TexEnvSrc(env,C3D_Alpha,GPU_PRIMARY_COLOR,0,0);
+        C3D_TexEnvFunc(env,C3D_Alpha,GPU_REPLACE);
+    } else if (mode == 3u) {
+        C3D_TexEnvSrc(env,C3D_Alpha,GPU_TEXTURE0,0,0);
+        C3D_TexEnvFunc(env,C3D_Alpha,GPU_REPLACE);
+    } else {
+        C3D_TexEnvSrc(env,C3D_Alpha,GPU_TEXTURE0,GPU_PRIMARY_COLOR,0);
+        C3D_TexEnvFunc(env,C3D_Alpha,GPU_MODULATE);
+    }
+    C3D_DirtyTexEnv(env); return 1;
+}
+
 void poe_ge_c3d_set_psp_state(PoeGeC3DRenderer *r,const PoeGeState *s,uint16_t w,uint16_t h,int depth) {
     if (r && s) {
         r->has_depth_mapping = s->depth_range_valid && s->viewport_valid;
