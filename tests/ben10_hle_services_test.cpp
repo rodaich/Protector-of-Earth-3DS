@@ -1,15 +1,29 @@
 #include "ben10_hle_services.hpp"
 #include "ben10_hle_modules.hpp"
+#include "psp_ge_hle_renderer.hpp"
 #include "p3p3ds/kernel_state.hpp"
 #include "psprecomp/runtime.hpp"
 
 #include <cassert>
 #include <cstdint>
+#include <cstring>
 
+namespace {
+struct GeCapture { unsigned triangles{}; };
+void capture_triangle(void *user, const PoeGePipelineVertex *,
+                      const PoeGePipelineVertex *, const PoeGePipelineVertex *) {
+    ++static_cast<GeCapture *>(user)->triangles;
+}
+std::uint32_t f24(float value) {
+    std::uint32_t bits{}; std::memcpy(&bits,&value,sizeof(bits)); return bits>>8u;
+}
+}
 int main() {
     psprecomp::Runtime runtime;
     p3p3ds::KernelState kernel;
     ben10::register_psp_hle_modules(runtime, kernel);
+    GeCapture ge_capture{};
+    ben10::install_psp_ge_hle_renderer(kernel, &capture_triangle, &ge_capture);
 
     // The reusable P3P3DS GE HLE module installs the real sceGe_user NIDs.
     // Verify dispatch through PSPRecomp's import table (not just NID audit data).
@@ -20,6 +34,46 @@ int main() {
     ge_ctx.gpr[4] = 0x0Cu;
     runtime.invoke_import("sceGe_user", 0xDC93CFEFu, ge_ctx); // sceGeGetCmd
     assert((ge_ctx.gpr[2] >> 24u) == 0x0Cu);
+
+    // Build a tiny real GE list in guest RAM: identity WORLD/VIEW/PROJ,
+    // PSP viewport, three float32 vertices, PRIM(TRIANGLES), END.
+    constexpr std::uint32_t list=0x08001000u, vertex=0x08000100u;
+    std::uint32_t cursor=list;
+    auto command=[&](std::uint8_t op,std::uint32_t arg) {
+        runtime.memory().store32(cursor,(static_cast<std::uint32_t>(op)<<24u)|(arg&0xFFFFFFu));
+        cursor+=4u;
+    };
+    runtime.memory().store32(vertex+0u,std::bit_cast<std::uint32_t>(-0.5f));
+    runtime.memory().store32(vertex+4u,std::bit_cast<std::uint32_t>(-0.5f));
+    runtime.memory().store32(vertex+8u,std::bit_cast<std::uint32_t>(0.0f));
+    runtime.memory().store32(vertex+12u,std::bit_cast<std::uint32_t>(0.5f));
+    runtime.memory().store32(vertex+16u,std::bit_cast<std::uint32_t>(-0.5f));
+    runtime.memory().store32(vertex+20u,std::bit_cast<std::uint32_t>(0.0f));
+    runtime.memory().store32(vertex+24u,std::bit_cast<std::uint32_t>(0.0f));
+    runtime.memory().store32(vertex+28u,std::bit_cast<std::uint32_t>(0.5f));
+    runtime.memory().store32(vertex+32u,std::bit_cast<std::uint32_t>(0.0f));
+    command(0x10u,0x80000u); // BASE -> 0x08000000
+    command(0x12u,0x180u);   // float32 XYZ
+    command(0x01u,0x100u);   // VADDR
+    auto matrix43=[&](std::uint8_t number,std::uint8_t data) {
+        command(number,0u);
+        const float m[12]={1,0,0, 0,1,0, 0,0,1, 0,0,0};
+        for(float v:m) command(data,f24(v));
+    };
+    matrix43(0x3Au,0x3Bu); // WORLD
+    matrix43(0x3Cu,0x3Du); // VIEW
+    command(0x3Eu,0u);     // PROJ matrix index
+    for(unsigned i=0;i<16u;++i) command(0x3Fu,f24((i==0u||i==5u||i==10u||i==15u)?1.0f:0.0f));
+    command(0x42u,f24(240.0f)); command(0x43u,f24(136.0f));
+    command(0x44u,f24(32767.5f)); command(0x45u,f24(240.0f));
+    command(0x46u,f24(136.0f)); command(0x47u,f24(32767.5f));
+    command(0x04u,0x00030003u); // three triangle vertices
+    command(0x0Cu,0u);          // END
+    ge_ctx={}; ge_ctx.gpr[4]=list; ge_ctx.gpr[5]=0u;
+    ge_ctx.gpr[6]=0xFFFFFFFFu; ge_ctx.gpr[7]=0u;
+    runtime.invoke_import("sceGe_user",0xAB49E76Au,ge_ctx); // sceGeListEnQueue
+    assert(static_cast<std::int32_t>(ge_ctx.gpr[2])>0);
+    assert(ge_capture.triangles==1u);
 
     constexpr std::uint32_t sema_info = 0x08000100u;
     constexpr std::uint32_t event_info = 0x08000200u;
