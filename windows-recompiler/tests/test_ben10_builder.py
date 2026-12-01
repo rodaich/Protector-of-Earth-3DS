@@ -65,6 +65,35 @@ class Ben10BuilderTests(unittest.TestCase):
                 self.assertEqual(find_bundled_recompiler(), tool.resolve())
 
 
+    def test_aot_codegen_persists_input_provenance_for_native_build(self):
+        import json
+        from types import SimpleNamespace
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            boot = root / "BOOT.BIN"
+            boot.write_bytes(b"verified boot image")
+            tool = root / "psp_recomp.exe"
+            tool.write_bytes(b"tool")
+            output = root / "output"
+
+            def fake_run(command, **kwargs):
+                generated = Path(command[command.index("--auto") + 1])
+                generated.mkdir(parents=True, exist_ok=True)
+                (generated / "auto_codegen_report.json").write_text(json.dumps({
+                    "mode": "automatic_global_cfg",
+                    "translation_units": 2
+                }))
+                return SimpleNamespace(returncode=0)
+
+            with patch("ben10_builder.subprocess.run", side_effect=fake_run):
+                result = __import__("ben10_builder").run_aot_codegen(boot, tool, output)
+
+            persisted = json.loads((output / "aot-generated" / "auto_codegen_report.json").read_text())
+            self.assertEqual(persisted["input_elf_sha256"], sha256(boot))
+            self.assertEqual(persisted["input_elf_path"], str(boot.resolve()))
+            self.assertEqual(persisted["input_elf_sha256"], result["input_elf_sha256"])
+
     def test_native_builder_builds_game_3dsx_target_from_matching_iso_aot_only(self):
         from types import SimpleNamespace
         import json
