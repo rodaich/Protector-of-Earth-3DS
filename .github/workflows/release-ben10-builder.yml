@@ -71,6 +71,11 @@ jobs:
           pyinstaller --noconfirm --clean --paths . --hidden-import tools.psp_prx_inspect --hidden-import tools.psp_prx_loader --onefile --console --name Ben10-3DS-Builder-CLI windows-recompiler/ben10_builder.py
           New-Item -ItemType Directory -Force dist/tools | Out-Null
 
+      - name: Assemble portable ISO-first Builder package
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist/Ben10-3DS-Builder.exe,dist/Ben10-3DS-Builder-CLI.exe,dist/tools -DestinationPath dist/Ben10-3DS-Builder-Portable.zip -Force
+
       - name: Validate relocation and HLE coverage on audited Ben 10 BOOT.BIN
         shell: pwsh
         run: |
@@ -97,8 +102,9 @@ jobs:
           136 candidate upstream matches plus 7 compiled Ben 10-native handlers,
           6 P3P-specific entries excluded and 46 imports still needing implementations.
           The pinned NID catalog resolves 193 names and leaves 2 unresolved.
-          Windows Builder GUI/CLI, source, tests,
-          documentation and PSPRecomp AOT tooling are included.
+          The portable package contains the Windows GUI/CLI and tools/psp_recomp.exe,
+          so selecting the user's ISO is the only required input for local preflight/AOT.
+          Source, tests and documentation are also included separately.
 
           It does NOT contain a playable Ben 10 3DSX or CIA. The title-specific PSP HLE,
           Allegrex/VFPU runtime integration, GE-to-PICA200 renderer, verified relocation
@@ -113,6 +119,8 @@ jobs:
           path: |
             dist/Ben10-3DS-Builder.exe
             dist/Ben10-3DS-Builder-CLI.exe
+            dist/Ben10-3DS-Builder-Portable.zip
+            dist/tools/psp_recomp.exe
             dist/Ben10-3DS-Builder-Source.zip
             dist/RELEASE-NOTES.txt
             dist/Ben10-HLE-Coverage.json
