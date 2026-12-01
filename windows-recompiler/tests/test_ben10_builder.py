@@ -97,8 +97,11 @@ class Ben10BuilderTests(unittest.TestCase):
             calls = []
             def fake_run(command, **kwargs):
                 calls.append(command)
+                if "-B" in command:
+                    Path(command[command.index("-B") + 1]).mkdir(parents=True, exist_ok=True)
                 if "--build" in command:
                     build_dir = Path(command[command.index("--build") + 1])
+                    build_dir.mkdir(parents=True, exist_ok=True)
                     (build_dir / "Ben10-Protector-of-Earth.3dsx").write_bytes(b"GAME-3DSX")
                     (build_dir / "Ben10-Protector-of-Earth.elf").write_bytes(b"GAME-ELF")
                     (build_dir / "ben10.smdh").write_bytes(b"GAME-SMDH")
@@ -130,7 +133,15 @@ class Ben10BuilderTests(unittest.TestCase):
             (aot / "auto_codegen_report.json").write_text(json.dumps({
                 "input_elf_sha256": "wrong-hash"
             }))
-            with patch("ben10_builder._find_devkitpro", return_value=root):
+            devkit = root / "devkitPro"
+            (devkit / "cmake").mkdir(parents=True)
+            (devkit / "cmake" / "3DS.cmake").write_text("# toolchain")
+            (devkit / "devkitARM").mkdir()
+            cmake = root / "cmake.exe"
+            cmake.write_bytes(b"cmake")
+            with patch("ben10_builder._find_devkitpro", return_value=devkit), \
+                 patch("ben10_builder._find_builder_source", return_value=root), \
+                 patch("ben10_builder.shutil.which", side_effect=lambda name, path=None: str(cmake) if name == "cmake" else None):
                 with self.assertRaisesRegex(BuilderError, "does not match BOOT.BIN"):
                     build_native_3ds(aot, root / "game.iso", boot, root / "out")
 
