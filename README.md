@@ -145,7 +145,8 @@ Foi feita uma análise direcionada do [PPSSPP](https://github.com/hrydgard/ppssp
 especialmente do carregador ELF/PRX (`Core/ELF/ElfReader.cpp`) e das definições
 PSP em `Core/ELF/PSPElfTypes.h`. O loader deste projeto agora também reconhece
 relocations `PT_PSPREL1` em program headers quando não há section table, além
-de `SHT_PSP_REL`, e os testes cobrem pares HI16/LO16 compartilhados. `PT_PSPREL2`
-é detectado, mas ainda não é decodificado. Nenhum arquivo-fonte PPSSPP foi
+de `SHT_PSP_REL`, além de decodificar a estrutura comprimida `PT_PSPREL2` em um
+parser separado. Os testes cobrem pares HI16/LO16 compartilhados e um stream
+REL2 mínimo, incluindo entrada truncada. Nenhum arquivo-fonte PPSSPP foi
 copiado nesta etapa. Consulte [as notas de compatibilidade e limites de
 licenciamento](docs/ppsspp-compatibility-notes.md).
