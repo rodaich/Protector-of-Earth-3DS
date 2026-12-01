@@ -17,7 +17,7 @@ public:
                                const PoeGeState &state) {
         PspGeHleTextureView view{};
         const auto layout=p3p3ds::ge::vertex_layout(regs.reg[0x12]);
-        if (!p3p3ds::ge::draw_is_textured(regs,layout)) { valid_=false; return view; }
+        if (!p3p3ds::ge::draw_is_textured(regs,layout)) return view;
         const auto info=p3p3ds::ge::texture_info(regs);
         const std::uint32_t w=info.width,h=info.height,bw=info.stride?info.stride:info.width;
         const std::uint8_t fmt=static_cast<std::uint8_t>(info.format);
