@@ -235,7 +235,10 @@ void decode_psp_ge_hle_state(const p3p3ds::ge::GeRegisters &g, PoeGeState &s) {
     }
     s.matrices.dirty=POE_GE_DIRTY_WORLD|POE_GE_DIRTY_VIEW|POE_GE_DIRTY_PROJ|
                      POE_GE_DIRTY_TGEN|POE_GE_DIRTY_BONES;
-    s.primitive_type=(g.reg[0x04]>>16u)&7u;\n    s.primitive_count=g.reg[0x04]&0xFFFFu;\n    s.has_primitive=1;\n    s.vertex_type=g.reg[0x12]&0xFFFFFFu;
+    s.primitive_type=(g.reg[0x04]>>16u)&7u;
+    s.primitive_count=g.reg[0x04]&0xFFFFu;
+    s.has_primitive=1;
+    s.vertex_type=g.reg[0x12]&0xFFFFFFu;
     s.has_vertex_type=1;
     s.vertex_layout_valid=poe_ge_vertex_layout(s.vertex_type,&s.vertex_layout)==POE_GE_VERTEX_OK;
     s.viewport.scale_x=p3p3ds::ge::ge_float(g.reg[0x42]);
