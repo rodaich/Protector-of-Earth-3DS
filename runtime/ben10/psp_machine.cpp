@@ -1,5 +1,7 @@
 #include "psp_machine.hpp"
 
+#include <limits>
+
 namespace ben10::allegrex {
 
 PspMachine::PspMachine() : bus_(PspMemory::make_bus(memory_)) {}
@@ -7,27 +9,56 @@ PspMachine::PspMachine() : bus_(PspMemory::make_bus(memory_)) {}
 bool PspMachine::load_segment(std::uint32_t address,
                               const std::uint8_t *file_data,
                               std::size_t file_size,
-                              std::size_t memory_size) {
-    if (file_size > memory_size || (file_size != 0 && file_data == nullptr))
+                              std::size_t memory_size,
+                              std::uint32_t flags) {
+    if (memory_size == 0 || file_size > memory_size ||
+        (file_size != 0 && file_data == nullptr))
         return false;
     if (!memory_.contains(address, memory_size))
         return false;
-    if (file_size && !memory_.write_block(address, file_data, file_size))
+
+    const std::uint64_t begin = address;
+    const std::uint64_t end = begin + memory_size;
+    if (end > (std::uint64_t{1} << 32))
         return false;
-    const std::uint64_t bss_address =
-        static_cast<std::uint64_t>(address) + file_size;
-    if (memory_size > file_size) {
-        if (bss_address > 0xFFFFFFFFull ||
-            !memory_.zero(static_cast<std::uint32_t>(bss_address),
-                          memory_size - file_size))
+    for (const auto &loaded : loaded_segments_) {
+        const std::uint64_t other_begin = loaded.address;
+        const std::uint64_t other_end = other_begin + loaded.size;
+        if (begin < other_end && other_begin < end)
             return false;
     }
+
+    // Validate the entire range and all overlap conditions before mutating RAM.
+    if (file_size && !memory_.write_block(address, file_data, file_size))
+        return false;
+    const std::uint64_t bss_address = begin + file_size;
+    if (memory_size > file_size &&
+        !memory_.zero(static_cast<std::uint32_t>(bss_address),
+                      memory_size - file_size))
+        return false;
+
+    loaded_segments_.push_back({address, memory_size, flags});
     return true;
 }
 
 bool PspMachine::start(std::uint32_t entry_address) {
     if ((entry_address & 3u) != 0u || !memory_.contains(entry_address, 4))
         return false;
+
+    bool executable_entry = false;
+    for (const auto &segment : loaded_segments_) {
+        const std::uint64_t begin = segment.address;
+        const std::uint64_t end = begin + segment.size;
+        const std::uint64_t entry = entry_address;
+        if ((segment.flags & kSegmentExecutable) != 0u &&
+            entry >= begin && entry + 4u <= end) {
+            executable_entry = true;
+            break;
+        }
+    }
+    if (!executable_entry)
+        return false;
+
     reset(cpu_, entry_address);
     return true;
 }
