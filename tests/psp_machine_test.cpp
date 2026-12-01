@@ -51,6 +51,27 @@ int main() {
     assert(syscall_count == 1u && syscall_machine.cpu().gpr[2] == 0xB10u);
     assert(syscall_machine.cpu().pc == 0x08806004u);
 
+    // Exact syscall registrations are deterministic and reject ambiguous IDs.
+    PspMachine registry_machine;
+    assert(registry_machine.load_segment(0x08806800u,
+        reinterpret_cast<const std::uint8_t *>(&syscall_word), 4, 4));
+    assert(registry_machine.start(0x08806800u));
+    unsigned registered_count = 0;
+    assert(registry_machine.register_syscall(0x12345u, &test_syscall,
+                                              &registered_count));
+    assert(!registry_machine.register_syscall(0x12345u, &test_syscall,
+                                               &registered_count));
+    assert(!registry_machine.register_syscall(0x100000u, &test_syscall,
+                                               &registered_count));
+    assert(!registry_machine.register_syscall(0x12346u, nullptr,
+                                               &registered_count));
+    assert(registry_machine.step() == Fault::None);
+    assert(registered_count == 1u && registry_machine.cpu().gpr[2] == 0xB10u);
+    assert(registry_machine.unregister_syscall(0x12345u));
+    assert(!registry_machine.unregister_syscall(0x12345u));
+    registry_machine.cpu().pc = 0x08806800u;
+    assert(registry_machine.step() == Fault::Syscall);
+
     // An unhandled syscall remains a visible guest trap.
     PspMachine unhandled_machine;
     assert(unhandled_machine.load_segment(0x08807000u,
