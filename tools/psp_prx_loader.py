@@ -94,6 +94,140 @@ def _parse_elf(data: bytes):
     return entry, phdrs, shdrs
 
 
+
+def _apply_rel2(raw: bytes, relocation_segment: int,
+                segment_bases: list[int | None],
+                segments: dict[int, bytearray]) -> dict:
+    """Apply a bounded PSP compressed REL2 relocation stream.
+
+    The stream layout and state transitions are based on the documented PSP
+    REL2 format and cross-checked against PPSSPP's ElfReader::LoadRelocations2.
+    """
+    if len(raw) < 4:
+        raise PrxLoadError("PT_PSPREL2 header is truncated")
+    flag_bits, type_bits = raw[2], raw[3]
+    seg_bits = 1
+    while (1 << seg_bits) < relocation_segment:
+        seg_bits += 1
+    if flag_bits > 8 or type_bits > 8 or flag_bits + seg_bits + type_bits > 16:
+        raise PrxLoadError("PT_PSPREL2 has invalid packed field widths")
+    offset_bits = 16 - flag_bits - seg_bits - type_bits
+    cursor = 4
+
+    def take(size: int, label: str) -> bytes:
+        nonlocal cursor
+        if size < 0 or cursor > len(raw) or size > len(raw) - cursor:
+            raise PrxLoadError(f"PT_PSPREL2 truncated while reading {label}")
+        value = raw[cursor:cursor + size]
+        cursor += size
+        return value
+
+    flag_table_size = take(1, "flag table size")[0]
+    flag_table = take(flag_table_size, "flag table")
+    type_table_size = take(1, "type table size")[0]
+    type_table = take(type_table_size, "type table")
+    if not flag_table or not type_table:
+        raise PrxLoadError("PT_PSPREL2 flag/type lookup table is empty")
+
+    flag_mask = (1 << flag_bits) - 1 if flag_bits else 0
+    seg_mask = (1 << seg_bits) - 1
+    type_mask = (1 << type_bits) - 1 if type_bits else 0
+    offset_shift = flag_bits + seg_bits + type_bits
+    off_segment: int | None = None
+    rel_base = 0
+    last_type = -1
+    counts: dict[str, int] = {}
+    applied = 0
+
+    while cursor < len(raw):
+        command = struct.unpack("<H", take(2, "relocation command"))[0]
+        flag_index = (command >> (16 - flag_bits)) & flag_mask if flag_bits else 0
+        segment_index = (command >> (16 - flag_bits - seg_bits)) & seg_mask
+        type_index = (command >> (16 - flag_bits - seg_bits - type_bits)) & type_mask if type_bits else 0
+        if flag_index >= len(flag_table) or type_index >= len(type_table):
+            raise PrxLoadError("PT_PSPREL2 lookup index is outside its table")
+        flag = flag_table[flag_index]
+        kind = type_table[type_index]
+
+        if (flag & 1) == 0:
+            off_segment = segment_index
+            if off_segment >= len(segment_bases) or segment_bases[off_segment] is None:
+                raise PrxLoadError("PT_PSPREL2 selects an unloaded target segment")
+            size_mode = flag & 0x06
+            if size_mode == 0:
+                rel_base = command >> (seg_bits + flag_bits)
+            elif size_mode == 0x04:
+                rel_base = struct.unpack("<I", take(4, "absolute relocation base"))[0]
+            else:
+                raise PrxLoadError("PT_PSPREL2 uses an invalid base-command size flag")
+            continue
+
+        if off_segment is None or off_segment >= len(segment_bases) or segment_bases[off_segment] is None:
+            raise PrxLoadError("PT_PSPREL2 relocation has no valid target-segment base")
+        if segment_index >= len(segment_bases) or segment_bases[segment_index] is None:
+            raise PrxLoadError("PT_PSPREL2 relocation references an unloaded relative segment")
+        relative_to = int(segment_bases[segment_index])
+        size_mode = flag & 0x06
+        if size_mode == 0:
+            signed_command = command - 0x10000 if command & 0x8000 else command
+            rel_base += signed_command >> offset_shift
+        elif size_mode == 0x02:
+            signed_command = command - 0x10000 if command & 0x8000 else command
+            high = signed_command >> offset_shift
+            low = struct.unpack("<H", take(2, "extended relocation offset"))[0]
+            rel_base += (high << 16) | low
+        elif size_mode == 0x04:
+            rel_base = struct.unpack("<I", take(4, "full relocation offset"))[0]
+        else:
+            raise PrxLoadError("PT_PSPREL2 uses an invalid relocation size flag")
+
+        target_base = int(segment_bases[off_segment])
+        patch_address = target_base + rel_base
+        patch_offset = patch_address - target_base
+        image = segments[off_segment]
+        if (patch_address & 3) or patch_offset < 0 or patch_offset + 4 > len(image):
+            raise PrxLoadError("PT_PSPREL2 patch address is unaligned or outside PT_LOAD")
+
+        low_mode = flag & 0x38
+        if low_mode == 0:
+            low_part = 0
+        elif low_mode == 0x08:
+            low_part = 0 if last_type != 4 else low_part
+        elif low_mode == 0x10:
+            low_part = struct.unpack("<h", take(2, "HI16 low-part addend"))[0]
+        else:
+            raise PrxLoadError("PT_PSPREL2 uses an invalid HI16 low-part mode")
+
+        original = _read_u32(image, patch_offset)
+        value = original
+        if kind == 0:
+            pass
+        elif kind == 2:
+            value = original + relative_to
+        elif kind in (3, 6, 7):
+            value = (original & 0xFC000000) | (((original & 0x03FFFFFF) + (relative_to >> 2)) & 0x03FFFFFF)
+            if kind == 6:
+                value = (value & 0x03FFFFFF) | 0x08000000
+            elif kind == 7:
+                value = (value & 0x03FFFFFF) | 0x0C000000
+        elif kind == 4:
+            address = (((original & 0xFFFF) << 16) + low_part + relative_to) & 0xFFFFFFFF
+            if address & 0x8000:
+                address = (address + 0x10000) & 0xFFFFFFFF
+            value = (original & 0xFFFF0000) | ((address >> 16) & 0xFFFF)
+        elif kind in (1, 5):
+            value = (original & 0xFFFF0000) | (((original & 0xFFFF) + relative_to) & 0xFFFF)
+        else:
+            raise PrxLoadError(f"PT_PSPREL2 contains unsupported relocation type {kind}")
+        _write_u32(image, patch_offset, value)
+        counts[str(kind)] = counts.get(str(kind), 0) + 1
+        applied += 1
+        last_type = kind
+
+    return {"source_kind": "program_header_rel2", "source_index": relocation_segment,
+            "entry_count": applied, "applied_count": applied, "type_counts": counts,
+            "unsupported_count": 0, "invalid_count": 0, "warning_count": 0}
+
 def relocate_prx(data: bytes, load_base: int) -> tuple[dict, list[tuple[int, int, bytes]]]:
     """Relocate PSP PRX PT_LOAD segments to load_base; return report and images."""
     entry, phdrs, shdrs = _parse_elf(data)
@@ -154,14 +288,16 @@ def relocate_prx(data: bytes, load_base: int) -> tuple[dict, list[tuple[int, int
                 relocation_sources.append(("program_header", ph_index, _slice(
                     data, p_offset, filesz, f"PT_PSPREL1 program header {ph_index}"), 8))
             elif p_type == PT_PSPREL2:
-                raise PrxLoadError(
-                    f"PT_PSPREL2 program header {ph_index} uses compressed PSP relocations; "
-                    "REL2 decoding is not implemented yet"
-                )
+                relocation_sources.append(("rel2", ph_index, _slice(
+                    data, p_offset, filesz, f"PT_PSPREL2 program header {ph_index}"), 0))
 
     relocation_reports = []
     total = 0
     for source_kind, source_index, raw, stride in relocation_sources:
+        if source_kind == "rel2":
+            relocation_reports.append(_apply_rel2(raw, source_index, segment_bases, segments))
+            total += relocation_reports[-1]["entry_count"]
+            continue
         relocs = []
         for pos in range(0, len(raw), stride):
             r_offset, r_info = struct.unpack_from("<II", raw, pos)
@@ -247,7 +383,7 @@ def relocate_prx(data: bytes, load_base: int) -> tuple[dict, list[tuple[int, int
             "warning_samples": warnings[:20],
         })
     if total == 0:
-        raise PrxLoadError("no supported PSP relocation entries were found (SHT_PSP_REL or PT_PSPREL1)")
+        raise PrxLoadError("no supported PSP relocation entries were found (SHT_PSP_REL, PT_PSPREL1 or PT_PSPREL2)")
     unsupported_total = sum(x["unsupported_count"] for x in relocation_reports)
     invalid_total = sum(x["invalid_count"] for x in relocation_reports)
     if unsupported_total or invalid_total:
