@@ -55,6 +55,16 @@ def make_prx_segment_relocations(relocation_types=(2, 4, 5, 6)):
 
 
 class PspPrxLoaderTests(unittest.TestCase):
+    def test_multiple_hi16_records_share_the_next_lo16_addend(self):
+        blob = bytearray(make_prx((5, 5, 6)))
+        struct.pack_into("<III", blob, 0x100, 0x3C010001, 0x3C020002, 0x24219000)
+        report, images = relocate_prx(bytes(blob), 0x08804000)
+        memory = {index: bytearray(data) for index, _address, data in images}
+        self.assertEqual(report["relocation_applied"], 3)
+        self.assertEqual(struct.unpack_from("<I", memory[0], 0)[0], 0x3C010881)
+        self.assertEqual(struct.unpack_from("<I", memory[0], 4)[0], 0x3C020881)
+        self.assertEqual(struct.unpack_from("<I", memory[0], 8)[0], 0x2421E000)
+
     def test_applies_pt_psprel1_program_header_relocations_without_sections(self):
         report, images = relocate_prx(make_prx_segment_relocations(), 0x08804000)
         self.assertEqual(report["relocation_total"], 4)
