@@ -4,6 +4,7 @@
 #include "p3p3ds/kernel_state.hpp"
 #include "psprecomp/runtime.hpp"
 
+#include <bit>
 #include <cassert>
 #include <cstdint>
 #include <cstring>
