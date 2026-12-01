@@ -389,6 +389,8 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
         except (BuilderError, OSError, subprocess.SubprocessError) as exc:
             report["native_3ds_build"] = {"status": "NATIVE_3DS_BUILD_FAILED", "error": str(exc),
                                            "build_log": str(output / "native-3ds-build.log")}
+            report["outputs"]["3dsx"] = "BUILD_FAILED"
+            report["outputs"]["elf"] = "BUILD_FAILED"
             report["build_status"] = "NATIVE_3DS_BUILD_FAILED"
             report["blockers"].append(str(exc))
     elif build_3ds:
