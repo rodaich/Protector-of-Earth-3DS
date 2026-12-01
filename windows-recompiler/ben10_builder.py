@@ -427,7 +427,7 @@ def audit_vfpu_candidates(elf_path: Path, sample_limit: int = 128) -> dict[str, 
     claim that every matching word is VFPU or that any opcode is implemented.
     """
     data = elf_path.read_bytes()
-    if len(data) < 52 or data[:4] != b"\\x7fELF":
+    if len(data) < 52 or data[:4] != b"\x7fELF":
         raise BuilderError("VFPU audit requires an ELF image.")
     if data[4] != 1 or data[5] != 1 or struct.unpack_from("<H", data, 18)[0] != 8:
         raise BuilderError("VFPU audit requires ELF32 little-endian MIPS.")
