@@ -12,7 +12,7 @@ extern "C" {
 typedef enum { POE_GE_C3D_VERTEX=0, POE_GE_C3D_TEXTURE=1, POE_GE_C3D_MODULATE=2, POE_GE_C3D_ADD=3 } PoeGeC3DCombiner;
 typedef struct { float x,y,z,r,g,b,a,u,v; } PoeGeC3DVertex;
 typedef struct {
- DVLB_s *dvlb; shaderProgram_s program; void *vbo; C3D_Tex retired_textures[32]; size_t retired_count;
+ DVLB_s *dvlb; shaderProgram_s program; void *vbo; C3D_Tex retired_textures[128]; size_t retired_count;
  size_t capacity,count; C3D_Tex *texture; C3D_Tex owned_texture; uint64_t texture_hash; uint16_t texture_width,texture_height; int owns_texture; PoeGumMatrix texgen;
  int has_texgen,initialized; float texture_scale_u,texture_scale_v;
  float depth_near,depth_far,viewport_offset_z,viewport_scale_z;
