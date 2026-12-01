@@ -13,7 +13,7 @@ typedef enum { POE_GE_C3D_VERTEX=0, POE_GE_C3D_TEXTURE=1, POE_GE_C3D_MODULATE=2,
 typedef struct { float x,y,z,r,g,b,a,u,v; } PoeGeC3DVertex;
 typedef struct {
  DVLB_s *dvlb; shaderProgram_s program; void *vbo;
- size_t capacity,count; C3D_Tex *texture; PoeGumMatrix texgen;
+ size_t capacity,count; C3D_Tex *texture; C3D_Tex owned_texture; uint64_t texture_hash; uint16_t texture_width,texture_height; int owns_texture; PoeGumMatrix texgen;
  int has_texgen,initialized;
  float depth_near,depth_far,viewport_offset_z,viewport_scale_z;
  int has_depth_mapping;
@@ -22,6 +22,9 @@ int poe_ge_c3d_init(PoeGeC3DRenderer *renderer,size_t max_vertices);
 void poe_ge_c3d_begin(PoeGeC3DRenderer *renderer);
 void poe_ge_c3d_emit_triangle(void *user,const PoeGePipelineVertex *a,const PoeGePipelineVertex *b,const PoeGePipelineVertex *c);
 int poe_ge_c3d_upload_rgba_texture(C3D_Tex *texture,const uint8_t *rgba,uint16_t width,uint16_t height,GPU_TEXCOLOR format);
+int poe_ge_c3d_bind_psp_texture(PoeGeC3DRenderer *renderer,const uint8_t *rgba,
+ uint16_t width,uint16_t height,uint64_t content_hash,const PoeGeState *state,
+ uint16_t target_width,uint16_t target_height,int depth_test);
 void poe_ge_c3d_set_texgen(PoeGeC3DRenderer *renderer,const PoeGumMatrix *matrix);
 void poe_ge_c3d_bind_texture(PoeGeC3DRenderer *renderer,C3D_Tex *texture,int linear_filter,PoeGeC3DCombiner combiner);
 void poe_ge_c3d_apply_state(const PoeGeState *state,uint16_t target_width,uint16_t target_height,int depth_test);
