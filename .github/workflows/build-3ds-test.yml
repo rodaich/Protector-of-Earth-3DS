@@ -68,11 +68,11 @@ jobs:
           /tmp/poe-ge-primitive-test
       - name: Test PSP GE clip-space and viewport transform on host
         run: |
-          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_transform_test.c 3ds-test/source/poe_ge_transform.c 3ds-test/source/poe_psp_gum.c -lm -o /tmp/poe-ge-transform-test
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_transform_test.c 3ds-test/source/poe_ge_transform.c 3ds-test/source/poe_psp_gum.c 3ds-test/source/poe_ge_float.c -lm -o /tmp/poe-ge-transform-test
           /tmp/poe-ge-transform-test
       - name: Test PSP GUM compatibility math on host
         run: |
-          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/psp_gum_test.c 3ds-test/source/poe_psp_gum.c -lm -o /tmp/psp-gum-test
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/psp_gum_test.c 3ds-test/source/poe_psp_gum.c 3ds-test/source/poe_ge_float.c -lm -o /tmp/psp-gum-test
           /tmp/psp-gum-test
 
   rebuild-committed-r4-assets:
