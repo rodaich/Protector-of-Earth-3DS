@@ -95,12 +95,6 @@ def safe_extract_sdk(archive: Path, destination: Path) -> Path:
         if not any(relative in ("bin/psp_recomp.exe", "bin/psp_recomp")
                    for _, relative in selected):
             raise BuilderError("The selected ZIP does not contain sdk/bin/psp_recomp(.exe).")
-        required = {"lib/main.o", "lib/gpu_renderer.o", "lib/ge_shbin.o",
-                    "lib/libp3p3ds_core.a", "lib/libpsprecomp_runtime.a"}
-        found = {relative for _, relative in selected}
-        missing = sorted(required - found)
-        if missing:
-            raise BuilderError("The SDK is missing required New 3DS runtime files: " + ", ".join(missing))
         for member, relative in selected:
             if member.is_dir():
                 continue
@@ -119,9 +113,25 @@ def _tool_path(sdk: Path) -> Path:
     raise BuilderError("PSPRecomp was not found in the imported SDK.")
 
 
-def run_aot_codegen(boot_elf: Path, sdk: Path, output: Path,
+def find_bundled_recompiler() -> Path | None:
+    """Find the PSPRecomp executable shipped beside the standalone Builder."""
+    executable_dir = Path(sys.executable).resolve().parent
+    candidates = (
+        ROOT / "tools" / "psp_recomp.exe",
+        ROOT / "tools" / "psp_recomp",
+        ROOT / "bin" / "psp_recomp.exe",
+        executable_dir / "tools" / "psp_recomp.exe",
+        executable_dir / "tools" / "psp_recomp",
+        executable_dir / "psp_recomp.exe",
+    )
+    return next((path for path in candidates if path.is_file()), None)
+
+
+def run_aot_codegen(boot_elf: Path, tool: Path, output: Path,
                     load_base: str = DEFAULT_LOAD_BASE) -> dict[str, Any]:
-    tool = _tool_path(sdk)
+    tool = tool.expanduser().resolve()
+    if not tool.is_file():
+        raise BuilderError(f"PSPRecomp executable not found: {tool}")
     generated = output / "aot-generated"
     generated.mkdir(parents=True, exist_ok=True)
     command = [str(tool), str(boot_elf), "--auto", str(generated),
@@ -203,20 +213,35 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
         "build_status": "RELOCATION_IMAGE_READY_RUNTIME_PENDING" if relocation_image else "PREFLIGHT_ONLY",
         "blockers": blockers,
     }
+    recompiler = None
     if sdk_zip:
         sdk = safe_extract_sdk(sdk_zip.expanduser().resolve(), output / "sdk")
-        report["sdk"] = {"version": (sdk / "VERSION").read_text(encoding="utf-8").strip()
-                         if (sdk / "VERSION").is_file() else "unknown",
-                         "psp_recomp": str(_tool_path(sdk)),
-                         "p3p_specific_patches_excluded": True}
-        if generate_aot and relocation_image:
-            report["aot_codegen"] = run_aot_codegen(boot_path, sdk, output, load_base)
-            report["build_status"] = "AOT_GENERATED_RUNTIME_PROFILE_PENDING"
-        elif generate_aot:
+        recompiler = _tool_path(sdk)
+        report["sdk"] = {
+            "version": (sdk / "VERSION").read_text(encoding="utf-8").strip()
+                       if (sdk / "VERSION").is_file() else "unknown",
+            "psp_recomp": str(recompiler),
+            "p3p_specific_patches_excluded": True,
+        }
+    else:
+        recompiler = find_bundled_recompiler()
+        if recompiler:
+            report["sdk"] = {"source": "bundled-with-builder", "psp_recomp": str(recompiler)}
+
+    if generate_aot:
+        if not relocation_image:
             report["aot_codegen"] = {
                 "status": "BLOCKED_RELOCATION_IMAGE",
                 "reason": relocation_error or "PSP relocation image is unavailable",
             }
+        elif not recompiler:
+            report["aot_codegen"] = {
+                "status": "BLOCKED_RECOMPILER_MISSING",
+                "reason": "The standalone package must include tools/psp_recomp.exe; no external SDK was selected.",
+            }
+        else:
+            report["aot_codegen"] = run_aot_codegen(boot_path, recompiler, output, load_base)
+            report["build_status"] = "AOT_GENERATED_RUNTIME_PROFILE_PENDING"
     report_path = output / "ben10-builder-report.json"
     report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return report
