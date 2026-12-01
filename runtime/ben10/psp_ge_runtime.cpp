@@ -57,14 +57,14 @@ PoeGeTextureResult PspGeRuntime::decode_texture_level(std::uint32_t level, bool 
     const std::uint32_t bw = (s.texture_buffer_width[level] & 0x3FFu) ?
         (s.texture_buffer_width[level] & 0x3FFu) : w;
     const std::uint8_t fmt = static_cast<std::uint8_t>(s.texture_pixel_format & 15u);
-    if (fmt > 10u || bw < w || (fmt >= 8u && swizzled)) return POE_GE_TEX_UNSUPPORTED;
+    if (fmt > 10u || bw < w) return POE_GE_TEX_UNSUPPORTED;
     const std::size_t bpp = fmt <= 2u ? 2u : (fmt == 3u || fmt == 7u ? 4u :
         (fmt == 4u ? 0u : (fmt == 5u ? 1u : (fmt == 6u ? 2u : 0u))));
     const std::size_t row = fmt == 4u ? (bw + 1u) / 2u :
         (fmt >= 8u ? static_cast<std::size_t>((bw+3u)/4u)*(fmt==8u?8u:16u) :
         static_cast<std::size_t>(bw)*bpp);
     const std::size_t source_size = fmt >= 8u ?
-        (swizzled ? 0u : row*((h+3u)/4u)) :
+        (swizzled ? ((row+15u)/16u)*((((h+3u)/4u)+7u)/8u)*128u : row*((h+3u)/4u)) :
         (swizzled ? ((row+15u)/16u)*((h+7u)/8u)*128u : row*h);
     if (!source_size || !machine_.memory().contains(s.texture_base[level], source_size))
         return POE_GE_TEX_BOUNDS;
