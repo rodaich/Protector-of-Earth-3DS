@@ -49,6 +49,8 @@ def make_elf_with_psp_import():
     body[ro_off:ro_off + 8] = b"sceTest\0"
     struct.pack_into("<III", body, ro_off + 8, 0x11111111, 0x22222222, 0x33333333)
     body[code_off:code_off + 16] = bytes(16)
+    # First function stub: exact Allegrex jr $ra; syscall 0x12345 pair.
+    struct.pack_into("<II", body, code_off, 0x03E00008, (0x12345 << 6) | 0x0C)
     body[names_off:names_off + len(names)] = names
     def put_section(index, name, stype, addr, off, size, align=4):
         struct.pack_into("<IIIIIIIIII", body, shoff + index * shentsize,
@@ -98,6 +100,12 @@ class InspectorTests(unittest.TestCase):
         self.assertEqual([x["kind"] for x in entry["nids"]],
                          ["function", "function", "variable"])
         self.assertTrue(entry["pointers_resolved"]["nid_table"])
+        self.assertEqual(entry["function_stubs"][0]["instruction_words"],
+                         ["0x3e00008", "0x48d14c"])
+        self.assertTrue(entry["function_stubs"][0]["jr_ra_syscall_pair"])
+        self.assertEqual(entry["function_stubs"][0]["syscall_code"], "0x12345")
+        self.assertFalse(entry["function_stubs"][1]["jr_ra_syscall_pair"])
+        self.assertIsNone(entry["function_stubs"][1]["syscall_code"])
 
 
     def test_library_name_string_must_terminate_inside_its_section(self):
