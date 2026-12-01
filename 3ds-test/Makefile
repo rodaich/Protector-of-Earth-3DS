@@ -39,7 +39,10 @@ export HFILES := $(PICAFILES:.v.pica=_shbin.h)
 
 export INCLUDE := $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
                   $(foreach dir,$(LIBDIRS),-I$(dir)/include) \
-                  -I$(CURDIR)/$(BUILD) \\\n                  -I$(CURDIR)/../runtime/ben10 \\\n                  -I$(CURDIR)/../third_party/P3P3DS/core/include \\\n                  -I$(CURDIR)/../third_party/P3P3DS/recomp/PSPRecomp/include
+                  -I$(CURDIR)/$(BUILD) \
+                  -I$(CURDIR)/../runtime/ben10 \
+                  -I$(CURDIR)/../third_party/P3P3DS/core/include \
+                  -I$(CURDIR)/../third_party/P3P3DS/recomp/PSPRecomp/include
 export LIBPATHS := $(foreach dir,$(LIBDIRS),-L$(dir)/lib)
 
 .PHONY: all clean
