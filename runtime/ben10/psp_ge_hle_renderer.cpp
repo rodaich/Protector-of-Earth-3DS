@@ -106,24 +106,80 @@ public:
         if (count==0u) return;
         p3p3ds::ge::decode_screen_vertices(memory, regs, count, vertex_address,
                                             index_address, vertices_);
-        auto emit = [&](std::uint32_t ia, std::uint32_t ib, std::uint32_t ic) {
-            if (ia >= vertices_.size() || ib >= vertices_.size() || ic >= vertices_.size()) return;
-            const auto &a = vertices_[ia]; const auto &b = vertices_[ib]; const auto &c = vertices_[ic];
+        auto emit_triangle = [&](const PoeGePipelineVertex &a,const PoeGePipelineVertex &b,
+                                  const PoeGePipelineVertex &c) {
+            sink_(sink_user_,&a,&b,&c);
+        };
+        auto emit_quad = [&](const PoeGePipelineVertex &a,const PoeGePipelineVertex &b,
+                             const PoeGePipelineVertex &c,const PoeGePipelineVertex &d) {
+            emit_triangle(a,b,c);
+            emit_triangle(c,b,d);
+        };
+        auto emit = [&](std::uint32_t ia,std::uint32_t ib,std::uint32_t ic) {
+            if (ia>=vertices_.size() || ib>=vertices_.size() || ic>=vertices_.size()) return;
+            const auto &a=vertices_[ia]; const auto &b=vertices_[ib]; const auto &c=vertices_[ic];
             if (a.clipped || b.clipped || c.clipped) return;
-            const auto va = convert(a,state), vb = convert(b,state), vc = convert(c,state);
-            sink_(sink_user_, &va, &vb, &vc);
+            emit_triangle(convert(a,state),convert(b,state),convert(c,state));
+        };
+        auto offset = [](PoeGePipelineVertex &v,float dx,float dy) {
+            v.transformed.screen[0]+=dx; v.transformed.screen[1]+=dy;
+            v.transformed.ndc[0]+=dx/240.0f; v.transformed.ndc[1]-=dy/136.0f;
+        };
+        auto emit_point = [&](PoeGePipelineVertex p) {
+            auto a=p,b=p,c=p,d=p;
+            offset(a,-0.5f,-0.5f); offset(b,0.5f,-0.5f);
+            offset(c,-0.5f,0.5f); offset(d,0.5f,0.5f);
+            emit_quad(a,b,c,d);
+        };
+        auto emit_line = [&](PoeGePipelineVertex a,PoeGePipelineVertex b) {
+            const float dx=b.transformed.screen[0]-a.transformed.screen[0];
+            const float dy=b.transformed.screen[1]-a.transformed.screen[1];
+            const float length=std::sqrt(dx*dx+dy*dy);
+            if (length<0.0001f) { emit_point(a); return; }
+            const float nx=-dy/(2.0f*length),ny=dx/(2.0f*length);
+            auto a0=a,a1=a,b0=b,b1=b;
+            offset(a0,nx,ny); offset(a1,-nx,-ny);
+            offset(b0,nx,ny); offset(b1,-nx,-ny);
+            emit_quad(a0,b0,a1,b1);
         };
         switch (prim) {
         case p3p3ds::ge::Prim::Triangles:
-            for (std::uint32_t i=0; i+2u<count; i+=3u) emit(i,i+1u,i+2u);
+            for (std::uint32_t i=0;i+2u<count;i+=3u) emit(i,i+1u,i+2u);
             break;
         case p3p3ds::ge::Prim::TriangleStrip:
-            for (std::uint32_t i=2; i<count; ++i) {
+            for (std::uint32_t i=2;i<count;++i)
                 if (i&1u) emit(i-1u,i-2u,i); else emit(i-2u,i-1u,i);
-            }
             break;
         case p3p3ds::ge::Prim::TriangleFan:
-            for (std::uint32_t i=2; i<count; ++i) emit(0,i-1u,i);
+            for (std::uint32_t i=2;i<count;++i) emit(0,i-1u,i);
+            break;
+        case p3p3ds::ge::Prim::Sprites:
+            for (std::uint32_t i=0;i+1u<count;i+=2u) {
+                const auto &a=vertices_[i],&b=vertices_[i+1u];
+                if (a.clipped || b.clipped) continue;
+                auto tl=convert(a,state),br=convert(b,state),tr=br,bl=tl;
+                tr.transformed.screen[0]=b.x; tr.transformed.screen[1]=a.y;
+                tr.transformed.ndc[0]=b.x/240.0f-1.0f; tr.transformed.ndc[1]=1.0f-a.y/136.0f;
+                tr.texcoord.u=b.u; tr.texcoord.v=a.v;
+                bl.transformed.screen[0]=a.x; bl.transformed.screen[1]=b.y;
+                bl.transformed.ndc[0]=a.x/240.0f-1.0f; bl.transformed.ndc[1]=1.0f-b.y/136.0f;
+                bl.texcoord.u=a.u; bl.texcoord.v=b.v;
+                tl.color=tr.color=bl.color=br.color;
+                emit_quad(tl,tr,bl,br);
+            }
+            break;
+        case p3p3ds::ge::Prim::Points:
+            for (const auto &v:vertices_) if (!v.clipped) emit_point(convert(v,state));
+            break;
+        case p3p3ds::ge::Prim::Lines:
+            for (std::uint32_t i=0;i+1u<count;i+=2u)
+                if (!vertices_[i].clipped && !vertices_[i+1u].clipped)
+                    emit_line(convert(vertices_[i],state),convert(vertices_[i+1u],state));
+            break;
+        case p3p3ds::ge::Prim::LineStrip:
+            for (std::uint32_t i=0;i+1u<count;++i)
+                if (!vertices_[i].clipped && !vertices_[i+1u].clipped)
+                    emit_line(convert(vertices_[i],state),convert(vertices_[i+1u],state));
             break;
         default: break;
         }
