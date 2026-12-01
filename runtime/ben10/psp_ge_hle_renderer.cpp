@@ -133,7 +133,8 @@ void decode_psp_ge_hle_state(const p3p3ds::ge::GeRegisters &g, PoeGeState &s) {
     s.clut_load=g.reg[0xC4]&0xFFFFFFu; s.clut_format=g.reg[0xC5]&0xFFFFFFu;
     s.clut_shift=static_cast<std::uint8_t>((s.clut_format>>2u)&31u);
     s.clut_csm=static_cast<std::uint8_t>((s.clut_format>>7u)&1u);
-    s.clut_mask=static_cast<std::uint8_t>((s.clut_format>>8u)&0xFFu);\n    if (s.clut_format==0u) s.clut_mask=0xFFu;
+    s.clut_mask=static_cast<std::uint8_t>((s.clut_format>>8u)&0xFFu);
+    if (s.clut_format==0u) s.clut_mask=0xFFu;
     s.clut_start=static_cast<std::uint8_t>((s.clut_format>>16u)&31u);
     s.texture_map_mode=g.reg[0xC0]&0xFFFFFFu;
     s.texture_pixel_format=g.reg[0xC3]&0xFFFFFFu;
