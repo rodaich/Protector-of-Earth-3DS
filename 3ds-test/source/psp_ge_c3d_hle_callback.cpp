@@ -8,6 +8,7 @@ void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
     const PspGeHleTextureView &texture) {
     auto *context=static_cast<PspGeC3DStartupContext *>(user);
     if(!context || !context->renderer)return;
+    poe_ge_c3d_set_performance_mode(context->renderer,context->performance.performance_mode()?1:0);
     poe_ge_c3d_bind_psp_texture(context->renderer,
         texture.valid?texture.rgba:nullptr,
         texture.valid?texture.width:0,texture.valid?texture.height:0,
