@@ -374,7 +374,7 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
             report["aot_codegen"] = run_aot_codegen(boot_path, recompiler, output, load_base)
             report["build_status"] = "AOT_GENERATED_NATIVE_BUILD_PENDING"
 
-    if build_3ds and report.get("aot_codegen", {}).get("mode") == "automatic_global_cfg":
+    if build_3ds and (report.get("aot_codegen") or {}).get("mode") == "automatic_global_cfg":
         try:
             native = build_native_3ds(output / "aot-generated", iso, output, load_base)
             report["native_3ds_build"] = native
