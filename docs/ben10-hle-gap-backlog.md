@@ -152,3 +152,7 @@ explicitly reports `execution_ready: false`. The PSPRecomp framework, reusable
 HLE module library and 3DS diagnostic harness compile. There is not yet a
 complete Ben 10 execution runner, Allegrex/VFPU coverage, PSP GE-to-PICA200
 renderer or playable CIA/3DSX.
+
+## Status update: ThreadMan status queries
+
+The two imports `ThreadManForUser::sceKernelReferEventFlagStatus` (`0xA66B0120`) and `ThreadManForUser::sceKernelReferSemaStatus` (`0xBC6FEBC5`) now have PSPRecomp HLE handlers with PSPSDK-sized guest structures, bounds/size validation, invalid-UID errors and a CTest regression target. They should no longer be treated as completely unimplemented in runtime planning. Title-callsite validation and integration with the separate Allegrex `PspMachine` remain pending.
