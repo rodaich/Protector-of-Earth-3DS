@@ -53,12 +53,25 @@ jobs:
         shell: pwsh
         run: python -m compileall -q windows-recompiler tools tests
 
+      - name: Build the standalone PSPRecomp executable
+        shell: pwsh
+        run: |
+          cmake -S . -B build-psprecomp -DBEN10_BUILD_PSPRECOMP_TESTS=OFF -DBEN10_BUILD_REUSABLE_PSP_HLE=OFF
+          cmake --build build-psprecomp --config Release --target psp_recomp --parallel 2
+          $tool = Get-ChildItem -Path build-psprecomp -Recurse -File -Filter psp_recomp.exe | Select-Object -First 1
+          if (-not $tool) { throw "CMake built no psp_recomp.exe" }
+          New-Item -ItemType Directory -Force dist/tools | Out-Null
+          Copy-Item $tool.FullName dist/tools/psp_recomp.exe
+
       - name: Build Windows GUI and CLI
         shell: pwsh
         run: |
           python -m pip install --upgrade pip pyinstaller
           pyinstaller --noconfirm --clean --paths . --hidden-import tools.psp_prx_inspect --hidden-import tools.psp_prx_loader --onefile --windowed --name Ben10-3DS-Builder windows-recompiler/builder_gui.py
           pyinstaller --noconfirm --clean --paths . --hidden-import tools.psp_prx_inspect --hidden-import tools.psp_prx_loader --onefile --console --name Ben10-3DS-Builder-CLI windows-recompiler/ben10_builder.py
+          New-Item -ItemType Directory -Force dist/tools | Out-Null
+          Copy-Item build/dist/Ben10-3DS-Builder.exe dist/Ben10-3DS-Builder.exe
+          Copy-Item build/dist/Ben10-3DS-Builder-CLI.exe dist/Ben10-3DS-Builder-CLI.exe
 
       - name: Validate relocation and HLE coverage on audited Ben 10 BOOT.BIN
         shell: pwsh
