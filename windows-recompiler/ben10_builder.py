@@ -150,6 +150,8 @@ def run_aot_codegen(boot_elf: Path, tool: Path, output: Path,
     report = json.loads(report_path.read_text(encoding="utf-8"))
     report["load_base"] = load_base
     report["load_base_status"] = "provisional-default-not-verified-on-Ben10"
+    report["input_elf_path"] = str(boot_elf.resolve())
+    report["input_elf_sha256"] = sha256(boot_elf)
     report["command"] = command
     return report
 
@@ -194,9 +196,9 @@ def _find_builder_source(output: Path) -> Path:
     return destination
 
 
-def build_native_3ds(aot_dir: Path, iso: Path, output: Path,
+def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
                      load_base: str = DEFAULT_LOAD_BASE) -> dict[str, Any]:
-    """Cross-compile generated PSP AOT and the Ben 10 runtime for New 3DS."""
+    """Build the game-specific 3DSX from AOT generated from this exact ISO."""
     devkitpro = _find_devkitpro()
     if not devkitpro:
         raise BuilderError("devkitPro was not found. Install devkitPro with the Nintendo 3DS development tools (3ds-dev).")
@@ -225,14 +227,32 @@ def build_native_3ds(aot_dir: Path, iso: Path, output: Path,
     ]
     env["PATH"] = os.pathsep.join(path_parts)
 
+    aot_report_path = aot_dir / "auto_codegen_report.json"
+    if not aot_report_path.is_file():
+        raise BuilderError("AOT provenance report is missing; refusing to package an unverified code corpus.")
+    aot_report = json.loads(aot_report_path.read_text(encoding="utf-8"))
+    boot_hash = sha256(boot_elf)
+    if aot_report.get("input_elf_sha256") != boot_hash:
+        raise BuilderError("AOT input hash does not match BOOT.BIN extracted from the selected ISO.")
+    units = sorted(aot_dir.glob("generated_unit_*.cpp"))
+    if not units or not (aot_dir / "generated_registry.cpp").is_file():
+        raise BuilderError("The selected ISO did not produce a complete AOT translation corpus.")
+
     build_dir = output / "build-3ds"
     log_path = output / "native-3ds-build.log"
+    # Remove old products so an earlier harness or stale 3DSX can never be reused.
+    if build_dir.exists():
+        for pattern in ("Ben10-Protector-of-Earth.3dsx", "Ben10-Protector-of-Earth.elf", "ben10.smdh"):
+            for stale in build_dir.rglob(pattern):
+                stale.unlink()
     configure = [
         str(cmake), "-S", str(source_root / "platform" / "3ds-ben10"),
         "-B", str(build_dir), "-DCMAKE_TOOLCHAIN_FILE=" + str(toolchain),
         "-DBEN10_AOT_DIR=" + str(aot_dir.resolve()),
         "-DBEN10_ISO_PATH=" + str(iso.resolve()),
         "-DBEN10_LOAD_BASE=" + load_base,
+        "-DBEN10_SOURCE_ISO_SHA256=" + sha256(iso),
+        "-DBEN10_BOOT_SHA256=" + boot_hash,
         "-DCMAKE_BUILD_TYPE=Release",
     ]
     generator = None
@@ -251,23 +271,48 @@ def build_native_3ds(aot_dir: Path, iso: Path, output: Path,
             raise BuilderError("3DS CMake configure failed. See native-3ds-build.log.\n" +
                 log_path.read_text(encoding="utf-8", errors="replace")[-7000:])
         build = subprocess.run([str(cmake), "--build", str(build_dir),
-                                "--target", "ben10_native", "--parallel", "2"],
+                                "--target", "ben10_native_3dsx", "--parallel", "2"],
                                stdout=log, stderr=subprocess.STDOUT, env=env, check=False)
         if build.returncode:
             raise BuilderError("ARM11 runtime/AOT link failed. See native-3ds-build.log.\n" +
                 log_path.read_text(encoding="utf-8", errors="replace")[-9000:])
-    candidates = list(build_dir.rglob("Ben10-Protector-of-Earth.3dsx"))
-    if not candidates:
-        candidates = list(build_dir.rglob("*.3dsx"))
-    if not candidates:
-        raise BuilderError("The native target built but no .3dsx artifact was found.")
+    candidates = [p for p in build_dir.rglob("Ben10-Protector-of-Earth.3dsx") if p.is_file() and p.stat().st_size]
+    elf_candidates = [p for p in build_dir.rglob("Ben10-Protector-of-Earth.elf") if p.is_file() and p.stat().st_size]
+    smdh_candidates = [p for p in build_dir.rglob("ben10.smdh") if p.is_file() and p.stat().st_size]
+    if len(candidates) != 1 or len(elf_candidates) != 1 or len(smdh_candidates) != 1:
+        raise BuilderError(
+            "The native game target did not produce exactly one non-empty game 3DSX, ELF and SMDH. "
+            "A diagnostic harness or stale .3dsx is not accepted as a game build."
+        )
     artifact = output / "Ben10-Protector-of-Earth.3dsx"
+    elf_artifact = output / "Ben10-Protector-of-Earth.elf"
+    smdh_artifact = output / "ben10.smdh"
     shutil.copy2(candidates[0], artifact)
-    elf_candidates = list(build_dir.rglob("Ben10-Protector-of-Earth.elf"))
-    elf_artifact = None
-    if elf_candidates:
-        elf_artifact = output / "Ben10-Protector-of-Earth.elf"
-        shutil.copy2(elf_candidates[0], elf_artifact)
+    shutil.copy2(elf_candidates[0], elf_artifact)
+    shutil.copy2(smdh_candidates[0], smdh_artifact)
+    provenance = {
+        "schema": "ben10-native-build-provenance-v1",
+        "product": "Ben 10: Protector of Earth native ARM11 recompilation",
+        "disc_id": EXPECTED_DISC_ID,
+        "source_iso_path": str(iso.resolve()),
+        "source_iso_sha256": sha256(iso),
+        "boot_elf_path": str(boot_elf.resolve()),
+        "boot_elf_sha256": boot_hash,
+        "aot_input_elf_sha256": aot_report.get("input_elf_sha256"),
+        "aot_translation_units": len(units),
+        "load_base": load_base,
+        "cmake_target": "ben10_native_3dsx",
+        "artifacts": {
+            "3dsx": {"path": str(artifact), "size_bytes": artifact.stat().st_size, "sha256": sha256(artifact)},
+            "elf": {"path": str(elf_artifact), "size_bytes": elf_artifact.stat().st_size, "sha256": sha256(elf_artifact)},
+            "smdh": {"path": str(smdh_artifact), "size_bytes": smdh_artifact.stat().size, "sha256": sha256(smdh_artifact)}
+        },
+        "gameplay_verified": False,
+        "runtime_iso_required": True,
+        "runtime_iso_instruction": "Use the same ISO hash on the 3DS SD card at sdmc:/3ds/ben10/."
+    }
+    provenance_path = output / "native-build-provenance.json"
+    provenance_path.write_text(json.dumps(provenance, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return {
         "status": "NATIVE_3DSX_COMPILED",
         "artifact_3dsx": str(artifact),
@@ -275,7 +320,11 @@ def build_native_3ds(aot_dir: Path, iso: Path, output: Path,
         "build_log": str(log_path),
         "toolchain": str(toolchain),
         "source_root": str(source_root),
-        "aot_translation_units": len(list(aot_dir.glob("generated_unit_*.cpp"))),
+        "aot_translation_units": len(units),
+        "source_iso_sha256": provenance["source_iso_sha256"],
+        "boot_elf_sha256": boot_hash,
+        "provenance_report": str(provenance_path),
+        "runtime_iso_required": True,
         "runtime_linked": True,
         "gameplay_verified": False,
         "cia": "NOT_BUILT",
@@ -376,7 +425,7 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
 
     if build_3ds and (report.get("aot_codegen") or {}).get("mode") == "automatic_global_cfg":
         try:
-            native = build_native_3ds(output / "aot-generated", iso, output, load_base)
+            native = build_native_3ds(output / "aot-generated", iso, boot_path, output, load_base)
             report["native_3ds_build"] = native
             report["outputs"]["3dsx"] = native["artifact_3dsx"]
             report["outputs"]["elf"] = native["artifact_elf"] or "NOT_EMITTED"
