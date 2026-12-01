@@ -345,7 +345,10 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
 
 def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
                 load_base: str = DEFAULT_LOAD_BASE, generate_aot: bool = True,
-                build_3ds: bool = True) -> dict[str, Any]:
+                build_3ds: bool = True, progress=None) -> dict[str, Any]:
+    def notify(percent, stage, detail):
+        if progress:
+            progress(percent, stage, detail)
     iso = iso.expanduser().resolve()
     output = output.expanduser().resolve()
     if not iso.is_file():
@@ -362,7 +365,8 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
         if stale_output.exists():
             stale_output.unlink()
 
-    analysis = run_pipeline(iso, output / "analysis")
+    notify(4, "VALIDANDO IMAGEM", "Verificando arquivo ISO selecionado")
+    analysis = run_pipeline(iso, output / "analysis", progress=progress)
     extracted = output / "analysis" / "workspace" / "umd"
     sfo_path = extracted / "PSP_GAME" / "PARAM.SFO"
     if not sfo_path.is_file():
@@ -374,6 +378,7 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
     boot_path = extracted / "PSP_GAME" / "SYSDIR" / "BOOT.BIN"
     if not boot_path.is_file():
         raise BuilderError("BOOT.BIN is missing. This build path requires the ELF/PRX image from the disc.")
+    notify(55, "ANALISANDO EXECUTÁVEL PSP", "Inspecionando BOOT.BIN e cabeçalhos ELF/PRX")
     boot_report = inspect_file(boot_path)
     elf = boot_report.get("elf", {})
     if boot_report.get("container") != "ELF" or elf.get("machine_id") != 8 or elf.get("type") != "0xffa0":
@@ -384,6 +389,7 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
     relocation_image = None
     relocation_error = None
     try:
+        notify(61, "PREPARANDO MEMÓRIA PSP", "Aplicando relocations para a imagem de análise")
         relocation_image = build_load_image(
             boot_path, output / "relocated-boot", int(load_base, 0)
         )
@@ -442,11 +448,14 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
                 "reason": "The standalone package must include tools/psp_recomp.exe; no external SDK was selected.",
             }
         else:
+            notify(66, "RECOMPILANDO CÓDIGO", "PSPRecomp gerando unidades C++ AOT")
             report["aot_codegen"] = run_aot_codegen(boot_path, recompiler, output, load_base)
+            notify(82, "AOT GERADO", f"{report['aot_codegen'].get('translation_units', 0)} unidades de tradução")
             report["build_status"] = "AOT_GENERATED_NATIVE_BUILD_PENDING"
 
     if build_3ds and (report.get("aot_codegen") or {}).get("mode") == "automatic_global_cfg":
         try:
+            notify(85, "COMPILANDO PARA ARM11", "CMake + devkitPro · alvo nativo 3DSX")
             native = build_native_3ds(output / "aot-generated", iso, boot_path, output, load_base)
             report["native_3ds_build"] = native
             report["outputs"]["3dsx"] = native["artifact_3dsx"]
@@ -470,6 +479,7 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
 
     report_path = output / "ben10-builder-report.json"
     report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    notify(100, "PROCESSO FINALIZADO", report["build_status"])
     return report
 
 
