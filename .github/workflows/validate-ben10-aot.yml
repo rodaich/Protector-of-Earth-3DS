@@ -33,7 +33,8 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBEN10_BUILD_REUSABLE_PSP_HLE=ON -DBUILD_TESTING=ON
 
       - name: Build PSPRecomp generator and Ben 10 HLE core
-        run: cmake --build build --target psp_recomp ben10_psp_hle_core ben10_hle_services_test --parallel 2
+        run: |
+          cmake --build build --target psp_recomp ben10_psp_hle_core ben10_hle_services_test --parallel 2
           ctest --test-dir build --output-on-failure
 
       - name: Fetch and verify audited Ben 10 BOOT.BIN
