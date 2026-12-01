@@ -188,6 +188,7 @@ int main() {
         if (!ben10::register_psp_hle_modules_citro3d(runtime, kernel, ge_context))
             throw std::runtime_error("Could not register the Ben 10 GE-to-PICA200 HLE renderer.");
 
+        std::uint64_t previous_vblank_ms = osGetTime();
         bool frame_open = poe_ge_c3d_begin_frame(&renderer, target) != 0;
         if (!frame_open) throw std::runtime_error("Could not begin the first PICA200 frame.");
         C3D_RenderTargetClear(target, C3D_CLEAR_ALL, 0x000000FFu, 0);
@@ -197,6 +198,10 @@ int main() {
                 poe_ge_c3d_end_frame(&renderer);
                 frame_open = false;
             }
+            const std::uint64_t now_ms=osGetTime();
+            if(now_ms>=previous_vblank_ms) ge_context.performance.record_frame_interval(static_cast<double>(now_ms-previous_vblank_ms));
+            previous_vblank_ms=now_ms;
+            poe_ge_c3d_set_performance_mode(&renderer,ge_context.performance.performance_mode()?1:0);
             input->poll();
             if (!aptMainLoop()) {
                 runtime.stop("Application closed by HOME menu.");
