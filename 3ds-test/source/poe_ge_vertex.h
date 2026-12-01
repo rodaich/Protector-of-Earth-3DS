@@ -8,9 +8,9 @@ extern "C" {
 
 typedef struct {
     uint32_t vtype;
-    size_t stride;
+    size_t stride,target_stride;
     size_t weight_offset, texcoord_offset, color_offset, normal_offset, position_offset;
-    uint8_t weight_type, weight_count, index_type, texcoord_type, color_type, normal_type, position_type;
+    uint8_t weight_type, weight_count, index_type, texcoord_type, color_type, normal_type, position_type,morph_count;
 } PoeGeVertexLayout;
 
 typedef struct { float u, v; } PoeGeTexcoord;
@@ -37,6 +37,7 @@ PoeGeVertexResult poe_ge_decode_indices(const PoeGeVertexLayout *layout,
                                        const uint8_t *index_data, size_t data_size,
                                        size_t index_count, uint32_t vertex_count,
                                        uint16_t *out_indices);
+PoeGeVertexResult poe_ge_decode_morph_vertex(const PoeGeVertexLayout *layout,const uint8_t *data,size_t data_size,size_t vertex_index,const float morph_weights[8],PoeGeTexcoord *texcoord,PoeGeColor *color,PoeGeVec3 *normal,PoeGeVec3 *position,float *out_weights,size_t weight_capacity);
 PoeGeVertexResult poe_ge_decode_vertex(const PoeGeVertexLayout *layout,
                                        const uint8_t *data, size_t data_size,
                                        size_t vertex_index,

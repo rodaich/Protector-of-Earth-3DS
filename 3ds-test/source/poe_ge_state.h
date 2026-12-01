@@ -16,6 +16,8 @@ typedef struct {
  uint8_t viewport_valid_mask;
  int viewport_valid;
  PoeGeMatrixState matrices;
+ float morph_weights[8];
+ uint8_t morph_weight_valid_mask;
  uint16_t scissor_x1,scissor_y1,scissor_x2,scissor_y2,near_z,far_z;
  uint8_t scissor_valid_mask,depth_range_valid_mask;
  int scissor_valid,depth_range_valid;

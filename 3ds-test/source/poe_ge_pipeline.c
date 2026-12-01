@@ -3,7 +3,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
-#define MAX_VERTEX_STRIDE 128u
+#define MAX_VERTEX_STRIDE 1024u
 #define MAX_CLIP_VERTICES 12u
 typedef struct {
  const PoeGeState *state;const PoeGumMatrix *mvp;const PoeGeViewport *viewport;
@@ -42,14 +42,10 @@ static int decode_one(DrawContext*c,uint32_t index,PoeGePipelineVertex*out){
  memset(out,0,sizeof(*out));out->color.r=out->color.g=out->color.b=out->color.a=255u;
  if(l->stride>MAX_VERTEX_STRIDE||!add_address(c->state->vertex_address,(size_t)index*l->stride,&address))return 0;
  if(!c->read_memory(c->memory_user,address,bytes,l->stride))return 0;
- if(poe_ge_decode_vertex(l,bytes,l->stride,0,&out->texcoord,&out->color,&out->normal,&position)!=POE_GE_VERTEX_OK)return 0;
+ if(poe_ge_decode_morph_vertex(l,bytes,l->stride,0,c->state->morph_weights,&out->texcoord,&out->color,&out->normal,&position,out->weights,POE_GE_BONE_COUNT)!=POE_GE_VERTEX_OK)return 0;
  out->weight_count=l->weight_type?l->weight_count:0u;
- if(out->weight_count>POE_GE_BONE_COUNT||poe_ge_decode_weights(l,bytes,l->stride,0,out->weights,POE_GE_BONE_COUNT)!=POE_GE_VERTEX_OK)return 0;
  if(out->weight_count&&!apply_skinning(&c->state->matrices,l,&position,&out->normal,out->weights,out->weight_count))return -1;
- {
-  float p[3]={position.x,position.y,position.z};
-  if(poe_ge_transform_vertex(c->mvp,c->viewport,p,&out->transformed)!=POE_GE_TRANSFORM_OK)return -1;
- }
+ {float p[3]={position.x,position.y,position.z};if(poe_ge_transform_vertex(c->mvp,c->viewport,p,&out->transformed)!=POE_GE_TRANSFORM_OK)return -1;}
  c->report->vertices_decoded++;return 1;
 }
 static float plane_distance(const PoeGePipelineVertex*v,unsigned plane){
