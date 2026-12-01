@@ -26,7 +26,7 @@ class BuilderApp(tk.Tk):
         root.pack(fill="both", expand=True)
         ttk.Label(root, text="BEN 10 — NATIVE 3DS BUILDER",
                   font=("Segoe UI", 17, "bold")).pack(anchor="w")
-        ttk.Label(root, text="ISO PSP → validação ULUS10307 → análise PRX → recompilação AOT",
+        ttk.Label(root, text="Sua ISO ULUS10307 → BOOT.BIN próprio → AOT → jogo nativo ARM11 (.3dsx)",
                   font=("Segoe UI", 10)).pack(anchor="w", pady=(2, 14))
         self._path(root, "ISO original:", self.iso, self._pick_iso, "Selecionar ISO")
         self._path(root, "Pasta de saída:", self.output, self._pick_output, "Selecionar pasta")
@@ -47,9 +47,10 @@ class BuilderApp(tk.Tk):
         self.log.insert("end",
             "Este Builder não aplica patches do Persona 3 ao Ben 10.\n"
             "O PSPRecomp acompanha o pacote standalone do Builder.\n"
-            "Selecione a ISO. O Builder gera AOT e, com devkitPro instalado, compila o runtime ARM11 e o renderer Citro3D.\n"
-            "Meta New 3DS XL: 30 FPS, com fallback gráfico adaptativo sem alterar a lógica do jogo.\n"
-            "A saída .3dsx ainda precisa ser testada no console; o CIA só será liberado após validar o primeiro boot.\n")
+            "A AOT é gerada do BOOT.BIN extraído da ISO que você selecionou; unidades antigas são removidas.\n"
+            "O Builder compila o alvo ben10_native_3dsx e rejeita o harness e arquivos .3dsx antigos.\n"
+            "A ISO não é embutida: use no SD a mesma ISO indicada no native-build-provenance.json.\n"
+            "O primeiro boot no New 3DS XL ainda precisa ser validado; linkagem não comprova gameplay.\n")
 
     def _path(self, parent, label, var, command, button):
         row = ttk.Frame(parent); row.pack(fill="x", pady=5)
