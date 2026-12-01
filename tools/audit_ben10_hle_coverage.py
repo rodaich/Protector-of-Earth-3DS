@@ -177,6 +177,42 @@ def audit(boot_path: Path, p3p3ds_root: Path, nid_catalog_path: Path | None = No
             "unmatched": counts["NO_UPSTREAM_HLE_MATCH"],
         }
 
+    # A concrete, machine-readable backlog. Candidate names are hints from the
+    # global NID catalog, never proof of the imported API or its ABI.
+    gap_statuses = {
+        "NO_UPSTREAM_HLE_MATCH",
+        "P3P3DS_PROFILE_SPECIFIC_MATCH_DO_NOT_REUSE_BLINDLY",
+    }
+    gap_rows = [
+        {
+            "library": row["library"],
+            "nid": row["nid"],
+            "kind": row["kind"],
+            "name_candidates": row["name_candidates"],
+            "status": row["status"],
+            "next_action": (
+                "implement_or_source_title_compatible_handler"
+                if row["status"] == "NO_UPSTREAM_HLE_MATCH"
+                else "review_upstream_title_specific_code_before_reuse"
+            ),
+        }
+        for row in rows if row["status"] in gap_statuses
+    ]
+    gap_rows.sort(key=lambda row: (
+        row["status"] != "NO_UPSTREAM_HLE_MATCH",
+        row["library"], row["nid"]
+    ))
+    gap_by_library = {}
+    for row in gap_rows:
+        entry = gap_by_library.setdefault(row["library"], {
+            "unmatched": 0, "profile_specific_review": 0, "items": []
+        })
+        if row["status"] == "NO_UPSTREAM_HLE_MATCH":
+            entry["unmatched"] += 1
+        else:
+            entry["profile_specific_review"] += 1
+        entry["items"].append(row)
+
     return {
         "schema": "ben10-hle-coverage-audit-v1",
         "game": "Ben 10: Protector of Earth",
@@ -188,6 +224,13 @@ def audit(boot_path: Path, p3p3ds_root: Path, nid_catalog_path: Path | None = No
         "summary": dict(sorted(summary.items())),
         "nid_catalog": catalog_info,
         "by_library": by_library,
+        "gap_backlog": {
+            "unmatched_import_count": sum(1 for row in gap_rows if row["status"] == "NO_UPSTREAM_HLE_MATCH"),
+            "profile_specific_review_count": sum(1 for row in gap_rows if row["status"] == "P3P3DS_PROFILE_SPECIFIC_MATCH_DO_NOT_REUSE_BLINDLY"),
+            "items": gap_rows,
+            "by_library": gap_by_library,
+            "note": "NID names are catalog candidates only. Validate library, firmware, call-site ABI and runtime behavior before implementing or reusing a handler.",
+        },
         "source_registration_counts": by_source,
         "imports": rows,
         "limitations": [
