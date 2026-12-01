@@ -2,7 +2,7 @@
 #include "poe_ge_float.h"
 #include "poe_ge_matrix.h"
 #include <string.h>
-void poe_ge_state_reset(PoeGeState*s){if(!s)return;memset(s,0,sizeof(*s));poe_ge_matrix_reset(&s->matrices);s->morph_weights[0]=1.0f;}
+void poe_ge_state_reset(PoeGeState*s){if(!s)return;memset(s,0,sizeof(*s));poe_ge_matrix_reset(&s->matrices);s->morph_weights[0]=1.0f;s->clut_mask=0xFFu;}
 PoeGeStateResult poe_ge_state_command(PoeGeState*s,const PoeGeAddressState*a,uint8_t op,uint32_t p){
  uint32_t address;unsigned level;
  if(!s)return POE_GE_STATE_INVALID_ARGUMENT;
