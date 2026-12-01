@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(ProtectorOfEarthBen10 LANGUAGES C CXX)
+include(CTest)
 
 # Reuse only the generic PSPRecomp framework from the pinned upstream submodule.
 option(BEN10_BUILD_PSPRECOMP_TESTS "Build the upstream PSPRecomp regression tests" OFF)
@@ -121,7 +122,6 @@ target_include_directories(ben10_allegrex_core PUBLIC
 )
 target_link_libraries(ben10_allegrex_core PUBLIC ben10_ge_core)
 
-include(CTest)
 if(BUILD_TESTING)
     add_executable(ben10_allegrex_core_test tests/allegrex_core_test.cpp)
     target_link_libraries(ben10_allegrex_core_test PRIVATE ben10_allegrex_core)
