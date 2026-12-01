@@ -120,11 +120,24 @@ jobs:
       - name: Compile and link actual Ben 10 AOT with ARM11 runtime and Citro3D
         run: |
           cmake -S platform/3ds-ben10 -B build/ben10-native -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake -DBEN10_AOT_DIR=$PWD/build/ben10-aot -DBEN10_LOAD_BASE=0x08804000 -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/ben10-native --target ben10_native --parallel 2
-      - name: Confirm native executable exists (do not publish game code)
+          cmake --build build/ben10-native --target ben10_native_3dsx --parallel 2
+      - name: Confirm native 3DSX, ELF, and SMDH exist
         run: |
           test -s build/ben10-native/Ben10-Protector-of-Earth.3dsx
-          echo "Real game AOT linked with the New 3DS ARM11 runtime; artifact intentionally not uploaded."
+          test -s build/ben10-native/Ben10-Protector-of-Earth.elf
+          test -s build/ben10-native/ben10.smdh
+          file build/ben10-native/Ben10-Protector-of-Earth.3dsx
+          file build/ben10-native/Ben10-Protector-of-Earth.elf
+      - name: Upload native Ben 10 3DS build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ben10-Protector-of-Earth-native-3DSX
+          path: |
+            build/ben10-native/Ben10-Protector-of-Earth.3dsx
+            build/ben10-native/Ben10-Protector-of-Earth.elf
+            build/ben10-native/ben10.smdh
+          if-no-files-found: error
+          retention-days: 14
 
   build:
     runs-on: ubuntu-latest
