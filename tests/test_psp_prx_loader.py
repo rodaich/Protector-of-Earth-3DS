@@ -71,7 +71,7 @@ def make_prx_with_module_info():
     phoff, phentsize, phnum = 52, 32, 2
     shoff, shentsize, shnum = 0x200, 40, 4
     blob = bytearray(0x200 + shentsize * shnum)
-    ident = b"\\x7fELF" + bytes([1, 1, 1]) + bytes(9)
+    ident = b"\x7fELF" + bytes([1, 1, 1]) + bytes(9)
     header = struct.pack("<16sHHIIIIIHHHHHH", ident, 0xFFA0, 8, 1, 0,
                          phoff, shoff, 0, 52, phentsize, phnum,
                          shentsize, shnum, 2)
@@ -79,7 +79,7 @@ def make_prx_with_module_info():
 
     # PT_LOAD[0] contains SceModuleInfo at vaddr 0x20.
     ph0 = struct.pack("<IIIIIIII", 1, 0x100, 0x0000, 0, 0x60, 0x60, 5, 4)
-    ph1 = struct.pack("<IIIIIIII", 1, 0x160, 0x1000, 0, 4, 4, 6, 4)
+    ph1 = struct.pack("<IIIIIIII", 1, 0x160, 0x1000, 0, 4, 0x40, 6, 4)
     blob[phoff:phoff + 32] = ph0
     blob[phoff + 32:phoff + 64] = ph1
 
@@ -89,7 +89,7 @@ def make_prx_with_module_info():
     # R_MIPS_32 at module-info GP field; relative segment 1.
     struct.pack_into("<II", blob, 0x164, 0x40, 2 | (1 << 16))
 
-    names = b"\\0.shstrtab\\0.rodata.sceModuleInfo\\0"
+    names = b"\0.shstrtab\0.rodata.sceModuleInfo\0"
     blob[0x170:0x170 + len(names)] = names
     # SHT_PSP_REL
     struct.pack_into("<IIIIIIIIII", blob, shoff + shentsize,
