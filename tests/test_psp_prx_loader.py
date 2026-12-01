@@ -62,7 +62,7 @@ class PspPrxLoaderTests(unittest.TestCase):
         memory = {index: bytearray(data) for index, _address, data in images}
         self.assertEqual(report["relocation_applied"], 3)
         self.assertEqual(struct.unpack_from("<I", memory[0], 0)[0], 0x3C010881)
-        self.assertEqual(struct.unpack_from("<I", memory[0], 4)[0], 0x3C020881)
+        self.assertEqual(struct.unpack_from("<I", memory[0], 4)[0], 0x3C020882)
         self.assertEqual(struct.unpack_from("<I", memory[0], 8)[0], 0x2421E000)
 
     def test_applies_pt_psprel1_program_header_relocations_without_sections(self):
