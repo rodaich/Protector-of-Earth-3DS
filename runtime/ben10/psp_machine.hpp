@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 namespace ben10::allegrex {
 
@@ -19,8 +20,13 @@ public:
     const Cpu &cpu() const { return cpu_; }
     Bus &bus() { return bus_; }
 
+    static constexpr std::uint32_t kSegmentExecutable = 1u;
+
+    // flags uses the ELF PT_LOAD p_flags bit layout (PF_X == bit 0).
+    // Overlapping PT_LOAD ranges are rejected rather than silently overwritten.
     bool load_segment(std::uint32_t address, const std::uint8_t *file_data,
-                      std::size_t file_size, std::size_t memory_size);
+                      std::size_t file_size, std::size_t memory_size,
+                      std::uint32_t flags = kSegmentExecutable);
     bool start(std::uint32_t entry_address);
     Fault step();
     // Executes at most max_instructions. Returns None on a trap-free budget
@@ -28,7 +34,9 @@ public:
     Fault run(std::size_t max_instructions);
 
 private:
+    struct LoadedSegment { std::uint32_t address; std::size_t size; std::uint32_t flags; };
     PspMemory memory_;
+    std::vector<LoadedSegment> loaded_segments_;
     Cpu cpu_{};
     Bus bus_{};
 };
