@@ -75,10 +75,14 @@ def run_pipeline(iso_path: Path, output: Path, progress=None):
     archives=sorted((p for p in usrdir.iterdir() if p.is_file() and p.suffix.lower() in (".r4m",".r4s")),key=lambda p:p.name.lower()) if usrdir.exists() else []
     def analyze_archive(archive, archive_index):
         kind = archive.suffix.lower()
-        archive_root = workspace / "decoded" / (archive.stem + kind)
-        # Every archive gets a private extraction directory. This makes R4M/R4S
-        # inspection independent and safe to run concurrently.
-        blocks = archive_root
+        if kind == ".r4s":
+            archive_root = workspace / "r4s" / archive.stem
+            blocks = archive_root / "r4s_blocks"
+        else:
+            archive_root = workspace / "decoded" / (archive.stem + kind)
+            blocks = archive_root
+        # Every archive gets a private extraction directory. R4S keeps the
+        # r4s_blocks subfolder expected by parse_r4s(), preventing races.
         item = {"file": str(archive.relative_to(workspace)), "size": archive.stat().st_size,
                 "sha256": sha256(archive), "container_status": "not_checked"}
         try:
@@ -120,7 +124,7 @@ def run_pipeline(iso_path: Path, output: Path, progress=None):
                 item["mesh_status"] = "HYPOTHESIS_ONLY_NOT_GAME_VALIDATED"
                 item["candidate_asset_output"] = str(ppmg_out.relative_to(workspace))
             elif kind == ".r4s":
-                out = workspace / "r4s" / (archive.stem + "_audio")
+                out = archive_root / "audio"
                 manifest = parse_r4s(archive, out)
                 item["audio_payloads_extracted"] = manifest.get("wave_record_count", 0)
                 item["audio_output"] = str(out.relative_to(workspace))
