@@ -4,11 +4,13 @@ import unittest
 import zipfile
 from pathlib import Path
 import struct
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "windows-recompiler"))
-from ben10_builder import BuilderError, parse_param_sfo, safe_extract_sdk
+from ben10_builder import (BuilderError, find_bundled_recompiler,
+                             parse_param_sfo, safe_extract_sdk)
 
 
 def make_sfo():
@@ -50,6 +52,17 @@ class Ben10BuilderTests(unittest.TestCase):
             self.assertTrue((destination / "bin/psp_recomp.exe").is_file())
             self.assertTrue((destination / "include/psprecomp/runtime.hpp").is_file())
             self.assertFalse((destination / "patches.txt").exists())
+
+    def test_finds_bundled_recompiler_beside_standalone_builder(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            executable = root / "Ben10-3DS-Builder.exe"
+            executable.write_bytes(b"MZ")
+            tool = root / "tools" / "psp_recomp.exe"
+            tool.parent.mkdir()
+            tool.write_bytes(b"MZ")
+            with patch("ben10_builder.sys.executable", str(executable)):
+                self.assertEqual(find_bundled_recompiler(), tool)
 
     def test_rejects_sdk_archive_without_recompiler(self):
         with tempfile.TemporaryDirectory() as directory:
