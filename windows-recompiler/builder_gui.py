@@ -61,11 +61,29 @@ class BuilderApp(tk.Tk):
                              font=("Segoe UI Light", 31), anchor="center")
         self.sky.create_text(460, 83, text="B E N  1 0   ·   N A T I V E  3 D S   B U I L D E R",
                              fill=MUTED, font=("Segoe UI", 9), anchor="center")
-        random.seed(31)
+        rng = random.Random(31)
+        self._particles = []
         for _ in range(105):
-            x, y = random.randint(0, 900), random.randint(0, 112)
-            r = random.choice((1, 1, 2, 2, 3))
-            self.sky.create_oval(x-r, y-r, x+r, y+r, fill=random.choice(("#293044","#3b4051","#55566a")), outline="")
+            x, y = rng.randint(0, 960), rng.randint(0, 112)
+            radius = rng.choice((1, 1, 2, 2, 3))
+            color = rng.choice(("#293044", "#3b4051", "#55566a", "#6682a8"))
+            particle_id = self.sky.create_oval(
+                x-radius, y-radius, x+radius, y+radius,
+                fill=color, outline=""
+            )
+            self._particles.append({
+                "id": particle_id, "x": float(x), "y": float(y),
+                "dx": rng.uniform(-0.22, 0.22),
+                "dy": rng.uniform(-0.55, -0.12),
+                "r": radius, "phase": rng.random() * math.tau,
+            })
+        self._animate_particles()
+
+        # Keep the title above the moving starfield.
+        self.sky.create_text(460, 39, text="P S 2 C T R", fill=WHITE,
+                             font=("Segoe UI Light", 31), anchor="center")
+        self.sky.create_text(460, 83, text="B E N  1 0   ·   N A T I V E  3 D S   B U I L D E R",
+                             fill=MUTED, font=("Segoe UI", 9), anchor="center")
 
         panel = tk.Frame(shell, bg=PANEL, highlightbackground=LINE, highlightthickness=1)
         panel.pack(fill="both", expand=True)
@@ -120,6 +138,26 @@ class BuilderApp(tk.Tk):
             "Este Builder utiliza a ISO selecionada e não envia a imagem para a internet.\n"
             "A porcentagem acompanha as etapas reportadas pelo pipeline; etapas internas sem telemetria avançam por marcos.\n"
             "A compilação 3DSX não comprova que o jogo já inicia ou é jogável no console.\n")
+
+    def _animate_particles(self):
+        """Animate a subtle, continuously drifting starfield behind the UI."""
+        if not self.winfo_exists():
+            return
+        width = max(1, self.sky.winfo_width())
+        height = max(1, self.sky.winfo_height())
+        for particle in self._particles:
+            particle["x"] += particle["dx"]
+            particle["y"] += particle["dy"]
+            if particle["y"] < -4:
+                particle["y"] = height + 3
+                particle["x"] = random.uniform(0, width)
+            if particle["x"] < -4:
+                particle["x"] = width + 3
+            elif particle["x"] > width + 4:
+                particle["x"] = -3
+            x, y, r = particle["x"], particle["y"], particle["r"]
+            self.sky.coords(particle["id"], x-r, y-r, x+r, y+r)
+        self.after(33, self._animate_particles)
 
     def _path(self, parent, label, var, command, button):
         row = tk.Frame(parent, bg=PANEL)
