@@ -48,15 +48,18 @@ imports are safe to stub or that all 46 have already been implemented.
 
 ## Gate 2 — Allegrex VFPU
 
-The Builder now emits `vfpu_opcode_inventory` in `ben10-builder-report.json`.
-It scans executable PT_LOAD words from the selected BOOT.BIN and records COP2
-primary-opcode candidates, their PCs, frequency by the `rs` field, and the
-source SHA-256. This is a discovery aid only: COP2 also contains transfer and
-control instructions, so the report is not a decoded VFPU opcode list and does
-not establish AOT/runtime support. Dynamically loaded PRXs are not covered.
+The Builder emits `vfpu_opcode_inventory` in `ben10-builder-report.json`.
+It scans executable PT_LOAD words from BOOT.BIN and classifies coarse Allegrex
+VFPU instruction families (including COP2 transfers/branches, vector arithmetic,
+prefixes, and VFPU load/store opcode ranges). It records PCs, primary-opcode
+frequencies, family frequencies and the source SHA-256. This is a family-level
+candidate inventory, not a full instruction disassembly: vector register
+lanes, sizes, prefixes, swizzles, saturation and instruction semantics are not
+decoded. The Builder also scans `.prx` files under `PSP_GAME`; encrypted or
+non-ELF modules are listed as not inventoried with a reason.
 
 There is still no checked-in, game-derived VFPU opcode coverage report with
-mnemonic-level decoding for this snapshot. The current integer Allegrex
+mnemonic-level decoding and validated AOT/runtime support for this snapshot. The current integer Allegrex
 interpreter is not proof of VFPU coverage. PSPRecomp's AOT translation must be
 audited for every VFPU opcode actually present in the selected game's
 executable and dynamically loaded PRXs.
