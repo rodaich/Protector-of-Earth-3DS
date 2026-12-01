@@ -2,7 +2,7 @@
 #include <cassert>
 #include <cmath>
 using namespace ben10::runtime;
-static bool add_handler(void*,ben10::allegrex::Cpu&,const std::array<std::uint32_t,8>&a,std::uint32_t&r){r=a[0]+a[1];return true;}
+static bool add_handler(void*,ben10::allegrex::Cpu&,const std::array<std::uint32_t,4>&a,std::uint32_t&r){r=a[0]+a[1];return true;}
 int main(){
  ImportResolver imports; ImportKey key{"ThreadManForUser",0x12345678};
  assert(imports.register_handler(key,&add_handler));assert(!imports.register_handler(key,&add_handler));
