@@ -28,6 +28,7 @@ typedef struct {
  void *triangle_user;
  PoeGeCommandFn on_command;
  void *user;
+ void *command_user;
  uint32_t start_address;
  size_t max_commands,max_call_depth;
 } PoeGeExecConfig;
