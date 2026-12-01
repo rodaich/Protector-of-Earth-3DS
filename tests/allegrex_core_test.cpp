@@ -144,6 +144,64 @@ int main() {
     assert(step(cpu,bus)==Fault::None);
     assert(bus.read32(bus.user,0x900u,&merged) && merged==0xBBCCDD11u);
 
+    // Allegrex/MIPS32 integer extensions used by optimized PSP code.
+    const auto r = [](unsigned op, unsigned rs, unsigned rt, unsigned rd,
+                      unsigned sh, unsigned fn) {
+        return (op << 26) | (rs << 21) | (rt << 16) |
+               (rd << 11) | (sh << 6) | fn;
+    };
+
+    // ROTR / ROTRV and conditional register moves.
+    reset(cpu,0xA00); cpu.gpr[2]=0x12345678u;
+    put(mem,0xA00,r(0,1,2,3,8,0x02)); // ROTR r3,r2,8
+    assert(step(cpu,bus)==Fault::None && cpu.gpr[3]==0x78123456u);
+    reset(cpu,0xA04); cpu.gpr[1]=8; cpu.gpr[2]=0x12345678u;
+    put(mem,0xA04,r(0,1,2,3,1,0x06)); // ROTRV r3,r2,r1
+    assert(step(cpu,bus)==Fault::None && cpu.gpr[3]==0x78123456u);
+    reset(cpu,0xA08); cpu.gpr[1]=0x55; cpu.gpr[2]=0;
+    put(mem,0xA08,r(0,1,2,3,0,0x0A)); // MOVZ
+    assert(step(cpu,bus)==Fault::None && cpu.gpr[3]==0x55u);
+    reset(cpu,0xA0C); cpu.gpr[1]=0x66; cpu.gpr[2]=1;
+    put(mem,0xA0C,r(0,1,2,3,0,0x0B)); // MOVN
+    assert(step(cpu,bus)==Fault::None && cpu.gpr[3]==0x66u);
+
+    // SPECIAL2 multiply/accumulate and leading-bit count operations.
+    reset(cpu,0xA10); cpu.gpr[1]=6; cpu.gpr[2]=7;
+    put(mem,0xA10,r(28,1,2,3,0,0x02)); // MUL
+    assert(step(cpu,bus)==Fault::None && cpu.gpr[3]==42u);
+    reset(cpu,0xA14); cpu.gpr[1]=6; cpu.gpr[2]=7; cpu.lo=5; cpu.hi=0;
+    put(mem,0xA14,r(28,1,2,0,0,0x00)); // MADD
+    assert(step(cpu,bus)==Fault::None && cpu.hi==0u && cpu.lo==47u);
+    reset(cpu,0xA18); cpu.gpr[1]=6; cpu.gpr[2]=7; cpu.lo=47; cpu.hi=0;
+    put(mem,0xA18,r(28,1,2,0,0,0x04)); // MSUB
+    assert(step(cpu,bus)==Fault::None && cpu.hi==0u && cpu.lo==5u);
+    reset(cpu,0xA1C); cpu.gpr[1]=0x00F00000u;
+    put(mem,0xA1C,r(28,1,0,3,0,0x20)); // CLZ
+    assert(step(cpu,bus)==Fault::None && cpu.gpr[3]==8u);
+    reset(cpu,0xA20); cpu.gpr[1]=0xFFF0FFFFu;
+    put(mem,0xA20,r(28,1,0,3,0,0x21)); // CLO
+    assert(step(cpu,bus)==Fault::None && cpu.gpr[3]==12u);
+
+    // SPECIAL3 bitfield and byte-shuffle/sign-extension operations.
+    reset(cpu,0xA24); cpu.gpr[1]=0xFEDCBA98u;
+    put(mem,0xA24,r(31,1,2,7,8,0x00)); // EXT r2,r1,8,8
+    assert(step(cpu,bus)==Fault::None && cpu.gpr[2]==0xBAu);
+    reset(cpu,0xA28); cpu.gpr[1]=0xABu; cpu.gpr[2]=0x12345678u;
+    put(mem,0xA28,r(31,1,2,15,8,0x04)); // INS r2,r1,15,8
+    assert(step(cpu,bus)==Fault::None && cpu.gpr[2]==0x1234AB78u);
+    reset(cpu,0xA2C); cpu.gpr[2]=0x11223344u;
+    put(mem,0xA2C,r(31,0,2,3,2,0x20)); // WSBH
+    assert(step(cpu,bus)==Fault::None && cpu.gpr[3]==0x22114433u);
+    reset(cpu,0xA30); cpu.gpr[2]=0x80u;
+    put(mem,0xA30,r(31,0,2,3,16,0x20)); // SEB
+    assert(step(cpu,bus)==Fault::None && cpu.gpr[3]==0xFFFFFF80u);
+    reset(cpu,0xA34); cpu.gpr[2]=0x8001u;
+    put(mem,0xA34,r(31,0,2,3,24,0x20)); // SEH
+    assert(step(cpu,bus)==Fault::None && cpu.gpr[3]==0xFFFF8001u);
+    reset(cpu,0xA38); cpu.gpr[1]=0x12345678u;
+    put(mem,0xA38,r(31,1,2,31,8,0x00)); // invalid EXT: pos + size > 32
+    assert(step(cpu,bus)==Fault::ReservedInstruction);
+
     std::cout << "Allegrex phase-1 tests passed\\n";
     return 0;
 }
