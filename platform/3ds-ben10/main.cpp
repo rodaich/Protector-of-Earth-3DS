@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <cctype>
 #include <filesystem>
 #include <memory>
 #include <set>
@@ -23,6 +24,11 @@
 namespace psprecomp {
 void register_generated_functions(Runtime &runtime);
 void apply_generated_patches(GuestMemory &memory);
+}
+
+extern "C" {
+u32 __stacksize__ = 1024u * 1024u;
+u32 __ctru_linear_heap_size = 12u * 1024u * 1024u;
 }
 
 namespace {
@@ -107,7 +113,7 @@ int main() {
     std::printf("BEN 10 PSP2CTR — native runtime\n");
     std::printf("Place your ULUS10307 ISO in %s\n\n", kRoot);
 
-    if (R_FAILED(C3D_Init(C3D_DEFAULT_CMDBUF_SIZE))) {
+    if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE)) {
         wait_for_exit("Citro3D initialization failed.");
         gfxExit();
         return 1;
