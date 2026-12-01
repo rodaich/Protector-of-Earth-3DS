@@ -118,7 +118,7 @@ ctr_generate_smdh(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ben10.smdh"
   NAME "Ben 10: Protector of Earth"
   DESCRIPTION "Native PSP recompilation for New Nintendo 3DS"
   AUTHOR "Ben10 PSP2CTR")
-ctr_create_3dsx(ben10_native SMDH "${CMAKE_CURRENT_BINARY_DIR}/ben10.smdh")
+ctr_create_3dsx(ben10_native SMDH "${CMAKE_CURRENT_BINARY_DIR}/ben10.smdh" OUTPUT "Ben10-Protector-of-Earth.3dsx")
 
 # Optional CIA packaging. Requires a reviewed RSF and Project_CTR makerom.
 # This is deliberately not an ALL target: first-boot validation is a separate gate.
