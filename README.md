@@ -138,3 +138,14 @@ O Builder agora possui um carregador PRX que aplica as 38.312 relocations identi
 Também foi integrado um alvo CMake `ben10_psp_hle_core` que compila os módulos HLE reutilizáveis do submodule MIT P3P3DS. A função `ben10::register_psp_hle_modules()` evita o agregador com patches exclusivos de Persona 3 Portable. A auditoria estática encontrou 136 correspondências candidatas no código HLE upstream, mais 7 handlers nativos Ben 10 implementados; 46 imports ainda não têm handler e seis entradas específicas de Persona 3 foram excluídas, e 56 imports ainda não têm handler no código HLE auditado.
 
 Consulte [o plano e a cobertura HLE do Ben 10](docs/ben10-hle-integration.md). **O core HLE ainda não está conectado ao runner de gameplay**, o load base não foi validado em hardware e ainda não há 3DSX/CIA jogável. A compilação do core e os matches estáticos são etapas de integração, não comprovação de execução do jogo.
+
+### Referência adicional: PPSSPP
+
+Foi feita uma análise direcionada do [PPSSPP](https://github.com/hrydgard/ppsspp),
+especialmente do carregador ELF/PRX (`Core/ELF/ElfReader.cpp`) e das definições
+PSP em `Core/ELF/PSPElfTypes.h`. O loader deste projeto agora também reconhece
+relocations `PT_PSPREL1` em program headers quando não há section table, além
+de `SHT_PSP_REL`, e os testes cobrem pares HI16/LO16 compartilhados. `PT_PSPREL2`
+é detectado, mas ainda não é decodificado. Nenhum arquivo-fonte PPSSPP foi
+copiado nesta etapa. Consulte [as notas de compatibilidade e limites de
+licenciamento](docs/ppsspp-compatibility-notes.md).
