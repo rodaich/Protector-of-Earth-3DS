@@ -31,6 +31,20 @@ public:
 
     static constexpr std::uint32_t kSegmentExecutable = 1u;
 
+    struct SegmentImage {
+        std::uint32_t address = 0;
+        const std::uint8_t *file_data = nullptr;
+        std::size_t file_size = 0;
+        std::size_t memory_size = 0;
+        std::uint32_t flags = 0;
+    };
+
+    // Loads a complete already-relocated module as one validated operation.
+    // The caller supplies the PT_LOAD images, entry, relocated GP and stack.
+    bool load_module(const SegmentImage *segments, std::size_t segment_count,
+                     std::uint32_t entry_address, std::uint32_t global_pointer,
+                     std::uint32_t stack_pointer);
+
     // flags uses the ELF PT_LOAD p_flags bit layout (PF_X == bit 0).
     // Overlapping PT_LOAD ranges are rejected rather than silently overwritten.
     bool load_segment(std::uint32_t address, const std::uint8_t *file_data,
