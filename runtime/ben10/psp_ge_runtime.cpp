@@ -78,7 +78,7 @@ PoeGeTextureResult PspGeRuntime::decode_texture_level(std::uint32_t level, bool 
     if (fmt >= 4u) {
         if (!s.has_clut_base || !s.has_clut_format || !s.has_clut_load) return POE_GE_TEX_INVALID;
         cf = static_cast<std::uint8_t>(s.clut_format & 3u);
-        const std::uint32_t max_entries = fmt == 4u ? 16u : (fmt == 5u ? 256u : 65536u);
+        const std::uint32_t max_entries = (fmt == 4u ? 16u : (fmt == 5u ? 256u : 65536u)) + static_cast<std::uint32_t>(s.clut_start) * 16u;
         const std::size_t cbpp = cf <= 2u ? 2u : 4u;
         if (clut_cache_valid_) clut = clut_cache_;
         else {
