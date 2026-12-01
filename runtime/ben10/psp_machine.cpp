@@ -4,7 +4,22 @@
 
 namespace ben10::allegrex {
 
-PspMachine::PspMachine() : bus_(PspMemory::make_bus(memory_)) {}
+PspMachine::PspMachine() : bus_(PspMemory::make_bus(memory_)) {
+    bus_.syscall = &PspMachine::dispatch_syscall;
+    bus_.syscall_user = this;
+}
+
+void PspMachine::set_syscall_handler(SyscallHandler handler, void *user) {
+    syscall_handler_ = handler;
+    syscall_user_ = user;
+}
+
+bool PspMachine::dispatch_syscall(void *user, Cpu *cpu, std::uint32_t code) {
+    auto *machine = static_cast<PspMachine *>(user);
+    if (!machine || !cpu || !machine->syscall_handler_)
+        return false;
+    return machine->syscall_handler_(machine->syscall_user_, cpu, code);
+}
 
 bool PspMachine::load_segment(std::uint32_t address,
                               const std::uint8_t *file_data,
