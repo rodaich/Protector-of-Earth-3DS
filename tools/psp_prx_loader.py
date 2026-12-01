@@ -75,7 +75,7 @@ def _parse_elf(data: bytes):
         raise PrxLoadError("input is not a complete ELF32 image")
     if data[4] != 1 or data[5] != 1:
         raise PrxLoadError("only ELF32 little-endian is supported")
-    e_type, machine, _version, entry, phoff, shoff, _flags, ehsize, phentsize, phnum, shentsize, shnum, _shstrndx = struct.unpack_from(
+    e_type, machine, _version, entry, phoff, shoff, _flags, ehsize, phentsize, phnum, shentsize, shnum, shstrndx = struct.unpack_from(
         "<HHIIIIIHHHHHH", data, 16)
     if e_type != ET_SCE_PRX or machine != EM_MIPS:
         raise PrxLoadError(f"expected PSP EM_MIPS ET_SCE_PRX; got type={e_type:#x}, machine={machine}")
@@ -91,7 +91,7 @@ def _parse_elf(data: bytes):
     for index in range(shnum):
         raw = _slice(data, shoff + index * shentsize, 40, f"section header {index}")
         shdrs.append(struct.unpack("<IIIIIIIIII", raw))
-    return entry, phdrs, shdrs
+    return entry, phdrs, shdrs, shstrndx
 
 
 
@@ -233,9 +233,66 @@ def _apply_rel2(raw: bytes, relocation_segment: int,
             "entry_count": applied, "applied_count": applied, "type_counts": counts,
             "unsupported_count": 0, "invalid_count": 0, "warning_count": 0}
 
+def _find_module_info(data: bytes, shdrs: list[tuple], shstrndx: int,
+                      phdrs: list[tuple], segments: dict[int, bytearray]):
+    """Locate the PSP module-info structure and its in-memory GP field.
+
+    SceModuleInfo stores the module name at +0x04 and $gp at +0x20.
+    The GP value is read again after relocations; no guessed load-base delta
+    is applied by this helper.
+    """
+    if not shdrs or shstrndx == 0:
+        return None
+    if shstrndx >= len(shdrs):
+        raise PrxLoadError("ELF section-name string-table index is out of range")
+    _name, sh_type, _flags, _addr, sh_offset, sh_size, _link, _info, _align, _entsize = shdrs[shstrndx]
+    if sh_type != 3:
+        raise PrxLoadError("ELF section-name table is not SHT_STRTAB")
+    names = _slice(data, sh_offset, sh_size, "ELF section-name string table")
+
+    for section_index, section in enumerate(shdrs):
+        name_offset, section_type, _flags, section_addr, section_offset, section_size, *_rest = section
+        if name_offset >= len(names):
+            continue
+        end = names.find(b"\\0", name_offset)
+        if end < 0:
+            continue
+        section_name = names[name_offset:end].decode("ascii", "replace")
+        if section_name != ".rodata.sceModuleInfo":
+            continue
+        if section_type == 8 or section_size < 52:
+            raise PrxLoadError("SceModuleInfo section is not file-backed or is smaller than 52 bytes")
+        _slice(data, section_offset, 52, "SceModuleInfo structure")
+        segment_index = next((index for index, ph in enumerate(phdrs)
+                              if ph[0] == PT_LOAD and index in segments
+                              and section_addr >= ph[2]
+                              and section_addr - ph[2] <= ph[5]
+                              and 52 <= ph[5] - (section_addr - ph[2])), None)
+        if segment_index is None:
+            return {
+                "section_index": section_index, "section_address": f"0x{section_addr:08X}",
+                "status": "not-contained-in-PT_LOAD",
+            }
+        offset = section_addr - phdrs[segment_index][2]
+        image = segments[segment_index]
+        if offset + 52 > len(image):
+            raise PrxLoadError("SceModuleInfo exceeds its loaded PT_LOAD image")
+        raw_name = bytes(image[offset + 4:offset + 32]).split(b"\\0", 1)[0]
+        return {
+            "section_index": section_index,
+            "section_address": f"0x{section_addr:08X}",
+            "segment_index": segment_index,
+            "segment_offset": offset,
+            "module_name": raw_name.decode("ascii", "replace"),
+            "gp_original": _read_u32(image, offset + 0x20),
+            "status": "located",
+        }
+    return None
+
+
 def relocate_prx(data: bytes, load_base: int) -> tuple[dict, list[tuple[int, int, bytes]]]:
     """Relocate PSP PRX PT_LOAD segments to load_base; return report and images."""
-    entry, phdrs, shdrs = _parse_elf(data)
+    entry, phdrs, shdrs, shstrndx = _parse_elf(data)
     if not phdrs:
         raise PrxLoadError("ELF has no program headers")
     segment_bases: list[int | None] = [None] * len(phdrs)
@@ -269,6 +326,8 @@ def relocate_prx(data: bytes, load_base: int) -> tuple[dict, list[tuple[int, int
                           if i in segments and ph[2] <= entry < ph[2] + ph[5]), None)
     if entry_segment is None:
         raise PrxLoadError(f"entry point {entry:#x} is not inside a loaded PT_LOAD segment")
+
+    module_info = _find_module_info(data, shdrs, shstrndx, phdrs, segments)
 
     relocation_sources = []
     for section_index, sh in enumerate(shdrs):
@@ -397,6 +456,20 @@ def relocate_prx(data: bytes, load_base: int) -> tuple[dict, list[tuple[int, int
             "no output image was written"
         )
 
+    if module_info and module_info.get("status") == "located":
+        module_image = segments[module_info["segment_index"]]
+        gp_offset = module_info["segment_offset"] + 0x20
+        gp_relocated = _read_u32(module_image, gp_offset)
+        gp_segment = next((index for index, image in segments.items()
+                           if segment_bases[index] is not None
+                           and int(segment_bases[index]) <= gp_relocated
+                           < int(segment_bases[index]) + len(image)), None)
+        module_info["gp_relocated"] = f"0x{gp_relocated:08X}"
+        module_info["gp_relocation_changed"] = gp_relocated != module_info["gp_original"]
+        module_info["gp_segment_index"] = gp_segment
+        module_info["gp_status"] = "mapped-to-PT_LOAD" if gp_segment is not None else "not-mapped-to-PT_LOAD"
+        module_info["gp_original"] = f"0x{module_info['gp_original']:08X}"
+
     images = [(index, segment_bases[index] or 0, bytes(image))
               for index, image in sorted(segments.items())]
     report = {
@@ -408,6 +481,7 @@ def relocate_prx(data: bytes, load_base: int) -> tuple[dict, list[tuple[int, int
         "entry_point_original": f"0x{entry:08X}",
         "entry_point_relocated": f"0x{entry_address:08X}",
         "entry_segment_index": entry_segment,
+        "module_info": module_info,
         "segments": segment_meta,
         "relocation_sections": relocation_reports,
         "relocation_sources": sorted({item["source_kind"] for item in relocation_reports}),
