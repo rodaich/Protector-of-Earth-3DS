@@ -212,14 +212,38 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
     if not devkitpro:
         raise BuilderError("devkitPro was not found. Install devkitPro with the Nintendo 3DS development tools (3ds-dev).")
     source_root = _find_builder_source(output)
-    cmake_candidates = (
-        shutil.which("cmake"),
+    # Prefer the CMake shipped with devkitPro/MSYS2. A native Linux CMake
+    # found earlier on PATH can misinterpret Windows drive paths as relative
+    # paths (for example /home/.../C:/Users/...), producing a misleading
+    # "source directory does not exist" error.
+    bundled_cmake = (
         devkitpro / "msys2" / "mingw64" / "bin" / "cmake.exe",
         devkitpro / "msys2" / "usr" / "bin" / "cmake.exe",
+        devkitpro / "msys2" / "mingw64" / "bin" / "cmake",
+        devkitpro / "msys2" / "usr" / "bin" / "cmake",
     )
-    cmake = next((Path(p) for p in cmake_candidates if p and Path(p).is_file()), None)
+    bundled = next((p for p in bundled_cmake if p.is_file()), None)
+    path_cmake = shutil.which("cmake")
+    cmake = bundled or (Path(path_cmake) if path_cmake else None)
     if cmake is None:
         raise BuilderError("CMake was not found. Install CMake and ensure it is on PATH.")
+
+    # Fail early instead of letting a POSIX CMake silently prepend its
+    # working directory to Windows-style paths.
+    import re
+    path_values = (str(source_root), str(aot_dir), str(iso), str(output), str(toolchain))
+    contains_windows_drive = any(
+        re.search(r"(?:^|/) [A-Za-z]:[\\/]", value.replace(" ", "")) or
+        re.match(r"^[A-Za-z]:[\\/]", value)
+        for value in path_values
+    )
+    if os.name != "nt" and contains_windows_drive and not cmake.name.lower().endswith(".exe"):
+        raise BuilderError(
+            "Ambiente incompatível: o CMake encontrado é POSIX, mas o Builder recebeu "
+            "caminhos Windows (C:\\...). Execute o Builder no Windows com o CMake "
+            "do devkitPro/MSYS2, ou use caminhos POSIX em todo o processo. "
+            f"CMake selecionado: {cmake}"
+        )
     toolchain = devkitpro / "cmake" / "3DS.cmake"
     if not toolchain.is_file():
         raise BuilderError(f"devkitPro 3DS CMake toolchain is missing: {toolchain}")
@@ -288,8 +312,11 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
         if first.returncode:
             raise BuilderError("3DS CMake configure failed. See native-3ds-build.log.\n" +
                 log_path.read_text(encoding="utf-8", errors="replace")[-7000:])
+        # Use available CPU cores while keeping a conservative cap to avoid
+        # exhausting RAM on large generated AOT translation units.
+        parallel_jobs = max(2, min(8, os.cpu_count() or 2))
         build = subprocess.run([str(cmake), "--build", str(build_dir),
-                                "--target", "ben10_native_3dsx", "--parallel", "2"],
+                                "--target", "ben10_native_3dsx", "--parallel", str(parallel_jobs)],
                                stdout=log, stderr=subprocess.STDOUT, env=env, check=False)
         if build.returncode:
             raise BuilderError("ARM11 runtime/AOT link failed. See native-3ds-build.log.\n" +
