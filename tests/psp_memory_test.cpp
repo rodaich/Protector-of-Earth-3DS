@@ -20,6 +20,8 @@ int main() {
     assert(!memory.contains(0x0A000000u,4));
     assert(memory.contains_ram(0x08804000u, 4));
     assert(memory.contains_ram(0x88804000u, 4)); // KSEG0 alias
+    assert(PspMemory::normalize_address(0x88804000u) == 0x08804000u);
+    assert(PspMemory::normalize_address(0xA8804000u) == 0x08804000u);
     assert(!memory.contains_ram(0x04000000u, 4)); // VRAM is not main RAM
     assert(!memory.contains(0x08804000u,0xFFFFFFFFu));
     assert(!bus.read32(bus.user,0x08804002u,&value));
