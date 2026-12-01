@@ -15,18 +15,18 @@
 typedef struct { float x, y, z, u, v; } Vertex;
 
 static const Vertex cube_vertices[] = {
-    {-0.5f,-0.5f, 0.5f},{ 0.5f,-0.5f, 0.5f},{ 0.5f, 0.5f, 0.5f},
-    { 0.5f, 0.5f, 0.5f},{-0.5f, 0.5f, 0.5f},{-0.5f,-0.5f, 0.5f},
-    {-0.5f,-0.5f,-0.5f},{-0.5f, 0.5f,-0.5f},{ 0.5f, 0.5f,-0.5f},
-    { 0.5f, 0.5f,-0.5f},{ 0.5f,-0.5f,-0.5f},{-0.5f,-0.5f,-0.5f},
-    { 0.5f,-0.5f,-0.5f},{ 0.5f, 0.5f,-0.5f},{ 0.5f, 0.5f, 0.5f},
-    { 0.5f, 0.5f, 0.5f},{ 0.5f,-0.5f, 0.5f},{ 0.5f,-0.5f,-0.5f},
-    {-0.5f,-0.5f,-0.5f},{-0.5f,-0.5f, 0.5f},{-0.5f, 0.5f, 0.5f},
-    {-0.5f, 0.5f, 0.5f},{-0.5f, 0.5f,-0.5f},{-0.5f,-0.5f,-0.5f},
-    {-0.5f, 0.5f,-0.5f},{-0.5f, 0.5f, 0.5f},{ 0.5f, 0.5f, 0.5f},
-    { 0.5f, 0.5f, 0.5f},{ 0.5f, 0.5f,-0.5f},{-0.5f, 0.5f,-0.5f},
-    {-0.5f,-0.5f,-0.5f},{ 0.5f,-0.5f,-0.5f},{ 0.5f,-0.5f, 0.5f},
-    { 0.5f,-0.5f, 0.5f},{-0.5f,-0.5f, 0.5f},{-0.5f,-0.5f,-0.5f}
+    {-0.5f, -0.5f, 0.5f, 0.0f, 0.0f},{0.5f, -0.5f, 0.5f, 0.0f, 0.0f},{0.5f, 0.5f, 0.5f, 0.0f, 0.0f},
+    {0.5f, 0.5f, 0.5f, 0.0f, 0.0f},{-0.5f, 0.5f, 0.5f, 0.0f, 0.0f},{-0.5f, -0.5f, 0.5f, 0.0f, 0.0f},
+    {-0.5f, -0.5f, -0.5f, 0.0f, 0.0f},{-0.5f, 0.5f, -0.5f, 0.0f, 0.0f},{0.5f, 0.5f, -0.5f, 0.0f, 0.0f},
+    {0.5f, 0.5f, -0.5f, 0.0f, 0.0f},{0.5f, -0.5f, -0.5f, 0.0f, 0.0f},{-0.5f, -0.5f, -0.5f, 0.0f, 0.0f},
+    {0.5f, -0.5f, -0.5f, 0.0f, 0.0f},{0.5f, 0.5f, -0.5f, 0.0f, 0.0f},{0.5f, 0.5f, 0.5f, 0.0f, 0.0f},
+    {0.5f, 0.5f, 0.5f, 0.0f, 0.0f},{0.5f, -0.5f, 0.5f, 0.0f, 0.0f},{0.5f, -0.5f, -0.5f, 0.0f, 0.0f},
+    {-0.5f, -0.5f, -0.5f, 0.0f, 0.0f},{-0.5f, -0.5f, 0.5f, 0.0f, 0.0f},{-0.5f, 0.5f, 0.5f, 0.0f, 0.0f},
+    {-0.5f, 0.5f, 0.5f, 0.0f, 0.0f},{-0.5f, 0.5f, -0.5f, 0.0f, 0.0f},{-0.5f, -0.5f, -0.5f, 0.0f, 0.0f},
+    {-0.5f, 0.5f, -0.5f, 0.0f, 0.0f},{-0.5f, 0.5f, 0.5f, 0.0f, 0.0f},{0.5f, 0.5f, 0.5f, 0.0f, 0.0f},
+    {0.5f, 0.5f, 0.5f, 0.0f, 0.0f},{0.5f, 0.5f, -0.5f, 0.0f, 0.0f},{-0.5f, 0.5f, -0.5f, 0.0f, 0.0f},
+    {-0.5f, -0.5f, -0.5f, 0.0f, 0.0f},{0.5f, -0.5f, -0.5f, 0.0f, 0.0f},{0.5f, -0.5f, 0.5f, 0.0f, 0.0f},
+    {0.5f, -0.5f, 0.5f, 0.0f, 0.0f},{-0.5f, -0.5f, 0.5f, 0.0f, 0.0f},{-0.5f, -0.5f, -0.5f, 0.0f, 0.0f}
 };
 
 static DVLB_s *shader_dvlb;
@@ -197,7 +197,7 @@ static void scan_candidate_meshes(void) {
     while ((entry = readdir(dir)) != NULL && viewer_file_count < VIEWER_MAX_CANDIDATES) {
         size_t n = strlen(entry->d_name);
         if (n < 6 || strcmp(entry->d_name + n - 5, ".ppmg") != 0) continue;
-        if (strchr(entry->d_name, '/') || strchr(entry->d_name, '\\\\')) continue;
+        if (strchr(entry->d_name, '/') || strchr(entry->d_name, '\\')) continue;
         snprintf(viewer_files[viewer_file_count], sizeof(viewer_files[0]), "%s", entry->d_name);
         viewer_file_count++;
     }
@@ -226,7 +226,7 @@ static void scan_candidate_textures(void) {
     while ((entry = readdir(dir)) != NULL && viewer_texture_count < 64) {
         size_t n = strlen(entry->d_name);
         if (n < 10 || strcmp(entry->d_name + n - 9, ".pica_tex") != 0) continue;
-        if (strchr(entry->d_name, '/') || strchr(entry->d_name, '\\\\')) continue;
+        if (strchr(entry->d_name, '/') || strchr(entry->d_name, '\\')) continue;
         snprintf(viewer_textures[viewer_texture_count], sizeof(viewer_textures[0]), "%s", entry->d_name);
         viewer_texture_count++;
     }
