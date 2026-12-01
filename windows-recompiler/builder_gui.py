@@ -73,7 +73,8 @@ class BuilderApp(tk.Tk):
                 "dy": rng.uniform(-0.55, -0.12),
                 "r": radius, "phase": rng.random() * math.tau,
             })
-        self._animate_particles()
+        # Wait for Tk geometry negotiation so particles use the real canvas size.
+        self.after(60, self._animate_particles)
 
         # Keep the title above the moving starfield.
         self.sky.create_text(460, 39, text="P S 2 C T R", fill=WHITE,
