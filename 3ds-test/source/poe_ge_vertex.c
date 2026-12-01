@@ -1,5 +1,6 @@
 #include "poe_ge_vertex.h"
 #include <limits.h>
+#include <math.h>
 #include <string.h>
 
 static size_t scalar_size(uint8_t type) { return type==1u?1u:(type==2u?2u:(type==3u?4u:0u)); }
@@ -29,7 +30,7 @@ PoeGeVertexResult poe_ge_vertex_layout(uint32_t vtype,PoeGeVertexLayout*out){
  memset(&l,0,sizeof(l));l.vtype=vtype;
  l.texcoord_type=(uint8_t)(vtype&3u);l.color_type=(uint8_t)((vtype>>2)&7u);
  l.normal_type=(uint8_t)((vtype>>5)&3u);l.position_type=(uint8_t)((vtype>>7)&3u);
- l.weight_type=(uint8_t)((vtype>>9)&3u);l.index_type=(uint8_t)((vtype>>11)&3u);l.weight_count=(uint8_t)(((vtype>>14)&7u)+1u);
+ l.weight_type=(uint8_t)((vtype>>9)&3u);l.index_type=(uint8_t)((vtype>>11)&3u);l.weight_count=(uint8_t)(((vtype>>14)&7u)+1u);l.morph_count=(uint8_t)(((vtype>>18)&7u)+1u);
  if(l.position_type==0u || !scalar_size(l.position_type) ||
     (l.texcoord_type && !scalar_size(l.texcoord_type)) ||
     (l.normal_type && !scalar_size(l.normal_type)) ||
@@ -41,7 +42,7 @@ PoeGeVertexResult poe_ge_vertex_layout(uint32_t vtype,PoeGeVertexLayout*out){
  l.color_offset=n;if(l.color_type&&!add_size(&n,l.color_type==7u?4u:2u))return POE_GE_VERTEX_UNSUPPORTED_FORMAT;
  l.normal_offset=n;if(l.normal_type&&!add_size(&n,scalar_size(l.normal_type)*3u))return POE_GE_VERTEX_UNSUPPORTED_FORMAT;
  l.position_offset=n;if(!add_size(&n,scalar_size(l.position_type)*3u))return POE_GE_VERTEX_UNSUPPORTED_FORMAT;
- l.stride=n;*out=l;return POE_GE_VERTEX_OK;
+ l.target_stride=n;if(l.morph_count>SIZE_MAX/n)return POE_GE_VERTEX_UNSUPPORTED_FORMAT;l.stride=n*l.morph_count;*out=l;return POE_GE_VERTEX_OK;
 }
 
 
@@ -89,5 +90,29 @@ PoeGeVertexResult poe_ge_decode_vertex(const PoeGeVertexLayout*l,const uint8_t*d
  }
  if(normal&&l->normal_type){decode_vec(data+offset+l->normal_offset,l->normal_type,3,v);normal->x=v[0];normal->y=v[1];normal->z=v[2];}
  decode_vec(data+offset+l->position_offset,l->position_type,3,v);position->x=v[0];position->y=v[1];position->z=v[2];
+ return POE_GE_VERTEX_OK;
+}
+
+PoeGeVertexResult poe_ge_decode_morph_vertex(const PoeGeVertexLayout*l,const uint8_t*d,size_t size,size_t index,const float weights[8],PoeGeTexcoord*uv,PoeGeColor*color,PoeGeVec3*normal,PoeGeVec3*position,float*out_weights,size_t cap){
+ PoeGeVertexLayout one;size_t base,t;double su=0,sv=0,px=0,py=0,pz=0,nx=0,ny=0,nz=0,cr=0,cg=0,cb=0,ca=0,bw[8]={0};float tw[8];unsigned b;
+ if(!l||!d||!weights||!position||!l->target_stride||!l->morph_count||l->morph_count>8u)return POE_GE_VERTEX_INVALID_ARGUMENT;
+ if(index>SIZE_MAX/l->stride)return POE_GE_VERTEX_OUT_OF_BOUNDS;
+ base=index*l->stride;if(base>size||l->stride>size-base)return POE_GE_VERTEX_OUT_OF_BOUNDS;
+ one=*l;one.stride=l->target_stride;one.morph_count=1;
+ if(l->weight_type&&(!out_weights||cap<l->weight_count))return POE_GE_VERTEX_INVALID_ARGUMENT;
+ for(t=0;t<l->morph_count;t++){
+  PoeGeTexcoord tuv={0,0};PoeGeColor tc={255,255,255,255};PoeGeVec3 tn={0,0,0},tp={0,0,0};size_t off=base+t*l->target_stride;
+  if(!isfinite(weights[t]))return POE_GE_VERTEX_INVALID_ARGUMENT;
+  if(poe_ge_decode_vertex(&one,d+off,l->target_stride,0,&tuv,&tc,&tn,&tp)!=POE_GE_VERTEX_OK)return POE_GE_VERTEX_OUT_OF_BOUNDS;
+  if(l->weight_type){if(poe_ge_decode_weights(&one,d+off,l->target_stride,0,tw,8)!=POE_GE_VERTEX_OK)return POE_GE_VERTEX_OUT_OF_BOUNDS;for(b=0;b<l->weight_count;b++){if(!isfinite(tw[b]))return POE_GE_VERTEX_INVALID_ARGUMENT;bw[b]+=(double)tw[b]*weights[t];}}
+  su+=(double)tuv.u*weights[t];sv+=(double)tuv.v*weights[t];px+=(double)tp.x*weights[t];py+=(double)tp.y*weights[t];pz+=(double)tp.z*weights[t];
+  nx+=(double)tn.x*weights[t];ny+=(double)tn.y*weights[t];nz+=(double)tn.z*weights[t];
+  cr+=(double)tc.r*weights[t];cg+=(double)tc.g*weights[t];cb+=(double)tc.b*weights[t];ca+=(double)tc.a*weights[t];
+ }
+ if(!isfinite(px)||!isfinite(py)||!isfinite(pz)||!isfinite(su)||!isfinite(sv))return POE_GE_VERTEX_INVALID_ARGUMENT;
+ if(uv){uv->u=(float)su;uv->v=(float)sv;}position->x=(float)px;position->y=(float)py;position->z=(float)pz;
+ if(normal){normal->x=(float)nx;normal->y=(float)ny;normal->z=(float)nz;}
+ if(color){double vals[4]={cr,cg,cb,ca};uint8_t*out=(uint8_t*)color;for(b=0;b<4;b++){double q=vals[b];if(q<0)q=0;if(q>255)q=255;out[b]=(uint8_t)(q+0.5);}}
+ if(l->weight_type)for(b=0;b<l->weight_count;b++)out_weights[b]=(float)bw[b];
  return POE_GE_VERTEX_OK;
 }
