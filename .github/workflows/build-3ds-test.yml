@@ -90,6 +90,34 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  build-native-runner:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:latest
+    steps:
+      - name: Check out repository and pinned PSP runtime
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install Nintendo 3DS development libraries
+        run: dkp-pacman -S --needed --noconfirm 3ds-dev
+      - name: Create compile-only AOT registry
+        run: |
+          mkdir -p build/empty-aot
+          printf '#pragma once\\n' > build/empty-aot/generated_units.hpp
+          printf '#include "psprecomp/runtime.hpp"\\nnamespace psprecomp { void register_generated_functions(Runtime &) {} void apply_generated_patches(GuestMemory &) {} }\\n' > build/empty-aot/generated_registry.cpp
+      - name: Compile native Ben 10 runner and runtime (no game AOT)
+        run: |
+          cmake -S platform/3ds-ben10 -B build/ben10-native -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake -DBEN10_AOT_DIR=$PWD/build/empty-aot -DBEN10_ALLOW_EMPTY_AOT_FOR_CI=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/ben10-native --target ben10_native --parallel 2
+      - name: Upload compile-only runner artifact (not a game build)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ben10-native-runner-compile-check
+          path: build/ben10-native/Ben10-Protector-of-Earth.3dsx
+          if-no-files-found: error
+          retention-days: 7
+
   build:
     runs-on: ubuntu-latest
     container:
