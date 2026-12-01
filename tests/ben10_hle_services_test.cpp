@@ -1,4 +1,5 @@
 #include "ben10_hle_services.hpp"
+#include "ben10_hle_modules.hpp"
 #include "p3p3ds/kernel_state.hpp"
 #include "psprecomp/runtime.hpp"
 
@@ -8,7 +9,17 @@
 int main() {
     psprecomp::Runtime runtime;
     p3p3ds::KernelState kernel;
-    ben10::register_extra_psp_hle_services(runtime, kernel);
+    ben10::register_psp_hle_modules(runtime, kernel);
+
+    // The reusable P3P3DS GE HLE module installs the real sceGe_user NIDs.
+    // Verify dispatch through PSPRecomp's import table (not just NID audit data).
+    psprecomp::AllegrexContext ge_ctx{};
+    runtime.invoke_import("sceGe_user", 0xE47E40E4u, ge_ctx); // sceGeEdramGetAddr
+    assert(ge_ctx.gpr[2] == kernel.ge().edram_base());
+    ge_ctx = {};
+    ge_ctx.gpr[4] = 0x0Cu;
+    runtime.invoke_import("sceGe_user", 0xDC93CFEFu, ge_ctx); // sceGeGetCmd
+    assert((ge_ctx.gpr[2] >> 24u) == 0x0Cu);
 
     constexpr std::uint32_t sema_info = 0x08000100u;
     constexpr std::uint32_t event_info = 0x08000200u;
