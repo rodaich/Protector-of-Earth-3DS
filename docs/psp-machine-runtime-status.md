@@ -1,0 +1,42 @@
+# PSP machine integration status
+
+## PT_LOAD handoff boundary
+
+The host-side `tools/psp_prx_loader.py` remains responsible for parsing the
+PSP ELF/PRX, applying relocations and producing relocated PT_LOAD byte images.
+The portable `ben10::allegrex::PspMachine` consumes those images through
+`load_segment(address, file_data, file_size, memory_size, flags)`.
+
+The `flags` argument uses the ELF program-header bit layout. In particular,
+PF_X (bit 0) marks executable segments. The machine records each successfully
+loaded range, rejects overlapping ranges, zero-fills the BSS tail, and refuses
+to start unless the entry point is aligned, mapped, and contained in an
+executable loaded segment. This prevents a mapped data region or an arbitrary
+address in PSP RAM from being accepted as an entry point.
+
+## Current boundary and limitations
+
+- The machine does not yet parse the JSON relocation report or open segment
+  files itself. The Windows host/runner still needs to hand the exact segment
+  bytes and ELF p_flags to this API.
+- The provisional load base remains unverified against the title's real module
+  loader and firmware behavior.
+- The Allegrex core implements only a subset of the ISA. VFPU, COP1/COP2,
+  LL/SC, TLB behavior and several Allegrex-specific operations remain gaps.
+- The machine's `Bus::syscall` callback is available at the CPU boundary, but
+  the P3P3DS/PSPRecomp HLE registry is not yet adapted to this interpreter.
+  The reusable HLE modules currently belong to the separate AOT runtime path.
+- Imported NID stubs, module loading, thread scheduling, callbacks, interrupts,
+  UMD I/O, audio and GE command submission are not yet wired into this machine.
+- A bounded `run()` budget ending without a fault means only that the
+  instruction budget was consumed. It is not proof of boot or game progress.
+
+## Regression coverage
+
+`tests/psp_machine_test.cpp` verifies executable-entry acceptance, rejection
+of an entry in a non-executable PT_LOAD, overlap rejection, BSS zero-fill,
+basic instruction execution and rejection of invalid/empty segments.
+
+The PSPRecomp workflow builds `ben10_psp_machine_test` and runs it through
+CTest. Hardware or trusted PSP-reference validation is still required before
+claiming that the game boots.
