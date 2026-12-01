@@ -39,7 +39,7 @@ int main(void){
  assert(poe_ge_state_command(&s,&a,0xB0u,0x4567Fu)==POE_GE_STATE_OK);
  assert(poe_ge_state_command(&s,&a,0xB1u,0x100u)==POE_GE_STATE_OK);
  assert(poe_ge_state_command(&s,&a,0xC5u,0x00030204u)==POE_GE_STATE_OK);
- assert(s.has_clut_base&&s.clut_base==0x45670u&&s.has_clut_buffer_width&&s.has_clut_format);
+ assert(s.has_clut_base&&s.clut_base==0x45670u&&s.has_clut_buffer_width&&s.has_clut_format);\n assert(s.clut_shift==1u&&s.clut_mask==3u&&s.clut_start==3u&&s.clut_csm==0u);
  assert(poe_ge_state_command(0,&a,0x01u,0)==POE_GE_STATE_INVALID_ARGUMENT);
  assert(s.matrices.world.m[0]==1.0f);
  return 0;
