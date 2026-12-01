@@ -199,7 +199,7 @@ Fault step(Cpu &c, const Bus &b) {
         }
         case 0x20: // CLZ
         case 0x21: { // CLO
-            const std::uint32_t value = fn == 0x20 ? a : ~a;
+            const std::uint32_t value = fn == 0x20 ? ~a : a;
             unsigned count = 0;
             for (std::uint32_t bit = 0x80000000u; bit && (value & bit); bit >>= 1)
                 ++count;
