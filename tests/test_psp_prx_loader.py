@@ -58,7 +58,7 @@ def make_prx_rel2():
     # REL2 uses lookup tables and compact 16-bit commands. This fixture
     # establishes target segment 0, then applies R_MIPS_32 using segment 1.
     stream = (bytes([0, 0, 2, 2, 3, 0, 1, 3, 0, 2])
-              + struct.pack("<HH", 0x0001, 0x0026))
+              + struct.pack("<HH", 0x0001, 0x0016))
     blob[0x130:0x130 + len(stream)] = stream
     ph = 52 + 2 * 32
     struct.pack_into("<I", blob, ph, 0x700000A1)
