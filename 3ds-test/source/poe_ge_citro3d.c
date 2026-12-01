@@ -1,6 +1,7 @@
 #include "poe_ge_citro3d.h"
 #include "poe_ge_shbin.h"
 #include <string.h>
+#include <stdlib.h>
 
 static void convert_vertex(PoeGeC3DRenderer *r, PoeGeC3DVertex *o,
                            const PoeGePipelineVertex *v) {
@@ -80,11 +81,55 @@ void poe_ge_c3d_emit_triangle(void *user, const PoeGePipelineVertex *a,
     convert_vertex(r, &d[r->count++], c);
 }
 
-int poe_ge_c3d_upload_rgba_texture(C3D_Tex *t, const uint8_t *rgba,
-                                  uint16_t w, uint16_t h, GPU_TEXCOLOR fmt) {
-    if (!t || !rgba || !w || !h || !C3D_TexInit(t, w, h, fmt)) return 0;
-    C3D_TexUpload(t, rgba);
+static uint32_t pica_tiled_index(uint32_t x,uint32_t y,uint32_t width) {
+    const uint32_t morton=(x&1u)|((y&1u)<<1u)|((x&2u)<<1u)|
+        ((y&2u)<<2u)|((x&4u)<<2u)|((y&4u)<<3u);
+    return ((y>>3u)*(width>>3u)+(x>>3u))*64u+morton;
+}
+static uint32_t pica_rgba8(const uint8_t *p) {
+    return ((uint32_t)p[0]<<24u)|((uint32_t)p[1]<<16u)|((uint32_t)p[2]<<8u)|p[3];
+}
+int poe_ge_c3d_upload_rgba_texture(C3D_Tex *t,const uint8_t *rgba,
+                                  uint16_t w,uint16_t h,GPU_TEXCOLOR fmt) {
+    uint32_t tw,th,x,y;
+    if(!t||!rgba||!w||!h||fmt!=GPU_RGBA8)return 0;
+    tw=w<8u?8u:w; th=h<8u?8u:h;
+    if(!C3D_TexInit(t,(u16)tw,(u16)th,fmt))return 0;
+    for(y=0;y<th;++y)for(x=0;x<tw;++x) {
+        const uint32_t sx=x%w,sy=y%h;
+        const uint32_t dst=pica_tiled_index(x,th-1u-y,tw);
+        ((uint32_t*)t->data)[dst]=pica_rgba8(rgba+((size_t)sy*w+sx)*4u);
+    }
     C3D_TexFlush(t);
+    return 1;
+}
+int poe_ge_c3d_bind_psp_texture(PoeGeC3DRenderer *r,const uint8_t *rgba,
+ uint16_t w,uint16_t h,uint64_t hash,const PoeGeState *s,
+ uint16_t target_w,uint16_t target_h,int depth_test) {
+    if(!r||!r->initialized||!s)return 0;
+    if(rgba&&w&&h) {
+        if(!r->owns_texture||r->texture_hash!=hash||r->texture_width!=w||r->texture_height!=h) {
+            if(r->owns_texture) C3D_TexDelete(&r->owned_texture);
+            memset(&r->owned_texture,0,sizeof(r->owned_texture));
+            if(!poe_ge_c3d_upload_rgba_texture(&r->owned_texture,rgba,w,h,GPU_RGBA8)) {
+                r->owns_texture=0;r->texture=NULL;return 0;
+            }
+            r->owns_texture=1;r->texture_hash=hash;r->texture_width=w;r->texture_height=h;
+        }
+        r->texture=&r->owned_texture;
+        C3D_TexSetFilter(r->texture,(s->texture_filter&0x100u)?GPU_LINEAR:GPU_NEAREST,
+            (s->texture_filter&1u)?GPU_LINEAR:GPU_NEAREST);
+        C3D_TexSetWrap(r->texture,(s->texture_wrap&1u)?GPU_CLAMP_TO_EDGE:GPU_REPEAT,
+            (s->texture_wrap&0x100u)?GPU_CLAMP_TO_EDGE:GPU_REPEAT);
+        C3D_TexBind(0,r->texture);
+    } else {
+        r->texture=NULL;
+        if(r->owns_texture){C3D_TexDelete(&r->owned_texture);r->owns_texture=0;r->texture_hash=0;}
+    }
+    poe_ge_c3d_set_texgen(r,&s->matrices.texgen);
+    poe_ge_c3d_set_psp_state(r,s,target_w,target_h,depth_test);
+    if(r->texture) poe_ge_c3d_apply_psp_texture_function(s);
+    else poe_ge_c3d_bind_texture(r,NULL,0,POE_GE_C3D_VERTEX);
     return 1;
 }
 
@@ -215,6 +260,7 @@ int poe_ge_c3d_flush(PoeGeC3DRenderer *r) {
 
 void poe_ge_c3d_destroy(PoeGeC3DRenderer *r) {
     if (!r) return;
+    if (r->owns_texture) C3D_TexDelete(&r->owned_texture);
     if (r->vbo) linearFree(r->vbo);
     if (r->initialized) shaderProgramFree(&r->program);
     if (r->dvlb) DVLB_Free(r->dvlb);
