@@ -37,15 +37,32 @@ public:
         if (!source_size || source_size>(16u<<20) || !memory.contains(info.address,source_size)) {
             valid_=false; return view;
         }
-        std::vector<std::uint8_t> source(source_size);
-        memory.copy_out(info.address,std::span<std::uint8_t>(source));
-        std::vector<std::uint8_t> clut;
+        std::vector<std::uint8_t> source_fallback;
+        const std::uint8_t *source=memory.raw_pointer(info.address,source_size);
+        if(!source) {
+            source_fallback.resize(source_size);
+            memory.copy_out(info.address,std::span<std::uint8_t>(source_fallback));
+            source=source_fallback.data();
+        }
         const std::uint8_t clut_format=static_cast<std::uint8_t>(info.clut_format);
-        if (fmt>=4u) {
-            if (clut_format>3u || regs.clut_words==0u) { valid_=false; return view; }
-            const std::size_t bytes=std::min<std::size_t>(regs.clut_words*4u,sizeof(regs.clut));
-            clut.resize(bytes);
-            for(std::size_t i=0;i<bytes/4u;++i) {
+        const std::size_t clut_bytes=fmt>=4u?std::min<std::size_t>(regs.clut_words*4u,sizeof(regs.clut)):0u;
+        if(fmt>=4u && (clut_format>3u || clut_bytes==0u)){valid_=false;return view;}
+        std::uint64_t key=1469598103934665603ull;
+        auto hash_bytes=[&](const std::uint8_t *p,std::size_t n) {
+            for(std::size_t i=0;i<n;++i){key^=p[i];key*=1099511628211ull;}
+        };
+        hash_bytes(source,source_size);
+        if(clut_bytes) hash_bytes(reinterpret_cast<const std::uint8_t*>(regs.clut.data()),clut_bytes);
+        const std::uint32_t meta[]={info.address,w,h,bw,fmt,clut_format,
+            state.clut_shift,state.clut_mask,state.clut_start,
+            static_cast<std::uint32_t>(info.swizzled)};
+        hash_bytes(reinterpret_cast<const std::uint8_t*>(meta),sizeof(meta));
+        if (valid_ && key==hash_ && width_==w && height_==h)
+            return {rgba_.data(),rgba_.size(),width_,height_,hash_,true};
+        std::vector<std::uint8_t> clut;
+        if(clut_bytes) {
+            clut.resize(clut_bytes);
+            for(std::size_t i=0;i<clut_bytes/4u;++i) {
                 const auto word=regs.clut[i];
                 clut[i*4u+0u]=static_cast<std::uint8_t>(word);
                 clut[i*4u+1u]=static_cast<std::uint8_t>(word>>8u);
@@ -53,22 +70,10 @@ public:
                 clut[i*4u+3u]=static_cast<std::uint8_t>(word>>24u);
             }
         }
-        std::uint64_t key=1469598103934665603ull;
-        auto hash_bytes=[&](const std::uint8_t *p,std::size_t n) {
-            for(std::size_t i=0;i<n;++i){key^=p[i];key*=1099511628211ull;}
-        };
-        hash_bytes(source.data(),source.size());
-        if(!clut.empty()) hash_bytes(clut.data(),clut.size());
-        const std::uint32_t meta[]={info.address,w,h,bw,fmt,clut_format,
-            state.clut_shift,state.clut_mask,state.clut_start,
-            static_cast<std::uint32_t>(info.swizzled)};
-        hash_bytes(reinterpret_cast<const std::uint8_t*>(meta),sizeof(meta));
-        if (valid_ && key==hash_ && width_==w && height_==h)
-            return {rgba_.data(),rgba_.size(),width_,height_,hash_,true};
         rgba_.resize(static_cast<std::size_t>(w)*h*4u);
         const std::uint32_t clut_entries=clut.empty()?0u:
             static_cast<std::uint32_t>(clut.size()/(clut_format<=2u?2u:4u));
-        const auto result=poe_ge_texture_decode_ex(source.data(),source.size(),w,h,bw,fmt,
+        const auto result=poe_ge_texture_decode_ex(source,source_size,w,h,bw,fmt,
             info.swizzled?1:0,clut.empty()?nullptr:clut.data(),clut.size(),clut_format,
             clut_entries,state.clut_shift,state.clut_mask,state.clut_start,
             rgba_.data(),rgba_.size());
