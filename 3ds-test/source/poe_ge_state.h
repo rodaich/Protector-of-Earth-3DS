@@ -23,6 +23,7 @@ typedef struct {
  int scissor_valid,depth_range_valid;
  uint32_t texture_base[8],texture_buffer_width[8],texture_size[8];
  uint32_t clut_base,clut_buffer_width,texture_map_mode,texture_pixel_format;
+ uint8_t clut_shift,clut_mask,clut_start,clut_csm;
  uint32_t clut_load,clut_format,texture_filter,texture_wrap,texture_function;
  uint8_t texture_base_valid,texture_width_valid,texture_size_valid;
  int has_clut_base,has_clut_buffer_width,has_texture_map_mode,has_texture_pixel_format;
