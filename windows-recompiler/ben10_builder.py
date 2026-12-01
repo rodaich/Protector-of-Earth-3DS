@@ -489,6 +489,7 @@ def audit_vfpu_candidates(elf_path: Path, sample_limit: int = 128) -> dict[str, 
         raise BuilderError("ELF program-header table is invalid for VFPU audit.")
     executable_segments = []
     opcode_groups: dict[str, int] = {}
+    family_groups: dict[str, int] = {}
     samples = []
     total_words = 0
     candidate_words = 0
@@ -509,33 +510,36 @@ def audit_vfpu_candidates(elf_path: Path, sample_limit: int = 128) -> dict[str, 
         for byte_offset in range(0, p_filesz - (p_filesz % 4), 4):
             word = struct.unpack_from("<I", data, p_offset + byte_offset)[0]
             total_words += 1
-            if (word >> 26) != 0x12:
+            family = _classify_vfpu_candidate(word)
+            if family == "unknown_vfpu_family":
                 continue
             candidate_words += 1
-            rs = (word >> 21) & 0x1F
-            key = f"rs_0x{rs:02X}"
+            family_groups[family] = family_groups.get(family, 0) + 1
+            op = (word >> 26) & 0x3F
+            key = f"opcode_0x{op:02X}"
             opcode_groups[key] = opcode_groups.get(key, 0) + 1
             if len(samples) < max(0, sample_limit):
                 samples.append({
                     "pc": f"0x{(p_vaddr + byte_offset) & 0xFFFFFFFF:08X}",
                     "word": f"0x{word:08X}",
-                    "rs": rs,
-                    "classification": "COP2_CANDIDATE_REQUIRES_DECODER_VALIDATION",
+                    "primary_opcode": op,
+                    "family": family,
+                    "classification": "VFPU_FAMILY_CANDIDATE_REQUIRES_FULL_DECODE",
                 })
     return {
         "status": "INVENTORIED" if executable_segments else "NO_EXECUTABLE_PT_LOAD",
         "source_sha256": sha256(elf_path),
         "executable_segments": executable_segments,
         "executable_word_count": total_words,
-        "cop2_candidate_word_count": candidate_words,
-        "cop2_candidate_ratio": (candidate_words / total_words) if total_words else 0.0,
+        "vfpu_family_candidate_word_count": candidate_words,
+        "vfpu_family_candidate_ratio": (candidate_words / total_words) if total_words else 0.0,
         "primary_opcode_frequency": dict(sorted(opcode_groups.items())),
         "family_frequency": dict(sorted(family_groups.items())),
         "samples": samples,
         "sample_limit": max(0, sample_limit),
         "limitations": [
-            "COP2 primary-opcode words include transfers/control as well as VFPU instructions.",
-            "This inventory does not decode VFPU mnemonics, prefixes, vector lanes or semantics.",
+            "Family names are coarse encoding classifications, not full instruction disassembly.",
+            "Register lanes, vector sizes, prefixes, swizzles, saturation, control flags and semantics are not decoded.",
             "The AOT translator/runtime support matrix must be checked against the exact disassembly.",
         ],
     }
