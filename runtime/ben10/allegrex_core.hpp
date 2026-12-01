@@ -13,6 +13,8 @@ struct Cpu;
 
 struct Bus {
     void *user = nullptr;
+    // Optional independent context for the syscall dispatcher.
+    void *syscall_user = nullptr;
     bool (*read8)(void *, std::uint32_t, std::uint8_t *) = nullptr;
     bool (*read16)(void *, std::uint32_t, std::uint16_t *) = nullptr;
     bool (*read32)(void *, std::uint32_t, std::uint32_t *) = nullptr;
