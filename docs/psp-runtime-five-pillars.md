@@ -6,7 +6,7 @@ Este incremento adiciona fundações portáveis. Não declara o jogo inicializá
 O registro usa a chave exata biblioteca + NID. Códigos de syscall são associados explicitamente, únicos e limitados aos 20 bits da instrução Allegrex. Imports desconhecidos, colisões e handlers ausentes falham fechados. O catálogo global de nomes NID continua sendo metadado de descoberta, nunca uma implementação automática.
 
 ## 2. Ponte HLE
-ImportResolver::attach(PspMachine&) conecta a tabela explícita ao callback de syscall existente. Argumentos são lidos de a0-a3. Argumentos adicionais na stack ainda não são lidos por esta ponte.; o retorno vai para v0. Serviços bloqueantes, callbacks PSP e continuações do scheduler exigem contexto unificado e não podem ser simulados por chamadas síncronas.
+ImportResolver::attach(PspMachine&) conecta a tabela explícita ao callback de syscall existente. A ponte lê apenas a0-a3 e grava o retorno em v0. Argumentos adicionais passados pela stack ainda não são lidos. Serviços bloqueantes, callbacks PSP e continuações do scheduler exigem contexto unificado e não podem ser simulados por chamadas síncronas.
 
 ## 3. Threads
 ThreadScheduler implementa ciclo cooperativo de criação, início, saída, suspensão, retomada, sleep/wakeup, prioridade e round-robin determinístico entre prioridades iguais. Ainda faltam contextos completos de registradores, troca real de CPU, callbacks, semáforos, event flags, alarmes, filas de espera e alocação de stacks PSP.
