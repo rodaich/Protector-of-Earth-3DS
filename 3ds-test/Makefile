@@ -40,6 +40,7 @@ export HFILES := $(PICAFILES:.v.pica=_shbin.h)
 export INCLUDE := $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
                   $(foreach dir,$(LIBDIRS),-I$(dir)/include) \
                   -I$(CURDIR)/$(BUILD) \
+                  -I$(CURDIR)/source \
                   -I$(CURDIR)/../runtime/ben10 \
                   -I$(CURDIR)/../third_party/P3P3DS/core/include \
                   -I$(CURDIR)/../third_party/P3P3DS/recomp/PSPRecomp/include
