@@ -131,6 +131,29 @@ def read_section_c_string(data: bytes, location: dict | None) -> str | None:
     return data[start:terminator].decode("utf-8", "replace")
 
 
+def inspect_import_stub_table(data: bytes, location: dict | None,
+                             stub_pointer: int, function_count: int) -> list[dict]:
+    """Inventory import stub instructions; only label exact jr-ra/syscall pairs."""
+    if location is None or function_count <= 0:
+        return []
+    entries = []
+    for index in range(function_count):
+        offset = location["file_offset"] + index * 8
+        first, second = struct.unpack_from("<II", data, offset)
+        is_jr_ra = first == 0x03E00008
+        is_syscall = (second & 0xFC00003F) == 0x0000000C
+        entries.append({
+            "index": index,
+            "stub_address": hex(stub_pointer + index * 8),
+            "instruction_words": [hex(first), hex(second)],
+            "jr_ra_syscall_pair": is_jr_ra and is_syscall,
+            "syscall_code": hex((second >> 6) & 0xFFFFF) if is_jr_ra and is_syscall else None,
+            "encoding_note": "Exact MIPS jr $ra; syscall pair" if is_jr_ra and is_syscall
+                             else "Unrecognized import stub encoding; raw words preserved",
+        })
+    return entries
+
+
 def decode_psp_imports(data: bytes, sections: list[tuple], section_names: bytes) -> list[dict]:
     """Decode the 20-byte base SceLibraryStubTable records in .lib.stub."""
     imports = []
@@ -164,6 +187,7 @@ def decode_psp_imports(data: bytes, sections: list[tuple], section_names: bytes)
             stub_location = resolve_section_pointer(stub_ptr, function_count * 8, sections, data) if function_count else None
             vstub_location = resolve_section_pointer(vstub_ptr, variable_count * 8, sections, data) if variable_count and vstub_ptr else None
             library_name = read_section_c_string(data, name_location)
+            stub_entries = inspect_import_stub_table(data, stub_location, stub_ptr, function_count)
             nids = []
             if nid_location:
                 values = struct.unpack_from("<" + "I" * total_nids, data, nid_location["file_offset"])
@@ -176,6 +200,7 @@ def decode_psp_imports(data: bytes, sections: list[tuple], section_names: bytes)
                 "function_count": function_count, "variable_count": variable_count,
                 "nid_table_pointer": hex(nid_ptr), "stub_table_pointer": hex(stub_ptr),
                 "variable_stub_table_pointer": hex(vstub_ptr), "nids": nids,
+                "function_stubs": stub_entries,
                 "pointers_resolved": {"library_name": name_location is not None,
                     "nid_table": nid_location is not None,
                     "function_stub_table": stub_location is not None,
