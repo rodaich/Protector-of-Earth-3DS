@@ -228,11 +228,11 @@ Fault step(Cpu &c, const Bus &b) {
             result = (v & ~mask) | ((a << sh) & mask);
             write_rt = true;
         } else if (fn == 0x20u) { // BSHFL: WSBH/SEB/SEH selected by shamt
-            if (sh == 0x02u) { // WSBH
+            if (sh == 0x03u) { // WSBH
                 result = ((v & 0x00FF00FFu) << 8) | ((v & 0xFF00FF00u) >> 8);
-            } else if (sh == 0x10u) { // SEB
+            } else if (sh == 0x11u) { // SEB
                 result = static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int8_t>(v)));
-            } else if (sh == 0x18u) { // SEH
+            } else if (sh == 0x19u) { // SEH
                 result = static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(v)));
             } else {
                 return fail(c, Fault::ReservedInstruction, pc, ins);
