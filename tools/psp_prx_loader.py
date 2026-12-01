@@ -186,6 +186,7 @@ def relocate_prx(data: bytes, load_base: int) -> tuple[dict, list[tuple[int, int
         applied = 0
         unsupported = []
         invalid = []
+        warnings = []
         for i, rel in enumerate(relocs):
             kind = rel["type"]
             name = NAMES.get(kind, f"R_MIPS_UNKNOWN_{kind}")
@@ -224,8 +225,7 @@ def relocate_prx(data: bytes, load_base: int) -> tuple[dict, list[tuple[int, int
                 assert low_value is not None
                 low_rel = relocs[low_index]
                 if low_rel["relative_segment"] != relative_seg:
-                    invalid.append({"index": i, "reason": "HI16/LO16 relative segment mismatch"})
-                    continue
+                    warnings.append({"index": i, "reason": "HI16/LO16 relative segment mismatch; HI16 base used"})
                 combined = ((original & 0xFFFF) << 16) + _sign16(low_value) + relative_base
                 high, _low = _hi_lo(combined & 0xFFFFFFFF)
                 value = (original & 0xFFFF0000) | high
@@ -242,8 +242,9 @@ def relocate_prx(data: bytes, load_base: int) -> tuple[dict, list[tuple[int, int
             "source_kind": source_kind, "source_index": source_index,
             "entry_count": len(relocs), "type_counts": counts,
             "applied_count": applied, "unsupported_count": len(unsupported),
-            "invalid_count": len(invalid), "unsupported_samples": unsupported[:20],
-            "invalid_samples": invalid[:20],
+            "invalid_count": len(invalid), "warning_count": len(warnings),
+            "unsupported_samples": unsupported[:20], "invalid_samples": invalid[:20],
+            "warning_samples": warnings[:20],
         })
     if total == 0:
         raise PrxLoadError("no supported PSP relocation entries were found (SHT_PSP_REL or PT_PSPREL1)")
