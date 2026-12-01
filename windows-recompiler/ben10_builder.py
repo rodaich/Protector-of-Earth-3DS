@@ -159,7 +159,7 @@ def run_aot_codegen(boot_elf: Path, tool: Path, output: Path,
     # Persist the enriched provenance: build_native_3ds validates this on-disk
     # report, not the in-memory object returned to run_builder().
     report_path.write_text(
-        json.dumps(report, indent=2, ensure_ascii=False) + "\\n",
+        json.dumps(report, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
     return report
