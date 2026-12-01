@@ -8,12 +8,10 @@ static void convert_vertex(PoeGeC3DRenderer *r, PoeGeC3DVertex *o,
     o->x = v->transformed.ndc[0];
     o->y = v->transformed.ndc[1];
     /* PICA200 uses reverse-Z clip coordinates in [-w, 0]. */
-    if (r->has_depth_mapping && r->depth_far != r->depth_near) {
-        const float screen_z = r->viewport_offset_z + r->viewport_scale_z * v->transformed.ndc[2];
-        o->z = -1.0f + (screen_z - r->depth_near) / (r->depth_far - r->depth_near);
-    } else {
-        o->z = -(v->transformed.ndc[2] + 1.0f) * 0.5f;
-    }
+    /* PSP GE emits post-viewport depth in 0..65535. PICA200's depth range
+     * is [-1,0]; this is the same mapping as P3P3DS' screen_projection(). */
+    if (r->has_depth_mapping) o->z = -v->transformed.ndc[2] / 65535.0f;
+    else o->z = -(v->transformed.ndc[2] + 1.0f) * 0.5f;
     o->r = (float)v->color.r / 255.0f;
     o->g = (float)v->color.g / 255.0f;
     o->b = (float)v->color.b / 255.0f;
@@ -211,13 +209,11 @@ void poe_ge_c3d_apply_state(const PoeGeState *s, uint16_t w, uint16_t h,
     } else {
         C3D_SetScissor(GPU_SCISSOR_NORMAL, 0, 0, w, h);
     }
-    static const GPU_TESTFUNC reverse_depth_func[8] = {
-        GPU_NEVER, GPU_ALWAYS, GPU_EQUAL, GPU_NOTEQUAL,
-        GPU_GREATER, GPU_GEQUAL, GPU_LESS, GPU_LEQUAL
-    };
     C3D_DepthMap(true, -1.0f, 0.0f);
+    /* PSP GE ZTEST enum and PICA TESTFUNC order match the reference
+     * P3P3DS backend; do not reverse the comparison a second time. */
     C3D_DepthTest(depth != 0 && s && s->depth_test_enabled,
-        reverse_depth_func[s ? (s->depth_function & 7u) : 7u],
+        s ? (GPU_TESTFUNC)(s->depth_function & 7u) : GPU_ALWAYS,
         (s && s->depth_write_disabled) ? GPU_WRITE_COLOR : GPU_WRITE_ALL);
 }
 
@@ -262,7 +258,7 @@ int poe_ge_c3d_apply_psp_texture_function(const PoeGeState *s) {
 
 void poe_ge_c3d_set_psp_state(PoeGeC3DRenderer *r,const PoeGeState *s,uint16_t w,uint16_t h,int depth) {
     if (r && s) {
-        r->has_depth_mapping = s->depth_range_valid && s->viewport_valid;
+        r->has_depth_mapping = s->viewport_valid;
         if (r->has_depth_mapping) {
             r->depth_near = (float)s->near_z; r->depth_far = (float)s->far_z;
             r->viewport_offset_z = s->viewport.offset_z; r->viewport_scale_z = s->viewport.scale_z;
