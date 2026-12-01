@@ -65,6 +65,10 @@ int poe_ge_c3d_init(PoeGeC3DRenderer *r, size_t max_vertices) {
     return 1;
 }
 
+void poe_ge_c3d_set_performance_mode(PoeGeC3DRenderer *r,int enabled) {
+    if(r && r->initialized) r->performance_mode=enabled?1:0;
+}
+
 void poe_ge_c3d_begin(PoeGeC3DRenderer *r) {
     if (r && r->initialized) r->count = 0;
 }
@@ -140,8 +144,9 @@ int poe_ge_c3d_bind_psp_texture(PoeGeC3DRenderer *r,const uint8_t *rgba,
         r->texture=&r->owned_texture;
         r->texture_scale_u=1.0f/(float)(w<8u?8u:w);
         r->texture_scale_v=1.0f/(float)(h<8u?8u:h);
-        C3D_TexSetFilter(r->texture,(s->texture_filter&0x100u)?GPU_LINEAR:GPU_NEAREST,
-            (s->texture_filter&1u)?GPU_LINEAR:GPU_NEAREST);
+        C3D_TexSetFilter(r->texture,
+            (!r->performance_mode && (s->texture_filter&0x100u))?GPU_LINEAR:GPU_NEAREST,
+            (!r->performance_mode && (s->texture_filter&1u))?GPU_LINEAR:GPU_NEAREST);
         C3D_TexSetWrap(r->texture,(s->texture_wrap&1u)?GPU_CLAMP_TO_EDGE:GPU_REPEAT,
             (s->texture_wrap&0x100u)?GPU_CLAMP_TO_EDGE:GPU_REPEAT);
         C3D_TexBind(0,r->texture);
