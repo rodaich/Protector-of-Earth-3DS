@@ -13,7 +13,7 @@ struct ImportKey {
     bool operator==(const ImportKey &o) const noexcept { return library == o.library && nid == o.nid; }
 };
 struct ImportKeyHash { std::size_t operator()(const ImportKey &k) const noexcept; };
-using HleHandler = bool (*)(void *, allegrex::Cpu &, const std::array<std::uint32_t,8> &, std::uint32_t &);
+using HleHandler = bool (*)(void *, allegrex::Cpu &, const std::array<std::uint32_t,4> &, std::uint32_t &);
 
 class ImportResolver {
 public:
