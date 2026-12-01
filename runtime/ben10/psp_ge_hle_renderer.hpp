@@ -8,7 +8,9 @@ namespace psprecomp { class GuestMemory; }
 namespace p3p3ds::ge { struct GeRegisters; }
 namespace ben10 {
 using PspGeHleStateCallback = void (*)(void *user, psprecomp::GuestMemory &memory,
-                                      const p3p3ds::ge::GeRegisters &registers);
+                                      const p3p3ds::ge::GeRegisters &registers,
+                                      const PoeGeState &state);
+void decode_psp_ge_hle_state(const p3p3ds::ge::GeRegisters &registers, PoeGeState &state);
 // Installs a renderer into KernelState::ge(). sceGeListEnQueue/Sync then
 // drive this renderer through the existing P3P3DS GE queue and HLE imports.
 void install_psp_ge_hle_renderer(p3p3ds::KernelState &kernel,
