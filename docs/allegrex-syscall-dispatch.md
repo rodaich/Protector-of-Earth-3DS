@@ -2,8 +2,13 @@
 
 The portable `PspMachine` now installs a syscall trampoline on its Allegrex
 `Bus`. The trampoline uses a dedicated `syscall_user` context, so it does not
-replace the memory bus context. Hosts can register a callback with
-`set_syscall_handler(handler, user)`.
+replace the memory bus context. Hosts can register a generic fallback callback with
+`set_syscall_handler(handler, user)`, or register exact instruction syscall
+codes using `register_syscall(code, handler, user)`. Exact registrations are
+checked first; duplicate codes, null handlers, and values outside the 20-bit
+instruction field are rejected. `unregister_syscall(code)` removes an exact
+registration. The generic callback remains a fallback for codes not present
+in the exact registry.
 
 A handled guest SYSCALL returns `true`; the callback is responsible for
 updating guest registers and any other architectural state required by the
