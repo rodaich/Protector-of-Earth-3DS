@@ -3,7 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.psp_prx_inspect import ParseError, analyze_psp_relocations, inspect_elf, inspect_file
+from tools.psp_prx_inspect import (ParseError, analyze_psp_relocations, inspect_elf,
+                                   inspect_file, summarize_syscall_bindings)
 
 
 def make_minimal_elf32(machine=8, with_psp_rel=False):
@@ -106,7 +107,28 @@ class InspectorTests(unittest.TestCase):
         self.assertEqual(entry["function_stubs"][0]["syscall_code"], "0x12345")
         self.assertFalse(entry["function_stubs"][1]["jr_ra_syscall_pair"])
         self.assertIsNone(entry["function_stubs"][1]["syscall_code"])
+        bindings = result["psp_syscall_bindings"]
+        self.assertEqual(bindings["binding_count"], 1)
+        self.assertEqual(bindings["bindings"][0]["library_name"], "sceTest")
+        self.assertEqual(bindings["bindings"][0]["nid"], "0x11111111")
+        self.assertEqual(bindings["bindings"][0]["syscall_code"], "0x12345")
+        self.assertFalse(bindings["automatic_hle_resolution_enabled"])
 
+
+    def test_duplicate_syscall_codes_are_reported_not_resolved(self):
+        imports = [
+            {"library_name": "libA", "nids": [{"kind": "function", "nid": "0x1"}],
+             "function_stubs": [{"index": 0, "jr_ra_syscall_pair": True,
+                                 "stub_address": "0x1000", "syscall_code": "0x20"}]},
+            {"library_name": "libB", "nids": [{"kind": "function", "nid": "0x2"}],
+             "function_stubs": [{"index": 0, "jr_ra_syscall_pair": True,
+                                 "stub_address": "0x2000", "syscall_code": "0x20"}]},
+        ]
+        result = summarize_syscall_bindings(imports)
+        self.assertEqual(result["binding_count"], 2)
+        self.assertEqual(result["duplicate_syscall_code_count"], 1)
+        self.assertEqual(result["duplicate_syscall_codes"][0]["syscall_code"], "0x20")
+        self.assertFalse(result["automatic_hle_resolution_enabled"])
 
     def test_library_name_string_must_terminate_inside_its_section(self):
         image = bytearray(make_elf_with_psp_import())
