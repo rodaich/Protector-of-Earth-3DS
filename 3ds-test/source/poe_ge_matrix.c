@@ -2,7 +2,8 @@
 #include "poe_ge_float.h"
 #include <string.h>
 void poe_ge_matrix_reset(PoeGeMatrixState *s){
- if(!s)return;memset(s,0,sizeof(*s));
+ if(!s) return;
+ memset(s,0,sizeof(*s));
  poe_gum_identity(&s->world);poe_gum_identity(&s->view);
  poe_gum_identity(&s->proj);poe_gum_identity(&s->texgen);
  for(uint32_t i=0;i<POE_GE_BONE_COUNT;i++)poe_gum_identity(&s->bones[i]);
@@ -42,5 +43,8 @@ void poe_ge_matrix_mvp(const PoeGeMatrixState*s,PoeGumMatrix*out){
  poe_gum_multiply(&vw,&s->view,&s->world);poe_gum_multiply(out,&s->proj,&vw);
 }
 uint32_t poe_ge_matrix_take_dirty(PoeGeMatrixState*s){
- if(!s)return 0;uint32_t d=s->dirty;s->dirty=0;return d;
+ if(!s) return 0;
+ uint32_t d=s->dirty;
+ s->dirty=0;
+ return d;
 }
