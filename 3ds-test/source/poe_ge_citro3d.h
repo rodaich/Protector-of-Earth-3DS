@@ -14,11 +14,12 @@ typedef struct { float x,y,z,r,g,b,a,u,v; } PoeGeC3DVertex;
 typedef struct {
  DVLB_s *dvlb; shaderProgram_s program; void *vbo; C3D_Tex retired_textures[128]; size_t retired_count;
  size_t capacity,count; C3D_Tex *texture; C3D_Tex owned_texture; uint64_t texture_hash; uint16_t texture_width,texture_height; int owns_texture; PoeGumMatrix texgen;
- int has_texgen,initialized; float texture_scale_u,texture_scale_v;
+ int has_texgen,initialized,performance_mode; float texture_scale_u,texture_scale_v;
  float depth_near,depth_far,viewport_offset_z,viewport_scale_z;
  int has_depth_mapping;
 } PoeGeC3DRenderer;
 int poe_ge_c3d_init(PoeGeC3DRenderer *renderer,size_t max_vertices);
+void poe_ge_c3d_set_performance_mode(PoeGeC3DRenderer *renderer,int enabled);
 void poe_ge_c3d_begin(PoeGeC3DRenderer *renderer);
 int poe_ge_c3d_begin_frame(PoeGeC3DRenderer *renderer,C3D_RenderTarget *target);
 int poe_ge_c3d_end_frame(PoeGeC3DRenderer *renderer);
