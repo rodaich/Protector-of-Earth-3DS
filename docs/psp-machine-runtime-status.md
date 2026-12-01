@@ -54,3 +54,18 @@ and leaves both registers at zero so existing harness/tests are unchanged.
 The host-side loader must still supply title/firmware-validated GP and stack
 values. This API does not guess a stack layout or assert that the provisional
 Ben 10 load base is correct.
+
+
+## Memory safety refinement
+
+The memory bus now uses separate const and mutable region lookups; read-only
+queries no longer cast away constness. Aligned 16/32-bit reads and writes
+validate the complete byte range before touching memory, avoiding wrapped
+address arithmetic and partial cross-region operations. Bulk segment writes
+and BSS zeroing use the same whole-range validation. A dedicated
+`contains_ram()` predicate distinguishes main RAM from VRAM/scratchpad and
+is used to validate nonzero startup GP and SP values.
+
+Regression tests cover KSEG0 aliases, 32-bit address overflow, null bulk
+buffers, exact little-endian bulk operations, BSS zeroing and rejection of a
+range that crosses the end of RAM.
