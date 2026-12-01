@@ -352,6 +352,7 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
     if not aot_report_path.is_file():
         raise BuilderError("AOT provenance report is missing; refusing to package an unverified code corpus.")
     aot_report = json.loads(aot_report_path.read_text(encoding="utf-8"))
+    aot_unsupported_audit = aot_report.get("aot_unsupported_audit", {})
     boot_hash = sha256(boot_elf)
     if aot_report.get("input_elf_sha256") != boot_hash:
         raise BuilderError("AOT input hash does not match BOOT.BIN extracted from the selected ISO.")
@@ -433,6 +434,7 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
         "boot_elf_sha256": boot_hash,
         "aot_input_elf_sha256": aot_report.get("input_elf_sha256"),
         "aot_translation_units": len(units),
+        "aot_unsupported_audit": aot_unsupported_audit,
         "load_base": load_base,
         "cmake_target": "ben10_native_3dsx",
         "artifacts": {
@@ -735,6 +737,13 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
                 "CIA packaging is intentionally withheld until first-boot validation succeeds.",
                 "The current HLE audit still contains imports without a validated Ben 10 implementation; runtime may stop at an unsupported import.",
             ]
+            aot_unsupported = (report.get("aot_codegen") or {}).get("aot_unsupported_audit", {})
+            if aot_unsupported.get("unsupported_instruction_count", 0):
+                report["blockers"].append(
+                    f"PSPRecomp emitted {aot_unsupported['unsupported_instruction_count']} explicit unsupported-instruction traps "
+                    f"({aot_unsupported.get('unlowered_vfpu_instruction_count', 0)} VFPU/COP2-related); "
+                    "these PCs must be implemented before gameplay can proceed."
+                )
         except (BuilderError, OSError, subprocess.SubprocessError) as exc:
             report["native_3ds_build"] = {"status": "NATIVE_3DS_BUILD_FAILED", "error": str(exc),
                                            "build_log": str(output / "native-3ds-build.log")}
