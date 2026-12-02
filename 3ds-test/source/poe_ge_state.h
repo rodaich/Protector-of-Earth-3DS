@@ -22,6 +22,7 @@ typedef struct {
  uint8_t scissor_valid_mask,depth_range_valid_mask;
  int scissor_valid,depth_range_valid;
  uint8_t depth_test_enabled,depth_function,depth_write_disabled;
+ uint8_t alpha_test_enabled,alpha_test_function,alpha_test_reference,alpha_test_mask;
  uint32_t texture_base[8],texture_buffer_width[8],texture_size[8];
  uint32_t clut_base,clut_buffer_width,texture_map_mode,texture_pixel_format;
  uint8_t clut_shift,clut_mask,clut_start,clut_csm;
