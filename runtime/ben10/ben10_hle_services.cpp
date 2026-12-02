@@ -65,6 +65,44 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
             rt.stop("sceKernelExitGame requested by the PSP title.");
         });
 
+    // sceCtrlSetSamplingCycle (PSPSDK: 0 or 5555..20000 us; returns previous value).
+    // The current host HID sampler is VBlank-driven, so this preserves the PSP
+    // guest-visible setting while retaining deterministic frame-boundary input.
+    static std::uint32_t ctrl_sampling_cycle = 0u;
+    runtime.register_hle("sceCtrl", 0x6A2774F3u,
+        [](psprecomp::Runtime &, psprecomp::AllegrexContext &ctx) {
+            const auto requested = static_cast<std::int32_t>(ctx.gpr[4]);
+            if (requested != 0 && (requested < 5555 || requested > 20000)) {
+                ctx.set_gpr(2, 0x800001FEu); // SCE_KERNEL_ERROR_INVALID_VALUE
+                return;
+            }
+            const auto previous = ctrl_sampling_cycle;
+            ctrl_sampling_cycle = static_cast<std::uint32_t>(requested);
+            ctx.set_gpr(2, previous);
+        });
+
+    // sceCtrlGetIdleCancelThreshold writes two optional int32 pointers.
+    runtime.register_hle("sceCtrl", 0x687660FAu,
+        [&kernel](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+            const auto idle_reset = ctx.gpr[4];
+            const auto idle_back = ctx.gpr[5];
+            auto &memory = rt.memory();
+            constexpr std::uint32_t kPrivRequired = 0x8002013Au;
+            for (const auto address : {idle_reset, idle_back}) {
+                if (address != 0u && (address & 3u) != 0u) {
+                    ctx.set_gpr(2, kPrivRequired);
+                    return;
+                }
+                if (address != 0u && !memory.contains(address, 4u)) {
+                    ctx.set_gpr(2, kKernelIllegalAddress);
+                    return;
+                }
+            }
+            if (idle_reset) memory.store32(idle_reset, static_cast<std::uint32_t>(kernel.input().idle_unhold));
+            if (idle_back) memory.store32(idle_back, static_cast<std::uint32_t>(kernel.input().idle_hold));
+            ctx.set_gpr(2, kSuccess);
+        });
+
     // scePowerGetCpuClockFrequencyInt reports the emulated PSP CPU clock.
     // Keep the guest-visible value at the PSP's normal maximum (333 MHz);
     // this is not the physical ARM11 clock and does not alter host performance.
