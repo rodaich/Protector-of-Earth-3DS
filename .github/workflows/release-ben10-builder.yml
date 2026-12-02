@@ -111,6 +111,10 @@ jobs:
           files retain the prior PT_LOAD fallback. A synthetic regression test covers both paths.
           Ben 10 adds title-compatible sceKernelExitGame and scePowerGetCpuClockFrequencyInt
           handlers, with host tests verifying clean guest shutdown and the PSP-visible 333 MHz value.
+          On the pinned reference BOOT.BIN, section-aware analysis reduced raw unsupported
+          traps from 4,782 to 28, reduced actionable candidates from 758 to 28, and removed
+          the 20 actionable VFPU/COP2 candidates from the code stream. The remaining 28
+          words are retained as actionable Allegrex BREAK candidates, not ignored.
 
           A successful 3DSX link is not proof of gameplay compatibility. The first real
           console boot, remaining unsupported HLE imports, VFPU coverage, and scene-level
