@@ -254,6 +254,46 @@ void poe_ge_c3d_apply_state(const PoeGeState *s, uint16_t w, uint16_t h,
     } else {
         C3D_AlphaTest(false, GPU_ALWAYS, 0);
     }
+
+    /* Exact common PSP blend subset: OTHER_COLOR, inverse OTHER_COLOR,
+     * SRC_ALPHA, inverse SRC_ALPHA, DST_ALPHA and inverse DST_ALPHA.
+     * Double-alpha and FIX factors need shader/dual-constant emulation and
+     * are deliberately not approximated as ordinary alpha factors. */
+    if (s && s->alpha_blend_enabled) {
+        GPU_BLENDFACTOR src = GPU_ONE, dst = GPU_ZERO;
+        int supported = 1;
+        switch (s->blend_source_factor) {
+        case 0: src = GPU_DST_COLOR; break;
+        case 1: src = GPU_ONE_MINUS_DST_COLOR; break;
+        case 2: src = GPU_SRC_ALPHA; break;
+        case 3: src = GPU_ONE_MINUS_SRC_ALPHA; break;
+        case 4: src = GPU_DST_ALPHA; break;
+        case 5: src = GPU_ONE_MINUS_DST_ALPHA; break;
+        default: supported = 0; break;
+        }
+        switch (s->blend_destination_factor) {
+        case 0: dst = GPU_SRC_COLOR; break;
+        case 1: dst = GPU_ONE_MINUS_SRC_COLOR; break;
+        case 2: dst = GPU_SRC_ALPHA; break;
+        case 3: dst = GPU_ONE_MINUS_SRC_ALPHA; break;
+        case 4: dst = GPU_DST_ALPHA; break;
+        case 5: dst = GPU_ONE_MINUS_DST_ALPHA; break;
+        default: supported = 0; break;
+        }
+        GPU_BLENDEQUATION equation = GPU_BLEND_ADD;
+        switch (s->blend_equation) {
+        case 0: equation = GPU_BLEND_ADD; break;
+        case 1: equation = GPU_BLEND_SUBTRACT; break;
+        case 2: equation = GPU_BLEND_REVERSE_SUBTRACT; break;
+        case 3: equation = GPU_BLEND_MIN; break;
+        case 4: equation = GPU_BLEND_MAX; break;
+        default: supported = 0; break; /* PSP ABS difference has no native PICA equation. */
+        }
+        if (supported) C3D_AlphaBlend(equation, equation, src, dst, src, dst);
+        else C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_ONE, GPU_ZERO, GPU_ONE, GPU_ZERO);
+    } else {
+        C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_ONE, GPU_ZERO, GPU_ONE, GPU_ZERO);
+    }
 }
 
 int poe_ge_c3d_apply_psp_texture_function(const PoeGeState *s) {
