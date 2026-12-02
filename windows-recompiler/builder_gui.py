@@ -8,7 +8,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from ben10_builder import run_builder
+from ben10_builder import native_3dsx_artifact_exists, run_builder
 
 BG = "#090b12"
 PANEL = "#111521"
@@ -198,6 +198,7 @@ class BuilderApp(tk.Tk):
             status = report["build_status"]
             lines = [f"\nStatus: {status}",
                      f"DISC_ID: {report['game']['disc_id']}",
+                     f"ISO SHA-256: {report['source_iso']['sha256']}",
                      f"Relatório: {Path(self.output.get()) / 'ben10-builder-report.json'}"]
             if report.get("aot_codegen"):
                 aot = report["aot_codegen"]
@@ -210,9 +211,12 @@ class BuilderApp(tk.Tk):
                 lines.append(f"Falha 3DS: {native['error']}")
             lines.append("CIA: bloqueado até validação de primeiro boot no console.")
             self.after(0, lambda: self.log.insert("end", "\n".join(lines) + "\n"))
-            if status == "NATIVE_3DSX_COMPILED":
-                self._progress(100, "BUILD CONCLUÍDA", "3DSX criado; ainda precisa ser testado no console.")
-                self.after(0, lambda: messagebox.showinfo("Build concluída", status))
+            if native_3dsx_artifact_exists(report):
+                self._progress(100, "3DSX DA ISO GERADO", "Executável ARM11 criado a partir da ISO selecionada; falta validar no console.")
+                warning = ("O Builder recompilou a ISO selecionada e gerou o 3DSX.\n\n"
+                           "Atenção: isso confirma a compilação, não que o jogo já esteja jogável.\n"
+                           "Copie também a mesma ISO para sdmc:/3ds/ben10/ no cartão SD.")
+                self.after(0, lambda: messagebox.showinfo("3DSX gerado", warning))
             else:
                 self._progress(self.percent.get(), "BUILD COM BLOQUEIO", status)
                 self.after(0, lambda: messagebox.showwarning(
