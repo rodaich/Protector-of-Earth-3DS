@@ -1,5 +1,7 @@
 #include <3ds.h>
 #include <citro3d.h>
+#include <3ds/ndsp/ndsp.h>
+#include <3ds/ndsp/channel.h>
 
 #include "psp_ge_c3d_startup.hpp"
 #include "ben10_sha256.hpp"
@@ -12,6 +14,7 @@
 #include "p3p3ds/hle/threadman.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include <cctype>
@@ -82,6 +85,86 @@ public:
             std::clamp(128 + (static_cast<int>(pos.dy) * 127) / 156, 0, 255));
     }
     p3p3ds::input::PadState pad{};
+};
+
+class NdspAudioOutput {
+public:
+    static constexpr std::size_t kBufferCount = 12u;
+    static constexpr std::size_t kFramesPerBuffer = 4096u;
+
+    bool initialize() {
+        if (R_FAILED(ndspInit())) return false;
+        initialized_ = true;
+        samples_ = static_cast<std::int16_t *>(
+            linearAlloc(kBufferCount * kFramesPerBuffer * 2u * sizeof(std::int16_t)));
+        if (!samples_) { shutdown(); return false; }
+        ndspSetOutputMode(NDSP_OUTPUT_STEREO);
+        ndspSetMasterVol(1.0f);
+        ndspChnReset(0);
+        ndspChnSetFormat(0, NDSP_FORMAT_STEREO_PCM16);
+        ndspChnSetRate(0, 44100.0f);
+        ndspChnSetInterp(0, NDSP_INTERP_LINEAR);
+        float mix[12]{};
+        mix[0] = mix[1] = 1.0f;
+        ndspChnSetMix(0, mix);
+        return true;
+    }
+
+    void enqueue(unsigned, std::uint64_t, const std::vector<std::int16_t> &stereo) {
+        if (!initialized_ || !samples_ || stereo.empty()) return;
+        const std::size_t frames = stereo.size() / 2u;
+        std::size_t cursor = 0u;
+        while (cursor < frames) {
+            std::size_t slot = kBufferCount;
+            for (std::size_t n = 0; n < kBufferCount; ++n) {
+                const std::size_t candidate = (next_slot_ + n) % kBufferCount;
+                const auto status = wave_[candidate].status;
+                if (status == NDSP_WBUF_FREE || status == NDSP_WBUF_DONE) {
+                    slot = candidate;
+                    break;
+                }
+            }
+            if (slot == kBufferCount) {
+                dropped_frames_ += frames - cursor;
+                break;
+            }
+            const std::size_t count = std::min(kFramesPerBuffer, frames - cursor);
+            auto *destination = samples_ + slot * kFramesPerBuffer * 2u;
+            std::memcpy(destination, stereo.data() + cursor * 2u,
+                        count * 2u * sizeof(std::int16_t));
+            auto &buffer = wave_[slot];
+            buffer.data_pcm16 = destination;
+            buffer.nsamples = static_cast<u32>(count);
+            buffer.looping = false;
+            buffer.status = NDSP_WBUF_FREE;
+            buffer.next = nullptr;
+            ndspChnWaveBufAdd(0, &buffer);
+            next_slot_ = (slot + 1u) % kBufferCount;
+            cursor += count;
+        }
+    }
+
+    std::uint64_t dropped_frames() const noexcept { return dropped_frames_; }
+
+    void shutdown() {
+        if (initialized_) {
+            ndspChnWaveBufClear(0);
+            ndspChnReset(0);
+        }
+        if (samples_) linearFree(samples_);
+        samples_ = nullptr;
+        if (initialized_) ndspExit();
+        initialized_ = false;
+    }
+
+    ~NdspAudioOutput() { shutdown(); }
+
+private:
+    std::array<ndspWaveBuf, kBufferCount> wave_{};
+    std::int16_t *samples_{};
+    std::size_t next_slot_{};
+    std::uint64_t dropped_frames_{};
+    bool initialized_{};
 };
 
 std::vector<std::uint8_t> read_source(const std::shared_ptr<const p3p3ds::vfs::Source> &source);
@@ -285,6 +368,16 @@ int main() {
 
         psprecomp::Runtime runtime;
         p3p3ds::KernelState kernel;
+        NdspAudioOutput audio_output;
+        const bool audio_ready = audio_output.initialize();
+        if (audio_ready) {
+            kernel.audio().set_sink([&audio_output](unsigned channel, std::uint64_t start_us,
+                const std::vector<std::int16_t> &pcm) {
+                audio_output.enqueue(channel, start_us, pcm);
+            });
+        } else {
+            std::printf("WARNING: NDSP audio initialization failed; continuing without PCM output.\\n");
+        }
         const auto relocation = elf.load_and_relocate(runtime.memory(), kLoadBase);
         if (relocation.total == 0u || relocation.unsupported != 0u || relocation.invalid != 0u)
             throw std::runtime_error("BOOT.BIN relocation validation failed; refusing to start guest code.");
