@@ -214,5 +214,18 @@ int main() {
     ctx.gpr[5] = sema_info;
     runtime.invoke_import("ThreadManForUser", 0xBC6FEBC5u, ctx);
     assert(ctx.gpr[2] == 0x800200D3u);
+
+    // Guest-visible PSP CPU frequency is fixed to the standard 333 MHz mode.
+    ctx = {};
+    runtime.invoke_import("scePower", 0xFDB5BFE9u, ctx);
+    assert(ctx.gpr[2] == 333u);
+    assert(!runtime.stopped());
+
+    // sceKernelExitGame must stop the guest with a diagnostic reason.
+    ctx = {};
+    runtime.invoke_import("LoadExecForUser", 0x05572A5Fu, ctx);
+    assert(ctx.gpr[2] == 0u);
+    assert(runtime.stopped());
+    assert(runtime.stop_reason().find("sceKernelExitGame") != std::string::npos);
     return 0;
 }
