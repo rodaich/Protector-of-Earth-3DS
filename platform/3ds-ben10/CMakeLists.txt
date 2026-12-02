@@ -45,7 +45,6 @@ include("${BEN10_P3P3DS_ROOT}/cmake/p3p3ds_sources.cmake")
 set(BEN10_CORE_SOURCES ${P3P3DS_CORE_SOURCES})
 list(REMOVE_ITEM BEN10_CORE_SOURCES
   "core/src/hle/hle_modules.cpp"
-  "core/src/hle/modulemgr.cpp"
 )
 list(TRANSFORM BEN10_CORE_SOURCES PREPEND "${BEN10_P3P3DS_ROOT}/")
 list(TRANSFORM PSPRECOMP_RUNTIME_SOURCES PREPEND "${BEN10_P3P3DS_ROOT}/")
