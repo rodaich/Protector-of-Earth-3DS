@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Ben 10 PSP -> New 3DS build preparation.
+"""Recompile a user-selected Ben 10 ULUS10307 PSP ISO into a native 3DSX.
 
-This stage validates the user's ULUS10307 ISO, extracts the game locally,
-inspects the unencrypted BOOT.BIN PRX, and optionally runs PSPRecomp AOT
-code generation. It deliberately does not label the result as a playable
-3DSX/CIA: the Ben 10-specific runtime/HLE/rendering profile is still required.
+The Builder extracts BOOT.BIN and game resources from the selected ISO,
+generates PSPRecomp AOT code from that exact BOOT.BIN, then links the AOT
+corpus with the ARM11/HLE/GE runtime. The resulting 3DSX is tied to the
+selected ISO by SHA-256 provenance; successful linking is not gameplay proof.
 """
 from __future__ import annotations
 
@@ -817,6 +817,20 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
     return report
 
 
+
+def native_3dsx_artifact_exists(report: dict[str, Any]) -> bool:
+    """Return true only when this run produced an actual non-empty game 3DSX."""
+    native = report.get("native_3ds_build") or {}
+    artifact = native.get("artifact_3dsx")
+    if not artifact:
+        return False
+    try:
+        path = Path(artifact)
+        return path.is_file() and path.stat().st_size > 0
+    except (OSError, TypeError, ValueError):
+        return False
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--iso", required=True, type=Path)
@@ -839,7 +853,7 @@ def main() -> int:
                       "native_3ds_build": report.get("native_3ds_build"),
                       "report": str(args.output.resolve() / "ben10-builder-report.json")},
                      indent=2, ensure_ascii=False))
-    if not args.no_build_3ds and report["build_status"] != "NATIVE_3DSX_COMPILED":
+    if not args.no_build_3ds and not native_3dsx_artifact_exists(report):
         return 3
     return 0
 
