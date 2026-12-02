@@ -90,8 +90,8 @@ public:
 class NdspAudioOutput {
 public:
     static constexpr std::size_t kChannelCount = 9u; // 8 sceAudio channels + SRC channel 8
-    static constexpr std::size_t kBufferCount = 8u;
-    static constexpr std::size_t kFramesPerBuffer = 2048u;
+    static constexpr std::size_t kBufferCount = 16u;
+    static constexpr std::size_t kFramesPerBuffer = 4096u;
 
     bool initialize() {
         if (R_FAILED(ndspInit())) return false;
