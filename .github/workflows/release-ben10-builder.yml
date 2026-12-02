@@ -89,15 +89,15 @@ jobs:
           Compress-Archive -Path README.md,CMakeLists.txt,.gitmodules,.github/workflows,platform,windows-recompiler,tools,profiles,docs,tests,3ds-test,runtime,third_party/P3P3DS,third_party/psp-nid-db -DestinationPath dist/Ben10-3DS-Builder-Source.zip -Force
           Copy-Item "$env:RUNNER_TEMP\Ben10-HLE-Coverage.json" dist/Ben10-HLE-Coverage.json
           @"
-          Ben 10 Native 3DS Builder v0.2.8-prealpha
+          Ben 10 Native 3DS Builder v0.2.9-prealpha
           Built from commit ${{ github.sha }}
 
           This release includes a PSP PRX PT_LOAD loader validated against the audited
           Ben 10 BOOT.BIN sample: 38,312 of 38,312 relocations processed, with no
           unsupported or invalid targets. It also includes the compiled reusable
           PSP HLE core from the pinned P3P3DS source and a Ben 10 import audit:
-          136 candidate upstream matches plus 7 compiled Ben 10-native handlers,
-          6 P3P-specific entries excluded and 46 imports still needing implementations.
+          136 candidate upstream matches plus 11 compiled Ben 10-native handlers,
+          6 P3P-specific entries excluded and 42 imports still needing implementations.
           The pinned NID catalog resolves 193 names and leaves 2 unresolved.
           The portable package contains the single Windows GUI, PSPRecomp and complete
           native 3DS runtime source tree. With devkitPro installed, the Builder can
@@ -106,6 +106,11 @@ jobs:
           The Builder now records exact unsupported instruction traps emitted by PSPRecomp,
           including the PC, instruction word, mnemonic, and VFPU/COP2-related totals. It also
           inventories VFPU instruction families in BOOT.BIN and ELF PRX modules when available.
+          PSPRecomp analysis now prefers ELF SHF_ALLOC|SHF_EXECINSTR sections intersected with
+          executable PT_LOAD ranges, reducing false positives from embedded data; stripped PRX
+          files retain the prior PT_LOAD fallback. A synthetic regression test covers both paths.
+          Ben 10 adds title-compatible sceKernelExitGame and scePowerGetCpuClockFrequencyInt
+          handlers, with host tests verifying clean guest shutdown and the PSP-visible 333 MHz value.
 
           A successful 3DSX link is not proof of gameplay compatibility. The first real
           console boot, remaining unsupported HLE imports, VFPU coverage, and scene-level
@@ -122,7 +127,7 @@ jobs:
       - name: Upload complete release package as a workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Ben10-3DS-Builder-v0.2.8-prealpha
+          name: Ben10-3DS-Builder-v0.2.9-prealpha
           path: |
             dist/Ben10-3DS-Builder.exe
             dist/Ben10-3DS-Builder-Portable.zip
@@ -137,8 +142,8 @@ jobs:
         continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ben10-builder-v0.2.8-prealpha
-          name: Ben 10 Native 3DS Builder v0.2.8-prealpha
+          tag_name: ben10-builder-v0.2.9-prealpha
+          name: Ben 10 Native 3DS Builder v0.2.9-prealpha
           target_commitish: ${{ github.sha }}
           prerelease: true
           draft: false
