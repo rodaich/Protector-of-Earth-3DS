@@ -85,38 +85,75 @@ jobs:
       - name: Install and stage the self-contained Windows 3DS toolchain
         shell: pwsh
         run: |
-          $installer = Join-Path $env:RUNNER_TEMP "devkitProUpdater-3.0.3.exe"
-          Invoke-WebRequest -Uri "https://github.com/devkitPro/installer/releases/download/v3.0.3/devkitProUpdater-3.0.3.exe" -OutFile $installer
-          $process = Start-Process -FilePath $installer -ArgumentList @("/S", "/D=C:\devkitPro") -Wait -PassThru
-          if ($process.ExitCode -ne 0) { throw "devkitPro updater failed with exit code $($process.ExitCode)" }
-          $pacman = "C:\devkitPro\msys2\usr\bin\pacman.exe"
-          if (-not (Test-Path $pacman)) { throw "devkitPro installer did not provide MSYS2 pacman." }
+          $ErrorActionPreference = "Stop"
+          $installRoot = "C:\\devkitPro"
+          New-Item -ItemType Directory -Force $installRoot | Out-Null
+
+          # The upstream NSIS updater can return exit code 0 in silent mode
+          # without extracting its MSYS2 payload. Bootstrap that official payload
+          # directly, using the same archive consumed by the devkitPro installer.
+          $msysArchive = Join-Path $env:RUNNER_TEMP "msys-2.10.0.7z"
+          Invoke-WebRequest -Uri "https://pkg.devkitpro.org/msys-2.10.0.7z" -OutFile $msysArchive
+
+          $sevenZip = (Get-Command 7z.exe -ErrorAction SilentlyContinue).Source
+          if (-not $sevenZip) {
+            $sevenZipCandidates = @(
+              "C:\\Program Files\\7-Zip\\7z.exe",
+              "C:\\Program Files (x86)\\7-Zip\\7z.exe"
+            )
+            $sevenZip = $sevenZipCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $sevenZip) {
+            python -m pip install --disable-pip-version-check py7zr
+            if ($LASTEXITCODE -ne 0) { throw "Could not install the 7z extraction helper." }
+            python -c "import py7zr,sys; py7zr.SevenZipFile(sys.argv[1]).extractall(path=sys.argv[2])" $msysArchive $installRoot
+            if ($LASTEXITCODE -ne 0) { throw "Could not extract the official devkitPro MSYS2 archive." }
+          } else {
+            & $sevenZip x $msysArchive "-o$installRoot" -y
+            if ($LASTEXITCODE -ne 0) { throw "Could not extract the official devkitPro MSYS2 archive." }
+          }
+
+          $pacman = Join-Path $installRoot "msys2\\usr\\bin\\pacman.exe"
+          if (-not (Test-Path $pacman)) {
+            $found = Get-ChildItem -Path $installRoot -Filter pacman.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 5 -ExpandProperty FullName
+            throw "Official MSYS2 archive extraction did not produce pacman.exe. Found: $($found -join '; ')"
+          }
+
+          # MSYS2 may restart after its core update; run both phases explicitly.
           & $pacman -Sy --noconfirm
-          if ($LASTEXITCODE -ne 0) { throw "devkitPro pacman database update failed." }
+          if ($LASTEXITCODE -ne 0) { throw "devkitPro pacman database sync failed." }
+          & $pacman -Syu --noconfirm
+          if ($LASTEXITCODE -ne 0) { throw "devkitPro MSYS2 full update failed." }
+          & $pacman -Su --noconfirm
+          if ($LASTEXITCODE -ne 0) { throw "devkitPro MSYS2 second update phase failed." }
           & $pacman -S --needed --noconfirm 3ds-dev
           if ($LASTEXITCODE -ne 0) { throw "Could not install the official 3ds-dev package group." }
+
           $required = @(
-            "C:\devkitPro\cmake\3DS.cmake",
-            "C:\devkitPro\devkitARM\bin\arm-none-eabi-gcc.exe"
+            "$installRoot\\cmake\\3DS.cmake",
+            "$installRoot\\devkitARM\\bin\\arm-none-eabi-gcc.exe"
           )
           foreach ($file in $required) {
             if (-not (Test-Path $file)) { throw "Required toolchain file missing: $file" }
           }
           $cmakeCandidates = @(
-            "C:\devkitPro\msys2\mingw64\bin\cmake.exe",
-            "C:\devkitPro\msys2\usr\bin\cmake.exe"
+            "$installRoot\\msys2\\mingw64\\bin\\cmake.exe",
+            "$installRoot\\msys2\\usr\\bin\\cmake.exe"
           )
           if (-not ($cmakeCandidates | Where-Object { Test-Path $_ })) {
             throw "The bundled MSYS2 CMake executable was not found."
           }
-          New-Item -ItemType Directory -Force dist\toolchain | Out-Null
-          robocopy C:\devkitPro dist\toolchain\devkitPro /E /XD C:\devkitPro\msys2\var\cache\pacman\pkg
+
+          New-Item -ItemType Directory -Force dist\\toolchain | Out-Null
+          robocopy $installRoot dist\\toolchain\\devkitPro /E /XD "$installRoot\\msys2\\var\\cache\\pacman\\pkg"
           if ($LASTEXITCODE -gt 7) { throw "Could not stage portable devkitPro tree (robocopy $LASTEXITCODE)." }
-          $env:DEVKITPRO = (Resolve-Path dist\toolchain\devkitPro).Path
+          $env:DEVKITPRO = (Resolve-Path dist\\toolchain\\devkitPro).Path
           $env:DEVKITARM = Join-Path $env:DEVKITPRO "devkitARM"
-          & "$env:DEVKITPRO\devkitARM\bin\arm-none-eabi-gcc.exe" --version
+          & "$env:DEVKITARM\\bin\\arm-none-eabi-gcc.exe" --version
           if ($LASTEXITCODE -ne 0) { throw "Bundled ARM compiler smoke test failed." }
           Write-Host "Self-contained Windows toolchain staged at dist/toolchain/devkitPro"
+          Write-Host "Verified pacman: $pacman"
+          Write-Host "Verified CMake: $($cmakeCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1)"
 
       - name: Package source and documentation
         shell: pwsh
