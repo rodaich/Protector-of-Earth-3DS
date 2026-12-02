@@ -93,8 +93,13 @@ void poe_ge_c3d_emit_triangle(void *user, const PoeGePipelineVertex *a,
                               const PoeGePipelineVertex *c) {
     PoeGeC3DRenderer *r = (PoeGeC3DRenderer *)user;
     PoeGeC3DVertex *d;
-    if (!r || !r->initialized || !a || !b || !c ||
-        r->count > r->capacity || r->capacity - r->count < 3u) return;
+    if (!r || !r->initialized || !a || !b || !c || r->capacity < 3u) return;
+    /* Flush full batches instead of silently dropping later scene geometry.
+     * The caller flushes before changing texture/state, so this preserves the
+     * currently-bound PICA200 state and draw ordering. */
+    if (r->count > r->capacity || r->capacity - r->count < 3u) {
+        if (!poe_ge_c3d_flush(r)) return;
+    }
     d = (PoeGeC3DVertex *)r->vbo;
     convert_vertex(r, &d[r->count++], a);
     convert_vertex(r, &d[r->count++], b);
