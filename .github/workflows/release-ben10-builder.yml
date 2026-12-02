@@ -93,7 +93,40 @@ jobs:
           # without extracting its MSYS2 payload. Bootstrap that official payload
           # directly, using the same archive consumed by the devkitPro installer.
           $msysArchive = Join-Path $env:RUNNER_TEMP "msys-2.10.0.7z"
-          Invoke-WebRequest -Uri "https://pkg.devkitpro.org/msys-2.10.0.7z" -OutFile $msysArchive
+          $downloadSources = @(
+            "https://pkg.devkitpro.org/msys-2.10.0.7z",
+            "https://wii.leseratte10.de/devkitPro/msys/msys-2.10.0.7z",
+            "https://wii.leseratte10.de/devkitPro/buildscripts/support-files/msys-2.10.0.7z"
+          )
+          $downloaded = $false
+          foreach ($uri in $downloadSources) {
+            try {
+              Write-Host "Downloading official devkitPro MSYS2 bootstrap archive from $uri"
+              Invoke-WebRequest -Uri $uri -OutFile $msysArchive -TimeoutSec 180
+              $file = Get-Item $msysArchive
+              if ($file.Length -lt 10000000) {
+                throw "Downloaded file is unexpectedly small ($($file.Length) bytes); likely an HTML block page."
+              }
+              $stream = [System.IO.File]::OpenRead($msysArchive)
+              try {
+                $magic = New-Object byte[] 6
+                [void]$stream.Read($magic, 0, 6)
+              } finally { $stream.Dispose() }
+              $signature = [BitConverter]::ToString($magic)
+              if ($signature -ne "37-7A-BC-AF-27-1C") {
+                throw "Downloaded payload is not a valid 7z archive (signature: $signature)."
+              }
+              $downloaded = $true
+              Write-Host "Validated MSYS2 archive: $($file.Length) bytes"
+              break
+            } catch {
+              Write-Warning "Download failed from $uri : $($_.Exception.Message)"
+              Remove-Item $msysArchive -Force -ErrorAction SilentlyContinue
+            }
+          }
+          if (-not $downloaded) {
+            throw "Could not download a valid devkitPro MSYS2 bootstrap archive from the official host or configured mirrors."
+          }
 
           $sevenZip = (Get-Command 7z.exe -ErrorAction SilentlyContinue).Source
           if (-not $sevenZip) {
@@ -220,7 +253,7 @@ jobs:
       - name: Upload complete release package as a workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Ben10-3DS-Builder-v0.2.14-prealpha
+          name: Ben10-3DS-Builder-v0.2.15-prealpha
           path: |
             dist/Ben10-3DS-Builder.exe
             dist/Ben10-3DS-Builder-Portable.zip
