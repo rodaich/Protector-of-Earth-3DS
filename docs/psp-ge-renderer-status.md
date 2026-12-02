@@ -32,6 +32,10 @@ The GE command-float decoder converts 24-bit values to IEEE single precision for
 
 The GE HLE state decoder now captures ATE enable and ATST function/reference/mask. The Citro3D backend maps the exact full-byte mask case to PICA's native alpha test, and reduces the zero-mask case to ALWAYS/NEVER where mathematically exact. Partial alpha masks are not equivalent to PICA's unmasked native comparison and are currently left unsupported rather than silently treated as full-mask comparisons. This needs a shader-side masked compare or a separately validated fallback.
 
+## Common alpha-blend mapping
+
+The PICA200 backend now also captures ABE/ALPHA state and maps the common exact subset: ADD, SUBTRACT, REVERSE_SUBTRACT, MIN and MAX equations with OTHER_COLOR/inverse OTHER_COLOR, SRC_ALPHA/inverse SRC_ALPHA, and DST_ALPHA/inverse DST_ALPHA factors. Unsupported PSP double-alpha factors, FIX factors (separate source/destination constants), and ABS-difference equation are not silently approximated; the current backend uses source replacement for those unsupported combinations. Host GE HLE tests verify SRC_ALPHA / ONE_MINUS_SRC_ALPHA state propagation.
+
 ## Native PICA200 batch reliability update
 
 The Citro3D triangle sink now flushes a full vertex batch before accepting the next triangle, rather than silently discarding geometry after the VBO reaches capacity. Flushes preserve the currently-bound state and draw order; the GE renderer still flushes at texture/state transitions and frame end. This addresses a bounded-buffer correctness issue, not GPU performance validation. Alpha/blend/fog/culling mappings and visual parity still need further implementation and on-device comparison.
