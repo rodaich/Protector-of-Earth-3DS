@@ -109,7 +109,7 @@ add_executable(ben10_native
   ${BEN10_AOT_SOURCES}
 )
 target_compile_definitions(ben10_native PRIVATE
-  BEN10_EXPECTED_BOOT_SHA256="${BEN10_EXPECTED_BOOT_SHA256}"
+  BEN10_EXPECTED_BOOT_SHA256=\\"${BEN10_EXPECTED_BOOT_SHA256}\\"
 )
 target_include_directories(ben10_native PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}"
