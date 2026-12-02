@@ -33,14 +33,14 @@ PRX with explicit registrations in the pinned P3P3DS HLE source:
 | Result | Imports | Meaning |
 |---|---:|---|
 | Same-library upstream registration match | 136 | Candidate reusable handlers; still require Ben 10 ABI/behaviour validation |
-| Ben 10-native HLE handlers implemented | 17 | Implemented locally and compiled; not runtime-validated |
+| Ben 10-native HLE handlers implemented | 18 | Implemented locally and compiled; not runtime-validated |
 | P3P3DS profile-specific match | 6 | Excluded from automatic reuse |
-| No upstream or Ben 10-native handler yet | 36 | Must be implemented or sourced separately |
+| No upstream or Ben 10-native handler yet | 35 | Must be implemented or sourced separately |
 | **Total** | **195** | |
 
 The 136 upstream registrations are candidate matches (69.7%); 17 additional
-Ben 10-native handlers have been implemented and compiled (8.7%). Six P3P-specific
-registrations remain excluded (3.1%), and 36 imports still have no handler (18.5%).
+Ben 10-native handlers have been implemented and compiled (9.2%). Six P3P-specific
+registrations remain excluded (3.1%), and 35 imports still have no handler (17.9%).
 This is static inventory plus compile evidence, not runtime coverage.
 
 ### Largest remaining gaps
@@ -49,7 +49,7 @@ This is static inventory plus compile evidence, not runtime coverage.
 - `ThreadManForUser`: 7 imports
 - `ModuleMgrForUser`: 4 imports
 - `IoFileMgrForUser`: 3 imports
-- `scePower`: 1 import
+- `scePower`: 0 unmatched imports; callback registration exists but event delivery is not simulated
 - `StdioForUser`: 0 remaining imports (3 native handlers)
 - `InterruptManager`: 3 imports
 - `sceCtrl`: 0 remaining imports; `sceGe_user`: 2 unimplemented break/continue imports;
