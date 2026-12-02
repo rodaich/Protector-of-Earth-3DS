@@ -89,15 +89,15 @@ jobs:
           Compress-Archive -Path README.md,CMakeLists.txt,.gitmodules,.github/workflows,platform,windows-recompiler,tools,profiles,docs,tests,3ds-test,runtime,third_party/P3P3DS,third_party/psp-nid-db -DestinationPath dist/Ben10-3DS-Builder-Source.zip -Force
           Copy-Item "$env:RUNNER_TEMP\Ben10-HLE-Coverage.json" dist/Ben10-HLE-Coverage.json
           @"
-          Ben 10 Native 3DS Builder v0.2.10-prealpha
+          Ben 10 Native 3DS Builder v0.2.11-prealpha
           Built from commit ${{ github.sha }}
 
           This release includes a PSP PRX PT_LOAD loader validated against the audited
           Ben 10 BOOT.BIN sample: 38,312 of 38,312 relocations processed, with no
           unsupported or invalid targets. It also includes the compiled reusable
           PSP HLE core from the pinned P3P3DS source and a Ben 10 import audit:
-          136 candidate upstream matches plus 11 compiled Ben 10-native handlers,
-          6 P3P-specific entries excluded and 42 imports still needing implementations.
+          136 candidate upstream matches plus 13 compiled Ben 10-native handlers,
+          6 P3P-specific entries excluded and 40 imports still needing implementations.
           The pinned NID catalog resolves 193 names and leaves 2 unresolved.
           The portable package contains the single Windows GUI, PSPRecomp and complete
           native 3DS runtime source tree. With devkitPro installed, the Builder can
@@ -114,7 +114,17 @@ jobs:
           On the pinned reference BOOT.BIN, section-aware analysis reduced raw unsupported
           traps from 4,782 to 28, reduced actionable candidates from 758 to 28, and removed
           the 20 actionable VFPU/COP2 candidates from the code stream. The remaining 28
-          words are retained as actionable Allegrex BREAK candidates, not ignored.
+          words are decoded as Allegrex BREAK code 7 and lower to explicit fail-stop traps at
+          the exact guest PC; they are not NOPed or skipped. PSP exception-vector delivery is
+          still required if execution reaches one of these instructions.
+
+          The runtime now validates sceCtrl sampling-cycle and idle-threshold imports, maps the
+          Circle Pad to the full PSP analog range, and sends sceAudio PCM through independent
+          buffered NDSP queues for all PSP output channels. This is not ATRAC3plus decoding:
+          the 11 compressed-audio imports remain unresolved. The PICA200 path now maps the
+          full-mask/zero-mask alpha-test cases and flushes full triangle batches instead of
+          dropping geometry when its vertex buffer fills; partial alpha masks and broader
+          blend/fog/cull parity remain pending.
 
           A successful 3DSX link is not proof of gameplay compatibility. The first real
           console boot, remaining unsupported HLE imports, VFPU coverage, and scene-level
@@ -131,7 +141,7 @@ jobs:
       - name: Upload complete release package as a workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Ben10-3DS-Builder-v0.2.10-prealpha
+          name: Ben10-3DS-Builder-v0.2.11-prealpha
           path: |
             dist/Ben10-3DS-Builder.exe
             dist/Ben10-3DS-Builder-Portable.zip
@@ -146,8 +156,8 @@ jobs:
         continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ben10-builder-v0.2.10-prealpha
-          name: Ben 10 Native 3DS Builder v0.2.10-prealpha
+          tag_name: ben10-builder-v0.2.11-prealpha
+          name: Ben 10 Native 3DS Builder v0.2.11-prealpha
           target_commitish: ${{ github.sha }}
           prerelease: true
           draft: false
