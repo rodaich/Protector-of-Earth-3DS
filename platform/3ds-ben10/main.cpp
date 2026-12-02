@@ -184,9 +184,10 @@ void reset_boot_report() {
     }
 }
 
+template <typename Relocation>
 void write_boot_import_report(
     const std::string &iso_path, const std::string &boot_sha256,
-    std::uint32_t entry, std::uint32_t gp, const psprecomp::Elf32Image::RelocationResult &relocation,
+    std::uint32_t entry, std::uint32_t gp, const Relocation &relocation,
     std::size_t aot_function_count,
     const std::vector<std::tuple<std::string, std::uint32_t, std::uint32_t>> &imports) {
     if (FILE *file = std::fopen("sdmc:/3ds/ben10/boot-report.txt", "a")) {
