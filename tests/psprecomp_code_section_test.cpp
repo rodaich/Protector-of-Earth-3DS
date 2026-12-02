@@ -1,6 +1,7 @@
 #include "psprecomp/elf32.hpp"
 #include "psprecomp/program_analysis.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <iostream>
 #include <stdexcept>
