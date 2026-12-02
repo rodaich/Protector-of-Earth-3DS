@@ -10,8 +10,12 @@ set(BEN10_AOT_DIR "" CACHE PATH "Directory containing PSPRecomp generated_regist
 option(BEN10_ALLOW_EMPTY_AOT_FOR_CI "Compile-check the runner with an empty generated AOT registry (never a game build)" OFF)
 set(BEN10_ISO_PATH "" CACHE FILEPATH "User-owned ULUS10307 ISO (used only as build provenance)")
 set(BEN10_EXPECTED_BOOT_SHA256 "" CACHE STRING "SHA-256 of BOOT.BIN used to generate this AOT build")
-if(BEN10_EXPECTED_BOOT_SHA256 AND NOT BEN10_EXPECTED_BOOT_SHA256 MATCHES "^[0-9a-fA-F]{64}$")
-  message(FATAL_ERROR "BEN10_EXPECTED_BOOT_SHA256 must be exactly 64 hexadecimal characters")
+if(BEN10_EXPECTED_BOOT_SHA256)
+  string(LENGTH "${BEN10_EXPECTED_BOOT_SHA256}" BEN10_EXPECTED_BOOT_SHA256_LENGTH)
+  if(NOT BEN10_EXPECTED_BOOT_SHA256_LENGTH EQUAL 64 OR
+     NOT BEN10_EXPECTED_BOOT_SHA256 MATCHES "^[0-9a-fA-F]+$")
+    message(FATAL_ERROR "BEN10_EXPECTED_BOOT_SHA256 must be exactly 64 hexadecimal characters")
+  endif()
 endif()
 set(BEN10_LOAD_BASE "0x08804000" CACHE STRING "PSP PRX load base; must match PSPRecomp AOT generation")
 set(BEN10_AOT_OPT "-Os -fno-gcse -fno-schedule-insns -fno-schedule-insns2" CACHE STRING "AOT optimization flags")
@@ -81,6 +85,7 @@ target_include_directories(ben10_ge_cpu PUBLIC "${BEN10_ROOT}/3ds-test/source")
 target_link_libraries(ben10_ge_cpu PUBLIC m)
 
 add_library(ben10_hle STATIC
+  "${BEN10_ROOT}/runtime/ben10/ben10_sha256.cpp"
   "${BEN10_ROOT}/runtime/ben10/ben10_hle_modules.cpp"
   "${BEN10_ROOT}/runtime/ben10/ben10_hle_services.cpp"
   "${BEN10_ROOT}/runtime/ben10/psp_ge_hle_renderer.cpp"
