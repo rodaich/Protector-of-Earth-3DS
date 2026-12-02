@@ -24,14 +24,14 @@ endif()
 
 file(READ "${_decoder}" _d)
 string(REPLACE "\r\n" "\n" _d "${_d}")
-if(NOT _d MATCHES "case OpcodeKind::Syscall: case OpcodeKind::Break:")
-  string(REPLACE "case OpcodeKind::Jr: case OpcodeKind::Jalr: case OpcodeKind::Syscall:"
-                 "case OpcodeKind::Jr: case OpcodeKind::Jalr: case OpcodeKind::Syscall: case OpcodeKind::Break:"
-                 _d_new "${_d}")
-  if(_d_new STREQUAL _d)
-    message(FATAL_ERROR "PSPRecomp control-flow decoder changed; refusing BREAK patch")
-  endif()
-  set(_d "${_d_new}")
+# BREAK raises an exception; it is not a branch and has no delay slot.
+# Remove the earlier incorrect control-flow classification if present.
+if(_d MATCHES "case OpcodeKind::Jr: case OpcodeKind::Jalr: case OpcodeKind::Syscall: case OpcodeKind::Break:")
+  string(REPLACE "case OpcodeKind::Jr: case OpcodeKind::Jalr: case OpcodeKind::Syscall: case OpcodeKind::Break:"
+                 "case OpcodeKind::Jr: case OpcodeKind::Jalr: case OpcodeKind::Syscall:"
+                 _d "${_d}")
+elseif(NOT _d MATCHES "case OpcodeKind::Jr: case OpcodeKind::Jalr: case OpcodeKind::Syscall:")
+  message(FATAL_ERROR "PSPRecomp control-flow decoder changed; refusing BREAK patch")
 endif()
 if(NOT _d MATCHES "case 0x0D: d.kind = OpcodeKind::Break")
   string(REPLACE "case 0x0C: d.kind = OpcodeKind::Syscall; d.mnemonic = \"syscall\"; break;"
@@ -84,7 +84,7 @@ file(READ "${_tests}" _t)
 string(REPLACE "\r\n" "\n" _t "${_t}")
 set(_test_anchor [=[        require(psprecomp::decode_allegrex(0x0000000Fu).kind == psprecomp::OpcodeKind::Sync, "SYNC decode failed");]=])
 set(_test_insert [=[        require(psprecomp::decode_allegrex(0x000001CDu).kind == psprecomp::OpcodeKind::Break, "Allegrex BREAK code 7 decode failed");
-        require(psprecomp::decode_allegrex(0x000001CDu).is_control_flow(), "BREAK must terminate linear control-flow analysis");
+        require(!psprecomp::decode_allegrex(0x000001CDu).is_control_flow(), "BREAK is an exception, not a control-flow branch");
         require(!psprecomp::decode_allegrex(0x000001CDu).has_delay_slot(), "BREAK must not have a delay slot");
 ]=])
 if(NOT _t MATCHES "Allegrex BREAK code 7 decode failed")
