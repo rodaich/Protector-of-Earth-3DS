@@ -33,14 +33,14 @@ PRX with explicit registrations in the pinned P3P3DS HLE source:
 | Result | Imports | Meaning |
 |---|---:|---|
 | Same-library upstream registration match | 136 | Candidate reusable handlers; still require Ben 10 ABI/behaviour validation |
-| Ben 10-native HLE handlers implemented | 11 | Implemented locally and compiled; not runtime-validated |
+| Ben 10-native HLE handlers implemented | 17 | Implemented locally and compiled; not runtime-validated |
 | P3P3DS profile-specific match | 6 | Excluded from automatic reuse |
-| No upstream or Ben 10-native handler yet | 42 | Must be implemented or sourced separately |
+| No upstream or Ben 10-native handler yet | 36 | Must be implemented or sourced separately |
 | **Total** | **195** | |
 
-The 136 upstream registrations are candidate matches (69.7%); eleven additional
-Ben 10-native handlers have been implemented and compiled (5.6%). Six P3P-specific
-registrations remain excluded (3.1%), and 42 imports still have no handler (21.5%).
+The 136 upstream registrations are candidate matches (69.7%); 17 additional
+Ben 10-native handlers have been implemented and compiled (8.7%). Six P3P-specific
+registrations remain excluded (3.1%), and 36 imports still have no handler (18.5%).
 This is static inventory plus compile evidence, not runtime coverage.
 
 ### Largest remaining gaps
