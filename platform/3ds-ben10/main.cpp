@@ -2,6 +2,7 @@
 #include <citro3d.h>
 
 #include "psp_ge_c3d_startup.hpp"
+#include "ben10_sha256.hpp"
 #include "psprecomp/elf32.hpp"
 #include "psprecomp/runtime.hpp"
 #include "p3p3ds/kernel_state.hpp"
@@ -40,6 +41,10 @@ constexpr std::uint32_t kStackTop = kStackBase + kStackSize;
 constexpr std::uint32_t kStackPointer = kStackTop - 0x100u;
 constexpr std::uint32_t kLoadBase = BEN10_PSP_LOAD_BASE;
 constexpr std::uint32_t kThreadReturn = p3p3ds::hle::ThreadManager::kThreadReturnSentinel;
+#ifndef BEN10_EXPECTED_BOOT_SHA256
+#define BEN10_EXPECTED_BOOT_SHA256 ""
+#endif
+constexpr const char *kExpectedBootSha256 = BEN10_EXPECTED_BOOT_SHA256;
 constexpr std::uint32_t kTransferFlags =
     GX_TRANSFER_FLIP_VERT(0) | GX_TRANSFER_OUT_TILED(0) |
     GX_TRANSFER_RAW_COPY(0) | GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) |
@@ -207,7 +212,14 @@ int main() {
         auto iso = std::make_shared<p3p3ds::vfs::IsoFileSystem>(iso_path);
         validate_disc_id(iso);
         const auto boot_source = iso->open("PSP_GAME/SYSDIR/BOOT.BIN");
-        auto elf = psprecomp::Elf32Image::from_bytes(read_source(boot_source), "PSP_GAME/SYSDIR/BOOT.BIN");
+        const auto boot_bytes = read_source(boot_source);
+        const std::string runtime_boot_sha256 = ben10::sha256_hex(boot_bytes);
+        if (kExpectedBootSha256[0] != '\0' && runtime_boot_sha256 != kExpectedBootSha256) {
+            throw std::runtime_error(
+                "BOOT.BIN SHA-256 mismatch: this 3DSX was recompiled from a different ISO. "
+                "Expected " + std::string(kExpectedBootSha256) + ", found " + runtime_boot_sha256 + ".");
+        }
+        auto elf = psprecomp::Elf32Image::from_bytes(boot_bytes, "PSP_GAME/SYSDIR/BOOT.BIN");
         if (!elf.is_psp_prx()) throw std::runtime_error("BOOT.BIN is not an ELF32 PSP PRX (type 0xFFA0).");
         const std::uint32_t entry = elf.runtime_entry(kLoadBase);
 
@@ -287,6 +299,7 @@ int main() {
         };
 
         std::printf("ISO: %s\n", iso_path.c_str());
+        std::printf("BOOT.BIN SHA-256: %s\n", runtime_boot_sha256.c_str());
         std::printf("AOT functions: %lu\n", static_cast<unsigned long>(runtime.function_count()));
         std::printf("PSP entry: 0x%08lX  GP: 0x%08lX\n",
             static_cast<unsigned long>(entry), static_cast<unsigned long>(module->gp));
