@@ -38,9 +38,7 @@ The first section-aware audit generated these results:
 | Actionable unsupported candidates | 758 | 28 |
 | Actionable VFPU/COP2 candidates | 20 | 0 |
 
-The remaining 28 words are all `0x000001CD`, decoded as `special?` by the
-current decoder. They are retained as actionable and are **not** silently skipped.
-They require correct Allegrex BREAK/exception semantics or call-site validation.
+The remaining 28 words are all `0x000001CD` (`BREAK` with code field 7). The pinned decoder previously reported them as `special?`. The Builder now applies a fail-closed overlay that decodes SPECIAL function `0x0D` as `OpcodeKind::Break`, marks it as a terminal control-flow exception with no delay slot, and emits a precise AOT stop containing the guest PC, instruction word and BREAK code. It does **not** replace BREAK with NOP or continue past it. This is architecturally safe fail-stop handling, not full exception delivery: a PSP CP0/exception-vector model is still needed if the game executes one of these sites and expects a handler to resume.
 
 The native reference build still compiles the generated AOT units and links a
 3DSX/ELF/SMDH. These metrics are static analysis, not proof that all code paths
