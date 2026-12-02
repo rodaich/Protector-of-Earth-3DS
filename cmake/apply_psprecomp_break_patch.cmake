@@ -46,7 +46,7 @@ set(_old [=[            if (decoded.kind == psprecomp::OpcodeKind::Syscall ||
                 decoded.kind == psprecomp::OpcodeKind::Unsupported) {
                 body << "    rt.unsupported(" << psprecomp::hex32(pc) << "u, "
                      << psprecomp::hex32(decoded.word) << "u, \""
-                     << cpp_escape(decoded.mnemonic) << " not lowered yet\"); return;\\n";
+                     << cpp_escape(decoded.mnemonic) << " not lowered yet\"); return;\n";
                 break;
             }
 ]=])
@@ -54,7 +54,7 @@ set(_new [=[            if (decoded.kind == psprecomp::OpcodeKind::Break) {
                 const std::uint32_t break_code = (decoded.word >> 6u) & 0xFFFFFu;
                 body << "    rt.unsupported(" << psprecomp::hex32(pc) << "u, "
                      << psprecomp::hex32(decoded.word) << "u, \"Allegrex BREAK exception code="
-                     << break_code << " (PSP exception-vector dispatch not implemented)\"); return;\\n";
+                     << break_code << " (PSP exception-vector dispatch not implemented)\"); return;\n";
                 break;
             }
             if (decoded.kind == psprecomp::OpcodeKind::Syscall ||
@@ -62,7 +62,7 @@ set(_new [=[            if (decoded.kind == psprecomp::OpcodeKind::Break) {
                 decoded.kind == psprecomp::OpcodeKind::Unsupported) {
                 body << "    rt.unsupported(" << psprecomp::hex32(pc) << "u, "
                      << psprecomp::hex32(decoded.word) << "u, \""
-                     << cpp_escape(decoded.mnemonic) << " not lowered yet\"); return;\\n";
+                     << cpp_escape(decoded.mnemonic) << " not lowered yet\"); return;\n";
                 break;
             }
 ]=])
