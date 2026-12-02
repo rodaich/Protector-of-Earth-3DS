@@ -236,6 +236,30 @@ int main() {
     runtime.invoke_import("ThreadManForUser", 0xBC6FEBC5u, ctx);
     assert(ctx.gpr[2] == 0x800200D3u);
 
+    // StdioForUser returns the fixed PSP stdin/stdout/stderr descriptors.
+    ctx = {};
+    runtime.invoke_import("StdioForUser", 0x172D316Eu, ctx);
+    assert(ctx.gpr[2] == 0u);
+    ctx = {};
+    runtime.invoke_import("StdioForUser", 0xA6BAB2E9u, ctx);
+    assert(ctx.gpr[2] == 1u);
+    ctx = {};
+    runtime.invoke_import("StdioForUser", 0xF78BA90Au, ctx);
+    assert(ctx.gpr[2] == 2u);
+
+    // Callback count reflects queued notifications and rejects an unknown UID.
+    const auto test_callback_uid = kernel.threads().create_callback("hle-count-test", 0x08000100u, 0u);
+    assert(test_callback_uid > 0);
+    assert(kernel.threads().notify_callback(runtime, test_callback_uid, 0x55u) == 0);
+    ctx = {};
+    ctx.gpr[4] = static_cast<std::uint32_t>(test_callback_uid);
+    runtime.invoke_import("ThreadManForUser", 0x2A3D44FFu, ctx);
+    assert(ctx.gpr[2] == 1u);
+    ctx = {};
+    ctx.gpr[4] = 0x7FFFFFFFu;
+    runtime.invoke_import("ThreadManForUser", 0x2A3D44FFu, ctx);
+    assert(ctx.gpr[2] == 0x800201A1u);
+
     // sceCtrlSetSamplingCycle validates PSP microsecond periods and returns
     // the previous setting instead of silently accepting unsupported values.
     ctx = {};
