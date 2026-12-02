@@ -145,6 +145,7 @@ def audit_aot_unsupported(generated_dir: Path, sample_limit: int = 256) -> dict[
     by_mnemonic: dict[str, int] = {}
     actionable_by_mnemonic: dict[str, int] = {}
     records = []
+    actionable_records = []
     likely_data_records = []
     total = 0
     vfpu_total = 0
@@ -186,6 +187,8 @@ def audit_aot_unsupported(generated_dir: Path, sample_limit: int = 256) -> dict[
                 record["classification"] = "LIKELY_EMBEDDED_ASCII_DATA"
                 if len(likely_data_records) < max(0, sample_limit):
                     likely_data_records.append(record)
+            elif len(actionable_records) < max(0, sample_limit):
+                actionable_records.append(record)
             if len(records) < max(0, sample_limit):
                 records.append(record)
     return {
@@ -198,6 +201,7 @@ def audit_aot_unsupported(generated_dir: Path, sample_limit: int = 256) -> dict[
         "unsupported_mnemonic_frequency": dict(sorted(by_mnemonic.items())),
         "actionable_mnemonic_frequency": dict(sorted(actionable_by_mnemonic.items())),
         "samples": records,
+        "actionable_unsupported_samples": actionable_records,
         "likely_embedded_data_samples": likely_data_records,
         "sample_limit": max(0, sample_limit),
         "limitations": [
