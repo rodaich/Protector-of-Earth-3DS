@@ -242,6 +242,28 @@ class Ben10BuilderTests(unittest.TestCase):
                 "LIKELY_EMBEDDED_ASCII_DATA",
             )
 
+    def test_aot_audit_filters_ascii_words_even_when_decoder_labels_vfpu_or_delay_slot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            generated = Path(directory)
+            source = generated / "generated_unit_0002.cpp"
+            source.write_text(
+                'rt.unsupported(0x08801000u, 0x61746166u, "vfpu0 not lowered yet");\\n'
+                'rt.unsupported(0x08801004u, 0x5F74656Eu, "control flow in delay slot");\\n'
+                'rt.unsupported(0x08801008u, 0x3C010001u, "lui not lowered yet");\\n',
+                encoding="utf-8",
+            )
+
+            report = audit_aot_unsupported(generated)
+            self.assertEqual(report["unsupported_instruction_count"], 3)
+            self.assertEqual(report["likely_embedded_data_count"], 2)
+            self.assertEqual(report["actionable_unsupported_candidate_count"], 1)
+            self.assertEqual(report["unlowered_vfpu_instruction_count"], 1)
+            self.assertEqual(report["actionable_unlowered_vfpu_candidate_count"], 0)
+            self.assertEqual(
+                {x["mnemonic"] for x in report["likely_embedded_data_samples"]},
+                {"vfpu0", "control flow in delay slot"},
+            )
+
     def test_rejects_sdk_archive_without_recompiler(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
