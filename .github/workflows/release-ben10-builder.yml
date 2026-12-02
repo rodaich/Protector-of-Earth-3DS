@@ -82,6 +82,36 @@ jobs:
           python tools/audit_ben10_hle_coverage.py --boot "$env:RUNNER_TEMP\BOOT.BIN" --p3p3ds-root third_party/P3P3DS --nid-catalog third_party/psp-nid-db/ppsspp_niddb_combined_and_verified.xml --output "$env:RUNNER_TEMP\Ben10-HLE-Coverage.json"
           python -c "import json,pathlib; r=json.loads(pathlib.Path(r'$env:RUNNER_TEMP\ben10-relocated\relocated-load-image-report.json').read_text()); assert r['relocation_total']==38312 and r['relocation_applied']==38312 and r['relocation_unsupported']==0 and r['relocation_invalid']==0; print('Relocations:',r['relocation_applied'],'/',r['relocation_total']); h=json.loads(pathlib.Path(r'$env:RUNNER_TEMP\Ben10-HLE-Coverage.json').read_text()); print('HLE import audit:',h['summary'])"
 
+      - name: Install and stage the self-contained Windows 3DS toolchain
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP "devkitProUpdater-3.0.3.exe"
+          Invoke-WebRequest -Uri "https://github.com/devkitPro/installer/releases/download/v3.0.3/devkitProUpdater-3.0.3.exe" -OutFile $installer
+          $process = Start-Process -FilePath $installer -ArgumentList @("/S", "/D=C:\devkitPro") -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "devkitPro updater failed with exit code $($process.ExitCode)" }
+          $pacman = "C:\devkitPro\msys2\usr\bin\pacman.exe"
+          if (-not (Test-Path $pacman)) { throw "devkitPro installer did not provide MSYS2 pacman." }
+          & $pacman -Sy --noconfirm
+          if ($LASTEXITCODE -ne 0) { throw "devkitPro pacman database update failed." }
+          & $pacman -S --needed --noconfirm 3ds-dev
+          if ($LASTEXITCODE -ne 0) { throw "Could not install the official 3ds-dev package group." }
+          $required = @(
+            "C:\devkitPro\cmake\3DS.cmake",
+            "C:\devkitPro\devkitARM\bin\arm-none-eabi-gcc.exe",
+            "C:\devkitPro\msys2\mingw64\bin\cmake.exe"
+          )
+          foreach ($file in $required) {
+            if (-not (Test-Path $file)) { throw "Required toolchain file missing: $file" }
+          }
+          New-Item -ItemType Directory -Force dist\toolchain | Out-Null
+          robocopy C:\devkitPro dist\toolchain\devkitPro /E /XD C:\devkitPro\msys2\var\cache\pacman\pkg
+          if ($LASTEXITCODE -gt 7) { throw "Could not stage portable devkitPro tree (robocopy $LASTEXITCODE)." }
+          $env:DEVKITPRO = (Resolve-Path dist\toolchain\devkitPro).Path
+          $env:DEVKITARM = Join-Path $env:DEVKITPRO "devkitARM"
+          & "$env:DEVKITPRO\devkitARM\bin\arm-none-eabi-gcc.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw "Bundled ARM compiler smoke test failed." }
+          Write-Host "Self-contained Windows toolchain staged at dist/toolchain/devkitPro"
+
       - name: Package source and documentation
         shell: pwsh
         run: |
@@ -89,7 +119,7 @@ jobs:
           Compress-Archive -Path README.md,CMakeLists.txt,.gitmodules,.github/workflows,platform,windows-recompiler,tools,profiles,docs,tests,3ds-test,runtime,third_party/P3P3DS,third_party/psp-nid-db -DestinationPath dist/Ben10-3DS-Builder-Source.zip -Force
           Copy-Item "$env:RUNNER_TEMP\Ben10-HLE-Coverage.json" dist/Ben10-HLE-Coverage.json
           @"
-          Ben 10 Native 3DS Builder v0.2.14-prealpha
+          Ben 10 Native 3DS Builder v0.2.15-prealpha
           Built from commit ${{ github.sha }}
 
           This release includes a PSP PRX PT_LOAD loader validated against the audited
@@ -142,7 +172,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist/source | Out-Null
           Copy-Item dist/Ben10-3DS-Builder-Source.zip dist/source/Ben10-3DS-Builder-Source.zip
-          Compress-Archive -Path dist/Ben10-3DS-Builder.exe,dist/tools,dist/source -DestinationPath dist/Ben10-3DS-Builder-Portable.zip -Force
+          Compress-Archive -Path dist/Ben10-3DS-Builder.exe,dist/tools,dist/source,dist/toolchain -DestinationPath dist/Ben10-3DS-Builder-Portable.zip -Force
 
       - name: Upload complete release package as a workflow artifact
         uses: actions/upload-artifact@v4
@@ -162,8 +192,8 @@ jobs:
         continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ben10-builder-v0.2.14-prealpha
-          name: Ben 10 Native 3DS Builder v0.2.14-prealpha
+          tag_name: ben10-builder-v0.2.15-prealpha
+          name: Ben 10 Native 3DS Builder v0.2.15-prealpha
           target_commitish: ${{ github.sha }}
           prerelease: true
           draft: false
