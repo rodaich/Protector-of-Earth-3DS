@@ -133,6 +133,8 @@ class BuilderApp(tk.Tk):
         self.log.pack(fill="both", expand=True, padx=24, pady=(0, 20))
         self.log.insert("end",
             "Este Builder utiliza a ISO selecionada e não envia a imagem para a internet.\n"
+            "O pacote portátil completo inclui o toolchain ARM11/3DS; não exige devkitPro instalado no Windows.\n"
+            "Mantenha a pasta toolchain ao lado do executável e extraia o ZIP inteiro.\n"
             "A porcentagem acompanha as etapas reportadas pelo pipeline; etapas internas sem telemetria avançam por marcos.\n"
             "A compilação 3DSX não comprova que o jogo já inicia ou é jogável no console.\n")
 
