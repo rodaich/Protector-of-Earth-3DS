@@ -89,7 +89,7 @@ jobs:
           Compress-Archive -Path README.md,CMakeLists.txt,.gitmodules,.github/workflows,platform,windows-recompiler,tools,profiles,docs,tests,3ds-test,runtime,third_party/P3P3DS,third_party/psp-nid-db -DestinationPath dist/Ben10-3DS-Builder-Source.zip -Force
           Copy-Item "$env:RUNNER_TEMP\Ben10-HLE-Coverage.json" dist/Ben10-HLE-Coverage.json
           @"
-          Ben 10 Native 3DS Builder v0.2.9-prealpha
+          Ben 10 Native 3DS Builder v0.2.10-prealpha
           Built from commit ${{ github.sha }}
 
           This release includes a PSP PRX PT_LOAD loader validated against the audited
@@ -131,7 +131,7 @@ jobs:
       - name: Upload complete release package as a workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Ben10-3DS-Builder-v0.2.9-prealpha
+          name: Ben10-3DS-Builder-v0.2.10-prealpha
           path: |
             dist/Ben10-3DS-Builder.exe
             dist/Ben10-3DS-Builder-Portable.zip
@@ -146,8 +146,8 @@ jobs:
         continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ben10-builder-v0.2.9-prealpha
-          name: Ben 10 Native 3DS Builder v0.2.9-prealpha
+          tag_name: ben10-builder-v0.2.10-prealpha
+          name: Ben 10 Native 3DS Builder v0.2.10-prealpha
           target_commitish: ${{ github.sha }}
           prerelease: true
           draft: false
