@@ -78,7 +78,7 @@ if(NOT _g MATCHES "Allegrex BREAK exception code=")
   endif()
   set(_g "${_g_new}")
 endif()
-file(WRITE "${_codegen}" "${_g_new}")
+file(WRITE "${_codegen}" "${_g}")
 
 file(READ "${_tests}" _t)
 string(REPLACE "\r\n" "\n" _t "${_t}")
