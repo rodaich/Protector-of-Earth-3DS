@@ -264,6 +264,10 @@ void decode_psp_ge_hle_state(const p3p3ds::ge::GeRegisters &g, PoeGeState &s) {
     s.depth_test_enabled=static_cast<std::uint8_t>(g.reg[0x23]&1u);
     s.depth_function=static_cast<std::uint8_t>(g.reg[0xDE]&7u);
     s.depth_write_disabled=static_cast<std::uint8_t>(g.reg[0xE7]&1u);
+    s.alpha_test_enabled=static_cast<std::uint8_t>(g.reg[0x22]&1u);
+    s.alpha_test_function=static_cast<std::uint8_t>(g.reg[0xDB]&7u);
+    s.alpha_test_reference=static_cast<std::uint8_t>((g.reg[0xDB]>>8u)&0xFFu);
+    s.alpha_test_mask=static_cast<std::uint8_t>((g.reg[0xDB]>>16u)&0xFFu);
     for (unsigned i=0;i<8;++i) {
         s.texture_base[i]=(g.reg[0xA0u+i]&0xFFFFF0u)|(((g.reg[0xA8u+i]>>16u)&0xFFu)<<24u);
         s.texture_buffer_width[i]=g.reg[0xA8u+i]&0xFFFFu;
