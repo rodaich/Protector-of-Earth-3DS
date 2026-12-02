@@ -88,10 +88,15 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
                     if (power_callback_slots[i] < 0) { slot = static_cast<std::int32_t>(i); break; }
                 }
                 if (slot < 0) {
-                    ctx.set_gpr(2, 0x800201A8u); // no free slot / wait-resource exhausted
+                    ctx.set_gpr(2, 0x80020001u); // SCE_KERNEL_ERROR_ERROR: no free callback slot
                     return;
                 }
             } else if (slot < 0 || slot >= static_cast<std::int32_t>(power_callback_slots.size())) {
+                ctx.set_gpr(2, 0x800200D2u); // SCE_KERNEL_ERROR_ILLEGAL_ARGUMENT
+                return;
+            }
+            const auto existing = power_callback_slots[static_cast<std::size_t>(slot)];
+            if (existing >= 0 && existing != callback_uid) {
                 ctx.set_gpr(2, 0x800200D2u); // SCE_KERNEL_ERROR_ILLEGAL_ARGUMENT
                 return;
             }
