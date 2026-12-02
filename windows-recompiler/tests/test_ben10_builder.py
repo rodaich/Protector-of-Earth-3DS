@@ -28,6 +28,20 @@ def make_sfo():
 
 
 class Ben10BuilderTests(unittest.TestCase):
+    def test_finds_portable_devkitpro_next_to_builder_without_system_install(self):
+        import ben10_builder
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            executable = root / "Ben10-3DS-Builder.exe"
+            executable.write_bytes(b"MZ")
+            bundled = root / "toolchain" / "devkitPro"
+            (bundled / "cmake").mkdir(parents=True)
+            (bundled / "cmake" / "3DS.cmake").write_text("# bundled toolchain")
+            (bundled / "devkitARM").mkdir()
+            with patch("ben10_builder.sys.executable", str(executable)), \
+                 patch.dict("ben10_builder.os.environ", {}, clear=True):
+                self.assertEqual(ben10_builder._find_devkitpro(), bundled.resolve())
+
     def test_native_3dsx_artifact_exists_accepts_real_nonempty_iso_build(self):
         with tempfile.TemporaryDirectory() as directory:
             artifact = Path(directory) / "Ben10-Protector-of-Earth.3dsx"
