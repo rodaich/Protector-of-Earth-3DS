@@ -259,6 +259,9 @@ class Ben10BuilderTests(unittest.TestCase):
             self.assertEqual(report["actionable_unsupported_candidate_count"], 1)
             self.assertEqual(report["unlowered_vfpu_instruction_count"], 1)
             self.assertEqual(report["actionable_unlowered_vfpu_candidate_count"], 0)
+            self.assertEqual(len(report["actionable_unsupported_samples"]), 1)
+            self.assertEqual(report["actionable_unsupported_samples"][0]["mnemonic"], "lui")
+            self.assertEqual(report["actionable_unsupported_samples"][0]["pc"], "0X08801008")
             self.assertEqual(
                 {x["mnemonic"] for x in report["likely_embedded_data_samples"]},
                 {"vfpu0", "control flow in delay slot"},
