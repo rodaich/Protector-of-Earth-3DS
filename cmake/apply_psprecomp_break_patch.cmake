@@ -1,0 +1,86 @@
+# Add exact Allegrex BREAK decoding and a fail-stop AOT lowering.
+# BREAK is an architectural exception, not a NOP and not ordinary unsupported
+# arithmetic. Until a PSP exception vector/CP0 model exists, stop at the exact
+# instruction and retain its code in the diagnostic instead of executing past it.
+set(_root "${CMAKE_CURRENT_LIST_DIR}/..")
+set(_decoder "${_root}/third_party/P3P3DS/recomp/PSPRecomp/src/decoder.cpp")
+set(_header "${_root}/third_party/P3P3DS/recomp/PSPRecomp/include/psprecomp/decoder.hpp")
+set(_codegen "${_root}/third_party/P3P3DS/recomp/PSPRecomp/tools/codegen_main.cpp")
+set(_tests "${_root}/third_party/P3P3DS/recomp/PSPRecomp/tests/test_main.cpp")
+foreach(_file IN ITEMS "${_decoder}" "${_header}" "${_codegen}" "${_tests}")
+  if(NOT EXISTS "${_file}")
+    message(FATAL_ERROR "Pinned PSPRecomp BREAK patch source missing: ${_file}")
+  endif()
+endforeach()
+
+file(READ "${_header}" _h)
+string(REPLACE "    Syscall,\n    VfpuCross" "    Syscall, Break,\n    VfpuCross" _h_new "${_h}")
+if(NOT _h_new STREQUAL _h)
+  file(WRITE "${_header}" "${_h_new}")
+elseif(NOT _h MATCHES "Syscall, Break")
+  message(FATAL_ERROR "PSPRecomp OpcodeKind enum changed; refusing BREAK patch")
+endif()
+
+file(READ "${_decoder}" _d)
+string(REPLACE "case OpcodeKind::Jr: case OpcodeKind::Jalr: case OpcodeKind::Syscall:"
+               "case OpcodeKind::Jr: case OpcodeKind::Jalr: case OpcodeKind::Syscall: case OpcodeKind::Break:"
+               _d_new "${_d}")
+if(NOT _d_new STREQUAL _d)
+  set(_d "${_d_new}")
+elseif(NOT _d MATCHES "OpcodeKind::Break")
+  message(FATAL_ERROR "PSPRecomp control-flow decoder changed; refusing BREAK patch")
+endif()
+string(REPLACE "case 0x0C: d.kind = OpcodeKind::Syscall; d.mnemonic = \"syscall\"; break;"
+               "case 0x0C: d.kind = OpcodeKind::Syscall; d.mnemonic = \"syscall\"; break;\n        case 0x0D: d.kind = OpcodeKind::Break; d.mnemonic = \"break\"; break;"
+               _d_new "${_d}")
+if(NOT _d_new STREQUAL _d)
+  set(_d "${_d_new}")
+elseif(NOT _d MATCHES "case 0x0D: d.kind = OpcodeKind::Break")
+  message(FATAL_ERROR "PSPRecomp SPECIAL decoder changed; refusing BREAK patch")
+endif()
+file(WRITE "${_decoder}" "${_d}")
+
+file(READ "${_codegen}" _g)
+set(_old [=[            if (decoded.kind == psprecomp::OpcodeKind::Syscall ||
+                decoded.kind == psprecomp::OpcodeKind::Vfpu ||
+                decoded.kind == psprecomp::OpcodeKind::Unsupported) {
+                body << "    rt.unsupported(" << psprecomp::hex32(pc) << "u, "
+                     << psprecomp::hex32(decoded.word) << "u, \""
+                     << cpp_escape(decoded.mnemonic) << " not lowered yet\"); return;\\n";
+                break;
+            }
+]=])
+set(_new [=[            if (decoded.kind == psprecomp::OpcodeKind::Break) {
+                const std::uint32_t break_code = (decoded.word >> 6u) & 0xFFFFFu;
+                body << "    rt.unsupported(" << psprecomp::hex32(pc) << "u, "
+                     << psprecomp::hex32(decoded.word) << "u, \"Allegrex BREAK exception code="
+                     << break_code << " (PSP exception-vector dispatch not implemented)\"); return;\\n";
+                break;
+            }
+            if (decoded.kind == psprecomp::OpcodeKind::Syscall ||
+                decoded.kind == psprecomp::OpcodeKind::Vfpu ||
+                decoded.kind == psprecomp::OpcodeKind::Unsupported) {
+                body << "    rt.unsupported(" << psprecomp::hex32(pc) << "u, "
+                     << psprecomp::hex32(decoded.word) << "u, \""
+                     << cpp_escape(decoded.mnemonic) << " not lowered yet\"); return;\\n";
+                break;
+            }
+]=])
+string(REPLACE "${_old}" "${_new}" _g_new "${_g}")
+if(_g_new STREQUAL _g AND NOT _g MATCHES "Allegrex BREAK exception code=")
+  message(FATAL_ERROR "PSPRecomp AOT instruction lowering changed; refusing BREAK patch")
+endif()
+file(WRITE "${_codegen}" "${_g_new}")
+
+file(READ "${_tests}" _t)
+set(_test_anchor [=[        require(psprecomp::decode_allegrex(0x0000000Fu).kind == psprecomp::OpcodeKind::Sync, "SYNC decode failed");]=])
+set(_test_insert [=[        require(psprecomp::decode_allegrex(0x000001CDu).kind == psprecomp::OpcodeKind::Break, "Allegrex BREAK code 7 decode failed");
+        require(psprecomp::decode_allegrex(0x000001CDu).is_control_flow(), "BREAK must terminate linear control-flow analysis");
+        require(!psprecomp::decode_allegrex(0x000001CDu).has_delay_slot(), "BREAK must not have a delay slot");
+]=])
+string(REPLACE "${_test_anchor}" "${_test_anchor}\n${_test_insert}" _t_new "${_t}")
+if(_t_new STREQUAL _t AND NOT _t MATCHES "Allegrex BREAK code 7 decode failed")
+  message(FATAL_ERROR "PSPRecomp decoder tests changed; refusing BREAK regression test")
+endif()
+file(WRITE "${_tests}" "${_t_new}")
+message(STATUS "Applied Allegrex BREAK decode, exact fail-stop lowering and regression test")
