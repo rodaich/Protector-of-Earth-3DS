@@ -203,10 +203,17 @@ class BuilderApp(tk.Tk):
             if report.get("aot_codegen"):
                 aot = report["aot_codegen"]
                 lines.append(f"AOT: {aot.get('unique_emitted_instructions')} instruções · {aot.get('translation_units')} unidades")
+                audit = aot.get("aot_unsupported_audit", {})
+                lines.append(
+                    f"Traps AOT: {audit.get('unsupported_instruction_count', 0)} brutos · "
+                    f"{audit.get('actionable_unsupported_candidate_count', 0)} candidatos · "
+                    f"{audit.get('actionable_unlowered_vfpu_candidate_count', 0)} VFPU/COP2"
+                )
             native = report.get("native_3ds_build") or {}
             if native.get("artifact_3dsx"):
                 lines.append(f"3DSX ARM11: {native['artifact_3dsx']}")
                 lines.append(f"Proveniência: {native.get('provenance_report')}")
+                lines.append(f"BOOT.BIN exigido no 3DS (SHA-256): {native.get('boot_elf_sha256', 'não informado')}")
             elif native.get("error"):
                 lines.append(f"Falha 3DS: {native['error']}")
             lines.append("CIA: bloqueado até validação de primeiro boot no console.")
