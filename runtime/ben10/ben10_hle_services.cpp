@@ -57,6 +57,22 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
             kernel.set_interrupts_enabled(ctx.gpr[4] != 0u);
         });
 
+    // LoadExecForUser::sceKernelExitGame. Stop the guest cleanly rather than
+    // returning into an invalid continuation when the title requests exit.
+    runtime.register_hle("LoadExecForUser", 0x05572A5Fu,
+        [](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+            ctx.set_gpr(2, kSuccess);
+            rt.stop("sceKernelExitGame requested by the PSP title.");
+        });
+
+    // scePowerGetCpuClockFrequencyInt reports the emulated PSP CPU clock.
+    // Keep the guest-visible value at the PSP's normal maximum (333 MHz);
+    // this is not the physical ARM11 clock and does not alter host performance.
+    runtime.register_hle("scePower", 0xFDB5BFE9u,
+        [](psprecomp::Runtime &, psprecomp::AllegrexContext &ctx) {
+            ctx.set_gpr(2, 333u);
+        });
+
     // ThreadManForUser::sceKernelGetSystemTime returns a 64-bit microsecond
     // count in v0/v1, driven by the same deterministic virtual clock as threads.
     runtime.register_hle("ThreadManForUser", 0xDB738F35u,
