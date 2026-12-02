@@ -165,7 +165,9 @@ class Ben10BuilderTests(unittest.TestCase):
                 result = build_native_3ds(aot, iso, boot, output)
 
             build_call = next(call for call in calls if "--build" in call)
+            configure_call = next(call for call in calls if "-S" in call)
             self.assertIn("ben10_native_3dsx", build_call)
+            self.assertIn("-DBEN10_EXPECTED_BOOT_SHA256=" + sha256(boot), configure_call)
             self.assertEqual(Path(result["artifact_3dsx"]).read_bytes(), b"GAME-3DSX")
             self.assertTrue(Path(result["provenance_report"]).is_file())
             provenance = json.loads(Path(result["provenance_report"]).read_text())
