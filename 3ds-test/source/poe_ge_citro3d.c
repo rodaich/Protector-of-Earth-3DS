@@ -225,6 +225,35 @@ void poe_ge_c3d_apply_state(const PoeGeState *s, uint16_t w, uint16_t h,
     C3D_DepthTest(depth != 0 && s && s->depth_test_enabled,
         s ? (GPU_TESTFUNC)(s->depth_function & 7u) : GPU_ALWAYS,
         (s && s->depth_write_disabled) ? GPU_WRITE_COLOR : GPU_WRITE_ALL);
+    /* PSP ATEST compares (fragment alpha & mask) against (reference & mask).
+     * PICA's native alpha test has no mask input, so map the exact full-mask
+     * case and the degenerate zero-mask case; do not silently pretend partial
+     * masks are equivalent to an unmasked comparison. */
+    if (s && s->alpha_test_enabled) {
+        const unsigned mask = s->alpha_test_mask;
+        const unsigned function = s->alpha_test_function & 7u;
+        if (mask == 0xFFu) {
+            C3D_AlphaTest(true, (GPU_TESTFUNC)function, s->alpha_test_reference);
+        } else if (mask == 0u) {
+            const unsigned ref = 0u, value = 0u;
+            int pass = 0;
+            switch (function) {
+            case 0: pass = 0; break;
+            case 1: pass = 1; break;
+            case 2: pass = value == ref; break;
+            case 3: pass = value != ref; break;
+            case 4: pass = value < ref; break;
+            case 5: pass = value <= ref; break;
+            case 6: pass = value > ref; break;
+            case 7: pass = value >= ref; break;
+            }
+            C3D_AlphaTest(true, pass ? GPU_ALWAYS : GPU_NEVER, 0);
+        } else {
+            C3D_AlphaTest(false, GPU_ALWAYS, 0);
+        }
+    } else {
+        C3D_AlphaTest(false, GPU_ALWAYS, 0);
+    }
 }
 
 int poe_ge_c3d_apply_psp_texture_function(const PoeGeState *s) {
