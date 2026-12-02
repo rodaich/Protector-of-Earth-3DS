@@ -87,9 +87,13 @@ without confirming the imported library, firmware version and call-site ABI.
 - The eleven local handlers cover RTC tick/local clock, system time, interrupt suspend/resume, total free memory, compiled SDK version, semaphore/event status queries, clean game exit and the guest-visible PSP CPU clock. They compile and have host dispatch tests, but are not yet validated in the game on hardware.
 - The HLE core is connected to the native Ben 10 execution runner; complete gameplay compatibility remains unverified.
 - The test GE executor now reports SIGNAL/FINISH markers at END boundaries, but the PSP GE signal behavior modes and asynchronous interrupt scheduler are not implemented yet.
-- Missing imports, dynamic PRX module imports, module-specific arguments,
-  Allegrex/VFPU behavior, GE rendering and the 3DS platform bootstrap remain
-  outstanding.
+- 42 static imports still lack a same-library upstream or Ben 10-native handler;
+  dynamic PRX imports and module-specific argument semantics also need coverage.
+- The reference AOT CFG audit now reports zero actionable VFPU/COP2 candidates
+  in this BOOT.BIN, but this does not prove all runtime code paths or other PRX
+  modules are covered.
+- GE-to-PICA200 rendering and the 3DS runner are integrated, but scene output,
+  audio, input timing and performance still require validation on the New 3DS XL.
 - Every candidate binding must be validated against Ben 10's call sites and
   expected PSP ABI before it can be marked implemented.
 
