@@ -148,6 +148,8 @@ generic before any reuse.
 
 - `sceCtrlSetSamplingCycle` (`sceCtrl/0x6A2774F3`) now validates the PSP-supported 0 or 5555–20000 microsecond values and returns the previous setting.
 - `sceCtrlGetIdleCancelThreshold` (`sceCtrl/0x687660FA`) now writes the configured idle thresholds through optional guest pointers with alignment and range validation.
+- `sceKernelStdin/Stdout/Stderr` now return the fixed PSP standard descriptor IDs 0/1/2.
+- `sceKernelGetCallbackCount` now returns the pending notification count for a valid callback UID and the PSP unknown-callback error for invalid IDs.
 - The 3DS Circle Pad is scaled from its signed hardware range to the full PSP `SceCtrlData` 0–255 axis range, retaining the center value 128.
 - PSP `sceAudio` PCM output is routed to NDSP with independent queues for the eight normal channels plus SRC channel 8. Each ring is sized for one maximum PSP channel buffer. NDSP queue saturation is counted in the boot report.
 - This does **not** implement ATRAC3plus decoding. The eleven `sceAtrac3plus` imports remain unresolved; compressed game music cannot be claimed to work until the codec and streaming-buffer ABI are implemented and tested.
