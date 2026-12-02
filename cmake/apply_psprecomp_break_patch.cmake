@@ -24,21 +24,23 @@ endif()
 
 file(READ "${_decoder}" _d)
 string(REPLACE "\r\n" "\n" _d "${_d}")
-string(REPLACE "case OpcodeKind::Jr: case OpcodeKind::Jalr: case OpcodeKind::Syscall:"
-               "case OpcodeKind::Jr: case OpcodeKind::Jalr: case OpcodeKind::Syscall: case OpcodeKind::Break:"
-               _d_new "${_d}")
-if(NOT _d_new STREQUAL _d)
+if(NOT _d MATCHES "case OpcodeKind::Syscall: case OpcodeKind::Break:")
+  string(REPLACE "case OpcodeKind::Jr: case OpcodeKind::Jalr: case OpcodeKind::Syscall:"
+                 "case OpcodeKind::Jr: case OpcodeKind::Jalr: case OpcodeKind::Syscall: case OpcodeKind::Break:"
+                 _d_new "${_d}")
+  if(_d_new STREQUAL _d)
+    message(FATAL_ERROR "PSPRecomp control-flow decoder changed; refusing BREAK patch")
+  endif()
   set(_d "${_d_new}")
-elseif(NOT _d MATCHES "OpcodeKind::Break")
-  message(FATAL_ERROR "PSPRecomp control-flow decoder changed; refusing BREAK patch")
 endif()
-string(REPLACE "case 0x0C: d.kind = OpcodeKind::Syscall; d.mnemonic = \"syscall\"; break;"
-               "case 0x0C: d.kind = OpcodeKind::Syscall; d.mnemonic = \"syscall\"; break;\n        case 0x0D: d.kind = OpcodeKind::Break; d.mnemonic = \"break\"; break;"
-               _d_new "${_d}")
-if(NOT _d_new STREQUAL _d)
+if(NOT _d MATCHES "case 0x0D: d.kind = OpcodeKind::Break")
+  string(REPLACE "case 0x0C: d.kind = OpcodeKind::Syscall; d.mnemonic = \"syscall\"; break;"
+                 "case 0x0C: d.kind = OpcodeKind::Syscall; d.mnemonic = \"syscall\"; break;\n        case 0x0D: d.kind = OpcodeKind::Break; d.mnemonic = \"break\"; break;"
+                 _d_new "${_d}")
+  if(_d_new STREQUAL _d)
+    message(FATAL_ERROR "PSPRecomp SPECIAL decoder changed; refusing BREAK patch")
+  endif()
   set(_d "${_d_new}")
-elseif(NOT _d MATCHES "case 0x0D: d.kind = OpcodeKind::Break")
-  message(FATAL_ERROR "PSPRecomp SPECIAL decoder changed; refusing BREAK patch")
 endif()
 file(WRITE "${_decoder}" "${_d}")
 
@@ -69,9 +71,12 @@ set(_new [=[            if (decoded.kind == psprecomp::OpcodeKind::Break) {
                 break;
             }
 ]=])
-string(REPLACE "${_old}" "${_new}" _g_new "${_g}")
-if(_g_new STREQUAL _g AND NOT _g MATCHES "Allegrex BREAK exception code=")
-  message(FATAL_ERROR "PSPRecomp AOT instruction lowering changed; refusing BREAK patch")
+if(NOT _g MATCHES "Allegrex BREAK exception code=")
+  string(REPLACE "${_old}" "${_new}" _g_new "${_g}")
+  if(_g_new STREQUAL _g)
+    message(FATAL_ERROR "PSPRecomp AOT instruction lowering changed; refusing BREAK patch")
+  endif()
+  set(_g "${_g_new}")
 endif()
 file(WRITE "${_codegen}" "${_g_new}")
 
@@ -82,9 +87,12 @@ set(_test_insert [=[        require(psprecomp::decode_allegrex(0x000001CDu).kind
         require(psprecomp::decode_allegrex(0x000001CDu).is_control_flow(), "BREAK must terminate linear control-flow analysis");
         require(!psprecomp::decode_allegrex(0x000001CDu).has_delay_slot(), "BREAK must not have a delay slot");
 ]=])
-string(REPLACE "${_test_anchor}" "${_test_anchor}\n${_test_insert}" _t_new "${_t}")
-if(_t_new STREQUAL _t AND NOT _t MATCHES "Allegrex BREAK code 7 decode failed")
-  message(FATAL_ERROR "PSPRecomp decoder tests changed; refusing BREAK regression test")
+if(NOT _t MATCHES "Allegrex BREAK code 7 decode failed")
+  string(REPLACE "${_test_anchor}" "${_test_anchor}\n${_test_insert}" _t_new "${_t}")
+  if(_t_new STREQUAL _t)
+    message(FATAL_ERROR "PSPRecomp decoder tests changed; refusing BREAK regression test")
+  endif()
+  set(_t "${_t_new}")
 endif()
-file(WRITE "${_tests}" "${_t_new}")
+file(WRITE "${_tests}" "${_t}")
 message(STATUS "Applied Allegrex BREAK decode, exact fail-stop lowering and regression test")
