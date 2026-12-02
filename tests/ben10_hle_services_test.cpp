@@ -236,6 +236,30 @@ int main() {
     runtime.invoke_import("ThreadManForUser", 0xBC6FEBC5u, ctx);
     assert(ctx.gpr[2] == 0x800200D3u);
 
+    // scePowerRegisterCallback supports explicit slots and auto-allocation.
+    const auto power_callback_uid = kernel.threads().create_callback("power-hle-test", 0x08000120u, 0u);
+    assert(power_callback_uid > 0);
+    ctx = {};
+    ctx.gpr[4] = 0xFFFFFFFFu; // slot -1
+    ctx.gpr[5] = static_cast<std::uint32_t>(power_callback_uid);
+    runtime.invoke_import("scePower", 0x04B7766Eu, ctx);
+    assert(ctx.gpr[2] == 0u);
+    ctx = {};
+    ctx.gpr[4] = 3u;
+    ctx.gpr[5] = static_cast<std::uint32_t>(power_callback_uid);
+    runtime.invoke_import("scePower", 0x04B7766Eu, ctx);
+    assert(ctx.gpr[2] == 0u);
+    ctx = {};
+    ctx.gpr[4] = 16u;
+    ctx.gpr[5] = static_cast<std::uint32_t>(power_callback_uid);
+    runtime.invoke_import("scePower", 0x04B7766Eu, ctx);
+    assert(ctx.gpr[2] == 0x800200D2u);
+    ctx = {};
+    ctx.gpr[4] = 4u;
+    ctx.gpr[5] = 0x7FFFFFFFu;
+    runtime.invoke_import("scePower", 0x04B7766Eu, ctx);
+    assert(ctx.gpr[2] == 0x800201A1u);
+
     // StdioForUser returns the fixed PSP stdin/stdout/stderr descriptors.
     ctx = {};
     runtime.invoke_import("StdioForUser", 0x172D316Eu, ctx);
