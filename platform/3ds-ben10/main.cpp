@@ -73,8 +73,13 @@ public:
         if (held & KEY_R) pad.buttons |= RTrigger;
         circlePosition pos{};
         hidCircleRead(&pos);
-        pad.analog_x = static_cast<std::uint8_t>(std::clamp(128 + pos.dx / 2, 0, 255));
-        pad.analog_y = static_cast<std::uint8_t>(std::clamp(128 + pos.dy / 2, 0, 255));
+        // Circle Pad reports approximately -156..156. Expand that full
+        // physical range to PSP SceCtrlData's 0..255 range (128=center);
+        // preserve the native Y sign used by libctru's HID coordinates.
+        pad.analog_x = static_cast<std::uint8_t>(
+            std::clamp(128 + (static_cast<int>(pos.dx) * 127) / 156, 0, 255));
+        pad.analog_y = static_cast<std::uint8_t>(
+            std::clamp(128 + (static_cast<int>(pos.dy) * 127) / 156, 0, 255));
     }
     p3p3ds::input::PadState pad{};
 };
