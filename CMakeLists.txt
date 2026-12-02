@@ -55,9 +55,10 @@ if(BEN10_BUILD_REUSABLE_PSP_HLE)
     endif()
 
     include("${BEN10_P3P3DS_ROOT}/cmake/p3p3ds_sources.cmake")
+    # Keep the generic ModuleMgr implementation available to the Ben 10
+    # profile, but exclude the Persona 3 aggregator and its title overrides.
     list(REMOVE_ITEM P3P3DS_CORE_SOURCES
         "core/src/hle/hle_modules.cpp"
-        "core/src/hle/modulemgr.cpp"
     )
     list(TRANSFORM P3P3DS_CORE_SOURCES PREPEND "${BEN10_P3P3DS_ROOT}/")
 
@@ -77,7 +78,7 @@ if(BEN10_BUILD_REUSABLE_PSP_HLE)
     target_link_libraries(ben10_psp_hle_core PUBLIC psprecomp_core)
 
     message(STATUS "Ben 10 PSP HLE core enabled from pinned P3P3DS reusable modules.")
-    message(STATUS "P3P3DS-specific HLE aggregator, ModuleMgr and title overrides are excluded.")
+    message(STATUS "P3P3DS-specific HLE aggregator and title overrides are excluded; generic ModuleMgr is enabled selectively.")
 
     if(BUILD_TESTING)
         add_executable(ben10_hle_services_test tests/ben10_hle_services_test.cpp)
