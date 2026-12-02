@@ -148,6 +148,7 @@ def audit_aot_unsupported(generated_dir: Path, sample_limit: int = 256) -> dict[
     likely_data_records = []
     total = 0
     vfpu_total = 0
+    actionable_vfpu_total = 0
     likely_data_total = 0
     actionable_total = 0
     for source in sorted(generated_dir.glob("generated_unit_*.cpp")):
@@ -156,18 +157,25 @@ def audit_aot_unsupported(generated_dir: Path, sample_limit: int = 256) -> dict[
             pc_text, word_text, message = match.groups()
             mnemonic = message.removesuffix(" not lowered yet")
             word = int(word_text, 16)
-            likely_data = mnemonic == "unknown" and _looks_like_embedded_ascii_data(word)
+            # Printable instruction words are overwhelmingly likely to be
+            # embedded strings/data accidentally reached by a linear RX scan.
+            # Apply this across ALL decoder labels: ASCII words can resemble
+            # VFPU/COP1 opcodes and even apparent control-flow delay slots.
+            likely_data = _looks_like_embedded_ascii_data(word)
             total += 1
             by_mnemonic[mnemonic] = by_mnemonic.get(mnemonic, 0) + 1
+            is_vfpu = mnemonic.startswith(("vfpu", "cop2", "v")) or mnemonic in {
+                "bvf", "bvt", "bvfl", "bvtl", "mfv", "mtv"
+            }
+            if is_vfpu:
+                vfpu_total += 1
             if likely_data:
                 likely_data_total += 1
             else:
                 actionable_total += 1
                 actionable_by_mnemonic[mnemonic] = actionable_by_mnemonic.get(mnemonic, 0) + 1
-            if mnemonic.startswith(("vfpu", "cop2", "v")) or mnemonic in {
-                "bvf", "bvt", "bvfl", "bvtl", "mfv", "mtv"
-            }:
-                vfpu_total += 1
+                if is_vfpu:
+                    actionable_vfpu_total += 1
             record = {
                 "pc": pc_text.upper(),
                 "word": word_text.upper(),
@@ -186,6 +194,7 @@ def audit_aot_unsupported(generated_dir: Path, sample_limit: int = 256) -> dict[
         "actionable_unsupported_candidate_count": actionable_total,
         "likely_embedded_data_count": likely_data_total,
         "unlowered_vfpu_instruction_count": vfpu_total,
+        "actionable_unlowered_vfpu_candidate_count": actionable_vfpu_total,
         "unsupported_mnemonic_frequency": dict(sorted(by_mnemonic.items())),
         "actionable_mnemonic_frequency": dict(sorted(actionable_by_mnemonic.items())),
         "samples": records,
