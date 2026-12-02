@@ -66,6 +66,41 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
             rt.stop("sceKernelExitGame requested by the PSP title.");
         });
 
+    // scePowerRegisterCallback: slots 0..15, or -1 for automatic allocation.
+    // Callback notifications are not synthesized without a real power-state event.
+    static std::array<std::int32_t, 16> power_callback_slots = [] {
+        std::array<std::int32_t, 16> slots{};
+        slots.fill(-1);
+        return slots;
+    }();
+    runtime.register_hle("scePower", 0x04B7766Eu,
+        [&kernel](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+            const auto requested_slot = static_cast<std::int32_t>(ctx.gpr[4]);
+            const auto callback_uid = static_cast<std::int32_t>(ctx.gpr[5]);
+            if (!kernel.threads().get_callback(callback_uid)) {
+                ctx.set_gpr(2, 0x800201A1u); // SCE_KERNEL_ERROR_UNKNOWN_CBID
+                return;
+            }
+            std::int32_t slot = requested_slot;
+            if (slot == -1) {
+                slot = -1;
+                for (std::size_t i = 0; i < power_callback_slots.size(); ++i) {
+                    if (power_callback_slots[i] < 0) { slot = static_cast<std::int32_t>(i); break; }
+                }
+                if (slot < 0) {
+                    ctx.set_gpr(2, 0x800201A8u); // no free slot / wait-resource exhausted
+                    return;
+                }
+            } else if (slot < 0 || slot >= static_cast<std::int32_t>(power_callback_slots.size())) {
+                ctx.set_gpr(2, 0x800200D2u); // SCE_KERNEL_ERROR_ILLEGAL_ARGUMENT
+                return;
+            }
+            power_callback_slots[static_cast<std::size_t>(slot)] = callback_uid;
+            ctx.set_gpr(2, requested_slot == -1 ? static_cast<std::uint32_t>(slot) : 0u);
+            rt.event("power_callback_registered", {{"slot", static_cast<std::uint32_t>(slot)},
+                {"callback_uid", static_cast<std::uint32_t>(callback_uid)}});
+        });
+
     // StdioForUser standard descriptors are fixed PSP file IDs.
     runtime.register_hle("StdioForUser", 0x172D316Eu,
         [](psprecomp::Runtime &, psprecomp::AllegrexContext &ctx) { ctx.set_gpr(2, 0u); });
