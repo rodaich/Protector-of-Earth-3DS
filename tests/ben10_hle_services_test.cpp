@@ -216,6 +216,45 @@ int main() {
     runtime.invoke_import("ThreadManForUser", 0xBC6FEBC5u, ctx);
     assert(ctx.gpr[2] == 0x800200D3u);
 
+    // sceCtrlSetSamplingCycle validates PSP microsecond periods and returns
+    // the previous setting instead of silently accepting unsupported values.
+    ctx = {};
+    ctx.gpr[4] = 7000u;
+    runtime.invoke_import("sceCtrl", 0x6A2774F3u, ctx);
+    assert(ctx.gpr[2] == 0u);
+    ctx = {};
+    ctx.gpr[4] = 0u;
+    runtime.invoke_import("sceCtrl", 0x6A2774F3u, ctx);
+    assert(ctx.gpr[2] == 7000u);
+    ctx = {};
+    ctx.gpr[4] = 1000u;
+    runtime.invoke_import("sceCtrl", 0x6A2774F3u, ctx);
+    assert(ctx.gpr[2] == 0x800001FEu);
+
+    // sceCtrlGetIdleCancelThreshold supports optional pointers and validates
+    // both alignment and guest-memory bounds before writing either output.
+    kernel.input().idle_unhold = 12;
+    kernel.input().idle_hold = 24;
+    constexpr std::uint32_t idle_reset_ptr = 0x08000300u;
+    constexpr std::uint32_t idle_back_ptr = 0x08000304u;
+    ctx = {};
+    ctx.gpr[4] = idle_reset_ptr;
+    ctx.gpr[5] = idle_back_ptr;
+    runtime.invoke_import("sceCtrl", 0x687660FAu, ctx);
+    assert(ctx.gpr[2] == 0u);
+    assert(runtime.memory().load32(idle_reset_ptr) == 12u);
+    assert(runtime.memory().load32(idle_back_ptr) == 24u);
+    ctx = {};
+    ctx.gpr[4] = idle_reset_ptr + 1u;
+    ctx.gpr[5] = idle_back_ptr;
+    runtime.invoke_import("sceCtrl", 0x687660FAu, ctx);
+    assert(ctx.gpr[2] == 0x8002013Au);
+    ctx = {};
+    ctx.gpr[4] = 0u;
+    ctx.gpr[5] = 0u;
+    runtime.invoke_import("sceCtrl", 0x687660FAu, ctx);
+    assert(ctx.gpr[2] == 0u);
+
     // Guest-visible PSP CPU frequency is fixed to the standard 333 MHz mode.
     ctx = {};
     runtime.invoke_import("scePower", 0xFDB5BFE9u, ctx);
