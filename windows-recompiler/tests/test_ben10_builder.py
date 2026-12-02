@@ -220,6 +220,27 @@ class Ben10BuilderTests(unittest.TestCase):
             self.assertEqual(report["unsupported_mnemonic_frequency"]["cop2/vfpu"], 1)
             self.assertEqual(report["samples"][0]["pc"], "0X08801234")
             self.assertEqual(report["samples"][0]["word"], "0X48000000")
+            self.assertEqual(report["actionable_unsupported_candidate_count"], 2)
+            self.assertEqual(report["likely_embedded_data_count"], 0)
+
+    def test_aot_audit_flags_printable_unknown_words_as_likely_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            generated = Path(directory)
+            source = generated / "generated_unit_0001.cpp"
+            source.write_text(
+                'rt.unsupported(0x08801234u, 0x73612045u, "unknown not lowered yet");\\n'
+                'rt.unsupported(0x08805678u, 0x00000000u, "unknown not lowered yet");\\n',
+                encoding="utf-8",
+            )
+
+            report = audit_aot_unsupported(generated)
+            self.assertEqual(report["unsupported_instruction_count"], 2)
+            self.assertEqual(report["likely_embedded_data_count"], 1)
+            self.assertEqual(report["actionable_unsupported_candidate_count"], 1)
+            self.assertEqual(
+                report["likely_embedded_data_samples"][0]["classification"],
+                "LIKELY_EMBEDDED_ASCII_DATA",
+            )
 
     def test_rejects_sdk_archive_without_recompiler(self):
         with tempfile.TemporaryDirectory() as directory:
