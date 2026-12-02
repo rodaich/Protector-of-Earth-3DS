@@ -79,6 +79,8 @@ public:
     p3p3ds::input::PadState pad{};
 };
 
+std::vector<std::uint8_t> read_source(const std::shared_ptr<const p3p3ds::vfs::Source> &source);
+
 std::string find_iso() {
     std::error_code ec;
     const std::filesystem::path root(kRoot);
@@ -88,12 +90,20 @@ std::string find_iso() {
         auto ext = entry.path().extension().string();
         std::transform(ext.begin(), ext.end(), ext.begin(),
             [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        if (ext == ".iso") return entry.path().string();
+        if (ext != ".iso") continue;
+        try {
+            auto candidate = std::make_shared<p3p3ds::vfs::IsoFileSystem>(entry.path().string());
+            const auto boot = read_source(candidate->open("PSP_GAME/SYSDIR/BOOT.BIN"));
+            if (kExpectedBootSha256[0] == '\\0' ||
+                ben10::sha256_hex(boot) == kExpectedBootSha256) {
+                return entry.path().string();
+            }
+        } catch (const std::exception &) {
+            // Ignore unrelated, malformed or nonmatching ISO files and keep searching.
+        }
     }
     return {};
 }
-
-std::vector<std::uint8_t> read_source(const std::shared_ptr<const p3p3ds::vfs::Source> &source);
 
 std::uint32_t read_le32(const std::vector<std::uint8_t> &data, std::size_t offset) {
     if (offset > data.size() || data.size() - offset < 4u)
@@ -208,7 +218,9 @@ int main() {
 
     try {
         const std::string iso_path = find_iso();
-        if (iso_path.empty()) throw std::runtime_error("No .iso found. Copy your legally dumped ULUS10307 ISO into sdmc:/3ds/ben10/.");
+        if (iso_path.empty()) throw std::runtime_error(
+            "No matching ISO found. Copy the exact ULUS10307 ISO used by the Builder into "
+            "sdmc:/3ds/ben10/. The runner searches all .iso files there and matches BOOT.BIN SHA-256.");
         auto iso = std::make_shared<p3p3ds::vfs::IsoFileSystem>(iso_path);
         validate_disc_id(iso);
         const auto boot_source = iso->open("PSP_GAME/SYSDIR/BOOT.BIN");
