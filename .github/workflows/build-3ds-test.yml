@@ -126,13 +126,23 @@ jobs:
           report = audit_aot_unsupported(pathlib.Path("build/ben10-aot"), sample_limit=4096)
           output = pathlib.Path("build/ben10-aot/unsupported-instruction-audit.json")
           output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-          print(json.dumps({
+          summary = {
               "status": report["status"],
               "unsupported_instruction_count": report["unsupported_instruction_count"],
+              "actionable_unsupported_candidate_count": report["actionable_unsupported_candidate_count"],
+              "likely_embedded_data_count": report["likely_embedded_data_count"],
               "unlowered_vfpu_instruction_count": report["unlowered_vfpu_instruction_count"],
+              "actionable_unlowered_vfpu_candidate_count": report["actionable_unlowered_vfpu_candidate_count"],
               "unsupported_mnemonic_frequency": report["unsupported_mnemonic_frequency"],
               "report": str(output),
-          }, indent=2))
+          }
+          print(json.dumps(summary, indent=2))
+          if report["likely_embedded_data_count"] != 0:
+              raise SystemExit("Section-aware analysis regressed: embedded-data traps returned")
+          if report["actionable_unlowered_vfpu_candidate_count"] != 0:
+              raise SystemExit("Unlowered actionable VFPU/COP2 candidates returned in reference BOOT.BIN")
+          if report["actionable_unsupported_candidate_count"] > 32:
+              raise SystemExit("Actionable unsupported AOT candidate count regressed above 32")
           PY
       - name: Upload exact AOT unsupported-instruction audit
         if: always()
