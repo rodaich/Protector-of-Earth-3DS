@@ -4,15 +4,15 @@ Source: the reproducible static audit of the decrypted Ben 10: Protector of
 Earth `BOOT.BIN` sample, SHA-256
 `054be091039b35e2418dcbf767aab1a5b4ed755d286b2184c7c7d016f0398cee`.
 The audit report is distributed as `Ben10-HLE-Coverage.json` in the
-`ben10-builder-v0.2.5-prealpha` release.
+`ben10-builder-v0.2.12-prealpha` release.
 
 ## Current audit totals
 
 | Classification | Imports | Interpretation |
 |---|---:|---|
 | Same-library upstream HLE candidate | 136 | Candidate only; ABI and behavior still need title validation |
-| Ben 10-native handler compiled | 7 | Not yet exercised by a complete game runner |
-| No same-library handler candidate | 46 | Implementation or a verified compatible source is required |
+| Ben 10-native handler compiled | 17 | Compiled and host-tested where covered; game execution remains unverified |
+| No same-library handler candidate | 36 | Implementation or a verified compatible source is required |
 | P3P-specific registration | 6 | Do not reuse without removing title-specific behavior |
 | **Total** | **195** | Static BOOT.BIN imports only |
 
@@ -37,10 +37,9 @@ return conventions.
 - `0xE88F759B` sceAtracGetInternalErrorInfo
 - `0xFAA4F89B` sceAtracGetLoopStatus
 
-### ThreadManForUser (8)
+### ThreadManForUser (7)
 
 - `0xD13BDE95` sceKernelCheckThreadStack
-- `0x2A3D44FF` sceKernelGetCallbackCount
 - `0x383F7BCC` sceKernelTerminateDeleteThread
 - `0x64D4540E` sceKernelReferThreadProfiler
 - `0x6652B8CA` sceKernelSetAlarm
@@ -48,11 +47,9 @@ return conventions.
 - `0xA66B0120` sceKernelReferEventFlagStatus
 - `0xBC6FEBC5` sceKernelReferSemaStatus
 
-### sceGe_user (4)
+### sceGe_user (2)
 
-- `0x1C0D95A6` sceGeListEnQueueHead
 - `0x4C06E472` sceGeContinue
-- `0xAB49E76A` sceGeListEnQueue
 - `0xB448EC0D` sceGeBreak
 
 ### InterruptManager (3)
@@ -67,21 +64,15 @@ return conventions.
 - `0x779103A0` sceIoRename
 - `0x0FACAB19` sceIoWriteAsync
 
-### StdioForUser (3)
+### StdioForUser (0 — implemented)
 
-- `0x172D316E` sceKernelStdin
-- `0xA6BAB2E9` sceKernelStdout
-- `0xF78BA90A` sceKernelStderr
 
-### sceCtrl (2)
+### sceCtrl (0 — implemented)
 
-- `0x687660FA` sceCtrlGetIdleCancelThreshold
-- `0x6A2774F3` sceCtrlSetSamplingCycle
 
-### scePower (2)
+### scePower (1)
 
 - `0x04B7766E` scePowerRegisterCallback
-- `0xFDB5BFE9` scePowerGetCpuClockFrequencyInt
 
 ### sceUmdUser (2)
 
@@ -97,7 +88,6 @@ return conventions.
 
 ### Other libraries (4)
 
-- `LoadExecForUser / 0x05572A5F` sceKernelExitGame
 - `sceUtility / 0xE49BFE92` sceUtilityUnloadModule
 - `sceSuspendForUser / 0x3E0271D3` sceKernelVolatileMemLock
 - `sceSuspendForUser / 0xA569E425` sceKernelVolatileMemUnlock
@@ -154,6 +144,15 @@ generic before any reuse.
 - PSP `sceAudio` PCM output is routed to NDSP with independent queues for the eight normal channels plus SRC channel 8. Each ring is sized for one maximum PSP channel buffer. NDSP queue saturation is counted in the boot report.
 - This does **not** implement ATRAC3plus decoding. The eleven `sceAtrac3plus` imports remain unresolved; compressed game music cannot be claimed to work until the codec and streaming-buffer ABI are implemented and tested.
 - Allegrex `BREAK` code 7 now has a precise decoder classification and fail-stop AOT lowering. It is not NOPed or skipped; actual exception-vector delivery remains pending.
+
+
+### Newly implemented since the original audit
+
+- `sceCtrlSetSamplingCycle` and `sceCtrlGetIdleCancelThreshold`.
+- `sceKernelStdin`, `sceKernelStdout`, and `sceKernelStderr` (fixed PSP file IDs 0, 1, 2).
+- `sceKernelGetCallbackCount` (pending notification count; invalid callback UID returns the PSP unknown-callback error).
+- `sceKernelExitGame` and `scePowerGetCpuClockFrequencyInt` were already added in the prior native HLE pass.
+- The GE module already provides list enqueue and enqueue-head; `sceGeBreak`/`sceGeContinue` remain fail-stop until the GE manager has asynchronous pause/resume semantics.
 
 ## Current runtime boundary
 
