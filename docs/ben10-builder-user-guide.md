@@ -28,7 +28,21 @@ O pacote já inclui `tools/psp_recomp.exe`; não é necessário baixar ou seleci
 3. Abra o Homebrew Launcher pelo Luma3DS e inicie o app Ben 10.
 4. O runner valida o DISC_ID novamente no console, calcula o SHA-256 de `PSP_GAME/SYSDIR/BOOT.BIN` e compara com o hash embutido durante a recompilação. Se não corresponder, interrompe antes de executar código AOT. Quando corresponder, aplica relocations e inicia o runtime AOT/HLE.
 5. Se houver mais de uma ISO nessa pasta, o runner procura automaticamente aquela cujo `BOOT.BIN` corresponde ao hash embutido no 3DSX; mantenha a ISO original usada na compilação.
-6. Se parar, leia `sd:/3ds/ben10/boot-report.txt` e `sd:/3ds/ben10/ge-calibration-report.txt` e envie esses arquivos para análise.
+6. Se parar, leia `sd:/3ds/ben10/boot-report.txt` e `sd:/3ds/ben10/ge-calibration-report.txt` e envie esses arquivos para análise. O relatório de boot preserva o histórico de etapas da execução, em vez de sobrescrever a etapa anterior.
+
+## Diagnóstico detalhado do primeiro boot
+
+O `boot-report.txt` é reiniciado a cada inicialização e registra:
+
+- cada etapa alcançada (`runtime-starting`, `runtime-stopped` ou `boot-error`);
+- caminho da ISO selecionada e SHA-256 de BOOT.BIN;
+- endereço de entrada PSP e valor de GP;
+- total de relocations, tipos suportados, relocations inválidas e não suportadas;
+- quantidade de funções AOT efetivamente registradas;
+- quantidade de imports estáticos e, para cada import, biblioteca PSP, NID e endereço do stub;
+- métricas do renderer GE/PICA200 disponíveis no momento de cada etapa.
+
+Isso permite distinguir falha de localização/identificação da ISO, incompatibilidade de hash, problema ELF/relocation, falta de AOT, import HLE ausente e falha de execução do guest. O relatório lista os imports do executável; a presença de um import na lista não significa que sua implementação HLE esteja completa.
 
 ## Limites que ainda precisam de validação
 
