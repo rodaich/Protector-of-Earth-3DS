@@ -204,10 +204,15 @@ def audit_aot_unsupported(generated_dir: Path, sample_limit: int = 256) -> dict[
         "actionable_unsupported_samples": actionable_records,
         "likely_embedded_data_samples": likely_data_records,
         "sample_limit": max(0, sample_limit),
+        "analysis_scope": (
+            "PSPRecomp decodes ELF SHF_ALLOC|SHF_EXECINSTR sections intersected with "
+            "PF_X PT_LOAD ranges; stripped PRXs without usable section metadata fall back "
+            "to PF_X PT_LOAD ranges."
+        ),
         "limitations": [
             "This counts explicit rt.unsupported traps emitted in generated AOT C++.",
             "Printable-word classification is heuristic and must not be treated as proof of data.",
-            "Likely embedded data remains in the raw trap count until CFG/data boundaries are corrected.",
+            "Stripped PRX fallback ranges may still include embedded data without section metadata.",
             "It does not detect runtime faults in otherwise lowered instructions.",
             "Only instructions reached by PSPRecomp's static CFG are represented.",
         ],
