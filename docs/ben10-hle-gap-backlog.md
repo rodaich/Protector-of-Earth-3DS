@@ -146,12 +146,7 @@ generic before any reuse.
 
 ## Current runtime boundary
 
-The current Windows release processes the audited BOOT.BIN's 38,312 relocation
-records and builds the diagnostic relocated memory image, but the loader
-explicitly reports `execution_ready: false`. The PSPRecomp framework, reusable
-HLE module library and 3DS diagnostic harness compile. There is not yet a
-complete Ben 10 execution runner, Allegrex/VFPU coverage, PSP GE-to-PICA200
-renderer or playable CIA/3DSX.
+The native runner now loads the audited PSP PRX into guest memory, applies relocations, registers generated AOT functions, attaches the reusable PSP HLE modules, and routes PSP GE list execution through the Ben 10 GE-to-PICA200 frontend. This is still an early execution profile: first boot/gameplay has not been verified on a New Nintendo 3DS XL, dynamic PRX imports and ATRAC3plus decoding remain incomplete, and a successful compile is not evidence of playability. CIA remains gated on a real console boot.
 
 ## Status update: ThreadMan status queries
 
