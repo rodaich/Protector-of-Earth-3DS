@@ -129,43 +129,72 @@ def find_bundled_recompiler() -> Path | None:
     return next((path for path in candidates if path.is_file()), None)
 
 
+def _looks_like_embedded_ascii_data(word: int) -> bool:
+    """Heuristic only: detect printable little-endian words in unknown-op traps."""
+    raw = int(word).to_bytes(4, byteorder="little", signed=False)
+    printable = sum(1 for byte in raw if 0x20 <= byte <= 0x7E)
+    return printable >= 3
+
+
 def audit_aot_unsupported(generated_dir: Path, sample_limit: int = 256) -> dict[str, Any]:
-    """Extract exact instruction PCs that PSPRecomp emitted as runtime traps."""
+    """Extract AOT traps and separate likely data/CFG noise from actionable opcodes."""
     pattern = re.compile(
         r'rt\.unsupported\(\s*(0x[0-9A-Fa-f]+)u,\s*'
         r'(0x[0-9A-Fa-f]+)u,\s*"([^"]*)"\s*\)'
     )
     by_mnemonic: dict[str, int] = {}
+    actionable_by_mnemonic: dict[str, int] = {}
     records = []
+    likely_data_records = []
     total = 0
     vfpu_total = 0
+    likely_data_total = 0
+    actionable_total = 0
     for source in sorted(generated_dir.glob("generated_unit_*.cpp")):
         text_source = source.read_text(encoding="utf-8", errors="replace")
         for match in pattern.finditer(text_source):
             pc_text, word_text, message = match.groups()
             mnemonic = message.removesuffix(" not lowered yet")
+            word = int(word_text, 16)
+            likely_data = mnemonic == "unknown" and _looks_like_embedded_ascii_data(word)
             total += 1
             by_mnemonic[mnemonic] = by_mnemonic.get(mnemonic, 0) + 1
+            if likely_data:
+                likely_data_total += 1
+            else:
+                actionable_total += 1
+                actionable_by_mnemonic[mnemonic] = actionable_by_mnemonic.get(mnemonic, 0) + 1
             if mnemonic.startswith(("vfpu", "cop2", "v")) or mnemonic in {
                 "bvf", "bvt", "bvfl", "bvtl", "mfv", "mtv"
             }:
                 vfpu_total += 1
+            record = {
+                "pc": pc_text.upper(),
+                "word": word_text.upper(),
+                "mnemonic": mnemonic,
+                "source": source.name,
+            }
+            if likely_data:
+                record["classification"] = "LIKELY_EMBEDDED_ASCII_DATA"
+                if len(likely_data_records) < max(0, sample_limit):
+                    likely_data_records.append(record)
             if len(records) < max(0, sample_limit):
-                records.append({
-                    "pc": pc_text.upper(),
-                    "word": word_text.upper(),
-                    "mnemonic": mnemonic,
-                    "source": source.name,
-                })
+                records.append(record)
     return {
         "status": "UNSUPPORTED_INSTRUCTIONS_PRESENT" if total else "NO_UNSUPPORTED_TRAPS_EMITTED",
         "unsupported_instruction_count": total,
+        "actionable_unsupported_candidate_count": actionable_total,
+        "likely_embedded_data_count": likely_data_total,
         "unlowered_vfpu_instruction_count": vfpu_total,
         "unsupported_mnemonic_frequency": dict(sorted(by_mnemonic.items())),
+        "actionable_mnemonic_frequency": dict(sorted(actionable_by_mnemonic.items())),
         "samples": records,
+        "likely_embedded_data_samples": likely_data_records,
         "sample_limit": max(0, sample_limit),
         "limitations": [
             "This counts explicit rt.unsupported traps emitted in generated AOT C++.",
+            "Printable-word classification is heuristic and must not be treated as proof of data.",
+            "Likely embedded data remains in the raw trap count until CFG/data boundaries are corrected.",
             "It does not detect runtime faults in otherwise lowered instructions.",
             "Only instructions reached by PSPRecomp's static CFG are represented.",
         ],
