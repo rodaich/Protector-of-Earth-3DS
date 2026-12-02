@@ -7,6 +7,7 @@ option(BEN10_BUILD_PSPRECOMP_TESTS "Build the upstream PSPRecomp regression test
 set(PSPRECOMP_BUILD_TESTS ${BEN10_BUILD_PSPRECOMP_TESTS} CACHE BOOL "" FORCE)
 set(PSPRECOMP_BUILD_PROFILE_TESTS OFF CACHE BOOL "" FORCE)
 set(PSPRECOMP_PROFILE "" CACHE STRING "" FORCE)
+include(cmake/apply_psprecomp_code_section_patch.cmake)
 add_subdirectory(third_party/P3P3DS/recomp/PSPRecomp PSPRecomp)
 
 set(BEN10_BOOT_ELF "" CACHE FILEPATH "BOOT.BIN extracted from the user's ULUS10307 ISO")
@@ -123,6 +124,10 @@ target_include_directories(ben10_allegrex_core PUBLIC
 target_link_libraries(ben10_allegrex_core PUBLIC ben10_ge_core)
 
 if(BUILD_TESTING)
+    add_executable(psprecomp_code_section_test tests/psprecomp_code_section_test.cpp)
+    target_link_libraries(psprecomp_code_section_test PRIVATE psprecomp_core)
+    add_test(NAME psprecomp_code_section_test COMMAND psprecomp_code_section_test)
+
     add_executable(ben10_allegrex_core_test tests/allegrex_core_test.cpp)
     target_link_libraries(ben10_allegrex_core_test PRIVATE ben10_allegrex_core)
     add_test(NAME ben10_allegrex_core_test COMMAND ben10_allegrex_core_test)
