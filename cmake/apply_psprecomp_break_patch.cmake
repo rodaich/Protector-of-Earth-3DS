@@ -14,6 +14,7 @@ foreach(_file IN ITEMS "${_decoder}" "${_header}" "${_codegen}" "${_tests}")
 endforeach()
 
 file(READ "${_header}" _h)
+string(REPLACE "\r\n" "\n" _h "${_h}")
 string(REPLACE "    Syscall,\n    VfpuCross" "    Syscall, Break,\n    VfpuCross" _h_new "${_h}")
 if(NOT _h_new STREQUAL _h)
   file(WRITE "${_header}" "${_h_new}")
@@ -22,6 +23,7 @@ elseif(NOT _h MATCHES "Syscall, Break")
 endif()
 
 file(READ "${_decoder}" _d)
+string(REPLACE "\r\n" "\n" _d "${_d}")
 string(REPLACE "case OpcodeKind::Jr: case OpcodeKind::Jalr: case OpcodeKind::Syscall:"
                "case OpcodeKind::Jr: case OpcodeKind::Jalr: case OpcodeKind::Syscall: case OpcodeKind::Break:"
                _d_new "${_d}")
@@ -41,6 +43,7 @@ endif()
 file(WRITE "${_decoder}" "${_d}")
 
 file(READ "${_codegen}" _g)
+string(REPLACE "\r\n" "\n" _g "${_g}")
 set(_old [=[            if (decoded.kind == psprecomp::OpcodeKind::Syscall ||
                 decoded.kind == psprecomp::OpcodeKind::Vfpu ||
                 decoded.kind == psprecomp::OpcodeKind::Unsupported) {
@@ -73,6 +76,7 @@ endif()
 file(WRITE "${_codegen}" "${_g_new}")
 
 file(READ "${_tests}" _t)
+string(REPLACE "\r\n" "\n" _t "${_t}")
 set(_test_anchor [=[        require(psprecomp::decode_allegrex(0x0000000Fu).kind == psprecomp::OpcodeKind::Sync, "SYNC decode failed");]=])
 set(_test_insert [=[        require(psprecomp::decode_allegrex(0x000001CDu).kind == psprecomp::OpcodeKind::Break, "Allegrex BREAK code 7 decode failed");
         require(psprecomp::decode_allegrex(0x000001CDu).is_control_flow(), "BREAK must terminate linear control-flow analysis");
