@@ -14,7 +14,7 @@
 #include <cstdio>
 
 namespace {
-struct GeCapture { unsigned triangles{}; unsigned states{}; unsigned primitives[7]{}; unsigned texture_draws{}; std::uint32_t last_texture_enable{},last_vtype{},last_texaddr{},last_texsize{},last_texformat{}; unsigned last_uv_format{}; };
+struct GeCapture { unsigned triangles{}; unsigned states{}; unsigned primitives[7]{}; unsigned texture_draws{}; std::uint32_t last_texture_enable{},last_vtype{},last_texaddr{},last_texsize{},last_texformat{}; unsigned last_uv_format{}; unsigned alpha_test_enabled{},alpha_test_function{},alpha_test_reference{},alpha_test_mask{}; };
 void capture_triangle(void *user, const PoeGePipelineVertex *,
                       const PoeGePipelineVertex *, const PoeGePipelineVertex *) {
     ++static_cast<GeCapture *>(user)->triangles;
@@ -29,6 +29,10 @@ void capture_state(void *user, psprecomp::GuestMemory &,
     capture.last_texsize=registers.reg[0xB8];
     capture.last_texformat=registers.reg[0xC3];
     capture.last_uv_format=state.vertex_layout.texcoord_type;
+    capture.alpha_test_enabled=state.alpha_test_enabled;
+    capture.alpha_test_function=state.alpha_test_function;
+    capture.alpha_test_reference=state.alpha_test_reference;
+    capture.alpha_test_mask=state.alpha_test_mask;
     assert(state.has_vertex_type && state.vertex_layout_valid);
     if(state.has_primitive && state.primitive_type<7u) ++capture.primitives[state.primitive_type];
     assert(state.morph_weights[0]==1.0f);
@@ -90,6 +94,8 @@ int main() {
     command(0x42u,f24(240.0f)); command(0x43u,f24(136.0f));
     command(0x44u,f24(32767.5f)); command(0x45u,f24(240.0f));
     command(0x46u,f24(136.0f)); command(0x47u,f24(32767.5f));
+    command(0x22u,1u); // ATE enable
+    command(0xDBu,(0xFFu<<16u)|(128u<<8u)|7u); // ATEST: GEQUAL, ref=128, full mask
     command(0x04u,0x00030003u); // three triangle vertices
     command(0x0Cu,0u);          // END
     ge_ctx={}; ge_ctx.gpr[4]=list; ge_ctx.gpr[5]=0u;
@@ -99,6 +105,10 @@ int main() {
     assert(ge_capture.triangles==1u);
     assert(ge_capture.states==1u);
     assert(ge_capture.primitives[3]==1u);
+    assert(ge_capture.alpha_test_enabled==1u);
+    assert(ge_capture.alpha_test_function==7u);
+    assert(ge_capture.alpha_test_reference==128u);
+    assert(ge_capture.alpha_test_mask==0xFFu);
 
     // PICA sink receives the non-triangle PSP primitive families as triangles:
     // point -> 1 quad, line/line-strip -> 1 quad, sprite -> 1 textured quad.
