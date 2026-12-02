@@ -66,6 +66,23 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
             rt.stop("sceKernelExitGame requested by the PSP title.");
         });
 
+    // StdioForUser standard descriptors are fixed PSP file IDs.
+    runtime.register_hle("StdioForUser", 0x172D316Eu,
+        [](psprecomp::Runtime &, psprecomp::AllegrexContext &ctx) { ctx.set_gpr(2, 0u); });
+    runtime.register_hle("StdioForUser", 0xA6BAB2E9u,
+        [](psprecomp::Runtime &, psprecomp::AllegrexContext &ctx) { ctx.set_gpr(2, 1u); });
+    runtime.register_hle("StdioForUser", 0xF78BA90Au,
+        [](psprecomp::Runtime &, psprecomp::AllegrexContext &ctx) { ctx.set_gpr(2, 2u); });
+
+    // sceKernelGetCallbackCount returns the pending notification count for
+    // the requested callback UID; an unknown UID remains a kernel error.
+    runtime.register_hle("ThreadManForUser", 0x2A3D44FFu,
+        [&kernel](psprecomp::Runtime &, psprecomp::AllegrexContext &ctx) {
+            const auto uid = static_cast<std::int32_t>(ctx.gpr[4]);
+            const auto *callback = kernel.threads().get_callback(uid);
+            ctx.set_gpr(2, callback ? static_cast<std::uint32_t>(callback->notify_count) : 0x800201A1u);
+        });
+
     // sceCtrlSetSamplingCycle (PSPSDK: 0 or 5555..20000 us; returns previous value).
     // The current host HID sampler is VBlank-driven, so this preserves the PSP
     // guest-visible setting while retaining deterministic frame-boundary input.
