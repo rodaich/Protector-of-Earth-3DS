@@ -89,36 +89,40 @@ public:
 
 class NdspAudioOutput {
 public:
-    static constexpr std::size_t kBufferCount = 12u;
-    static constexpr std::size_t kFramesPerBuffer = 4096u;
+    static constexpr std::size_t kChannelCount = 9u; // 8 sceAudio channels + SRC channel 8
+    static constexpr std::size_t kBufferCount = 8u;
+    static constexpr std::size_t kFramesPerBuffer = 2048u;
 
     bool initialize() {
         if (R_FAILED(ndspInit())) return false;
         initialized_ = true;
-        samples_ = static_cast<std::int16_t *>(
-            linearAlloc(kBufferCount * kFramesPerBuffer * 2u * sizeof(std::int16_t)));
+        const std::size_t sample_count = kChannelCount * kBufferCount *
+            kFramesPerBuffer * 2u;
+        samples_ = static_cast<std::int16_t *>(linearAlloc(sample_count * sizeof(std::int16_t)));
         if (!samples_) { shutdown(); return false; }
         ndspSetOutputMode(NDSP_OUTPUT_STEREO);
         ndspSetMasterVol(1.0f);
-        ndspChnReset(0);
-        ndspChnSetFormat(0, NDSP_FORMAT_STEREO_PCM16);
-        ndspChnSetRate(0, 44100.0f);
-        ndspChnSetInterp(0, NDSP_INTERP_LINEAR);
-        float mix[12]{};
-        mix[0] = mix[1] = 1.0f;
-        ndspChnSetMix(0, mix);
+        for (std::size_t channel = 0; channel < kChannelCount; ++channel) {
+            ndspChnReset(static_cast<int>(channel));
+            ndspChnSetFormat(static_cast<int>(channel), NDSP_FORMAT_STEREO_PCM16);
+            ndspChnSetRate(static_cast<int>(channel), 44100.0f);
+            ndspChnSetInterp(static_cast<int>(channel), NDSP_INTERP_LINEAR);
+            float mix[12]{};
+            mix[0] = mix[1] = 1.0f;
+            ndspChnSetMix(static_cast<int>(channel), mix);
+        }
         return true;
     }
 
-    void enqueue(unsigned, std::uint64_t, const std::vector<std::int16_t> &stereo) {
-        if (!initialized_ || !samples_ || stereo.empty()) return;
+    void enqueue(unsigned channel, std::uint64_t, const std::vector<std::int16_t> &stereo) {
+        if (!initialized_ || !samples_ || stereo.empty() || channel >= kChannelCount) return;
         const std::size_t frames = stereo.size() / 2u;
         std::size_t cursor = 0u;
         while (cursor < frames) {
             std::size_t slot = kBufferCount;
             for (std::size_t n = 0; n < kBufferCount; ++n) {
-                const std::size_t candidate = (next_slot_ + n) % kBufferCount;
-                const auto status = wave_[candidate].status;
+                const std::size_t candidate = (next_slot_[channel] + n) % kBufferCount;
+                const auto status = wave_[channel][candidate].status;
                 if (status == NDSP_WBUF_FREE || status == NDSP_WBUF_DONE) {
                     slot = candidate;
                     break;
@@ -129,17 +133,18 @@ public:
                 break;
             }
             const std::size_t count = std::min(kFramesPerBuffer, frames - cursor);
-            auto *destination = samples_ + slot * kFramesPerBuffer * 2u;
+            const std::size_t channel_offset = channel * kBufferCount * kFramesPerBuffer * 2u;
+            auto *destination = samples_ + channel_offset + slot * kFramesPerBuffer * 2u;
             std::memcpy(destination, stereo.data() + cursor * 2u,
                         count * 2u * sizeof(std::int16_t));
-            auto &buffer = wave_[slot];
+            auto &buffer = wave_[channel][slot];
             buffer.data_pcm16 = destination;
             buffer.nsamples = static_cast<u32>(count);
             buffer.looping = false;
             buffer.status = NDSP_WBUF_FREE;
             buffer.next = nullptr;
-            ndspChnWaveBufAdd(0, &buffer);
-            next_slot_ = (slot + 1u) % kBufferCount;
+            ndspChnWaveBufAdd(static_cast<int>(channel), &buffer);
+            next_slot_[channel] = (slot + 1u) % kBufferCount;
             cursor += count;
         }
     }
@@ -148,8 +153,10 @@ public:
 
     void shutdown() {
         if (initialized_) {
-            ndspChnWaveBufClear(0);
-            ndspChnReset(0);
+            for (std::size_t channel = 0; channel < kChannelCount; ++channel) {
+                ndspChnWaveBufClear(static_cast<int>(channel));
+                ndspChnReset(static_cast<int>(channel));
+            }
         }
         if (samples_) linearFree(samples_);
         samples_ = nullptr;
@@ -160,9 +167,9 @@ public:
     ~NdspAudioOutput() { shutdown(); }
 
 private:
-    std::array<ndspWaveBuf, kBufferCount> wave_{};
+    std::array<std::array<ndspWaveBuf, kBufferCount>, kChannelCount> wave_{};
+    std::array<std::size_t, kChannelCount> next_slot_{};
     std::int16_t *samples_{};
-    std::size_t next_slot_{};
     std::uint64_t dropped_frames_{};
     bool initialized_{};
 };
