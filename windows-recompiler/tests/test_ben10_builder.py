@@ -9,7 +9,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "windows-recompiler"))
-from ben10_builder import (BuilderError, audit_aot_unsupported, audit_vfpu_candidates, build_native_3ds,
+from ben10_builder import (BuilderError, audit_aot_unsupported, audit_vfpu_candidates, build_native_3ds, native_3dsx_artifact_exists,
                              find_bundled_recompiler, parse_param_sfo, safe_extract_sdk, sha256)
 
 
@@ -28,6 +28,26 @@ def make_sfo():
 
 
 class Ben10BuilderTests(unittest.TestCase):
+    def test_native_3dsx_artifact_exists_accepts_real_nonempty_iso_build(self):
+        with tempfile.TemporaryDirectory() as directory:
+            artifact = Path(directory) / "Ben10-Protector-of-Earth.3dsx"
+            artifact.write_bytes(b"native ARM11 game")
+            self.assertTrue(native_3dsx_artifact_exists({
+                "native_3ds_build": {"artifact_3dsx": str(artifact)}
+            }))
+
+    def test_native_3dsx_artifact_exists_rejects_missing_or_empty_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            artifact = Path(directory) / "Ben10-Protector-of-Earth.3dsx"
+            self.assertFalse(native_3dsx_artifact_exists({
+                "native_3ds_build": {"artifact_3dsx": str(artifact)}
+            }))
+            artifact.write_bytes(b"")
+            self.assertFalse(native_3dsx_artifact_exists({
+                "native_3ds_build": {"artifact_3dsx": str(artifact)}
+            }))
+        self.assertFalse(native_3dsx_artifact_exists({"native_3ds_build": {}}))
+
     def test_parse_param_sfo_identity(self):
         parsed = parse_param_sfo(make_sfo())
         self.assertEqual(parsed["DISC_ID"], "ULUS-10307")
