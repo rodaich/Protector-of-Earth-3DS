@@ -169,9 +169,44 @@ std::vector<std::uint8_t> read_source(const std::shared_ptr<const p3p3ds::vfs::S
 void write_boot_report(const char *stage, const char *detail,
                        const ben10::PspGeC3DStartupContext *ge = nullptr) {
     std::filesystem::create_directories(std::string(kRoot));
-    if (FILE *file = std::fopen("sdmc:/3ds/ben10/boot-report.txt", "w")) {
+    if (FILE *file = std::fopen("sdmc:/3ds/ben10/boot-report.txt", "a")) {
         std::fprintf(file, "stage=%s\ndetail=%s\n", stage, detail ? detail : "");
         if (ge) ben10::psp_ge_c3d_write_calibration_report(file, *ge);
+        std::fclose(file);
+    }
+}
+
+void reset_boot_report() {
+    std::filesystem::create_directories(std::string(kRoot));
+    if (FILE *file = std::fopen("sdmc:/3ds/ben10/boot-report.txt", "w")) {
+        std::fprintf(file, "BEN10 PSP2CTR BOOT DIAGNOSTICS\n");
+        std::fclose(file);
+    }
+}
+
+void write_boot_import_report(
+    const std::string &iso_path, const std::string &boot_sha256,
+    std::uint32_t entry, std::uint32_t gp, const psprecomp::Elf32Image::RelocationResult &relocation,
+    std::size_t aot_function_count,
+    const std::vector<std::tuple<std::string, std::uint32_t, std::uint32_t>> &imports) {
+    if (FILE *file = std::fopen("sdmc:/3ds/ben10/boot-report.txt", "a")) {
+        std::fprintf(file,
+            "\n[guest-image]\niso=%s\nboot_sha256=%s\nentry=0x%08lX\ngp=0x%08lX\n"
+            "relocations_total=%lu\nrelocations_unsupported=%lu\nrelocations_invalid=%lu\n"
+            "aot_function_count=%lu\nstatic_import_count=%lu\n",
+            iso_path.c_str(), boot_sha256.c_str(),
+            static_cast<unsigned long>(entry), static_cast<unsigned long>(gp),
+            static_cast<unsigned long>(relocation.total),
+            static_cast<unsigned long>(relocation.unsupported),
+            static_cast<unsigned long>(relocation.invalid),
+            static_cast<unsigned long>(aot_function_count),
+            static_cast<unsigned long>(imports.size()));
+        for (const auto &item : imports) {
+            std::fprintf(file, "import=%s nid=0x%08lX stub=0x%08lX\n",
+                std::get<0>(item).c_str(),
+                static_cast<unsigned long>(std::get<1>(item)),
+                static_cast<unsigned long>(std::get<2>(item)));
+        }
         std::fclose(file);
     }
 }
@@ -190,6 +225,7 @@ int main() {
     osSetSpeedupEnable(true);
     gfxInitDefault();
     consoleInit(GFX_BOTTOM, nullptr);
+    reset_boot_report();
     std::printf("BEN 10 PSP2CTR — native runtime\n");
     std::printf("Place your ULUS10307 ISO in %s\n\n", kRoot);
 
@@ -270,6 +306,8 @@ int main() {
             stubs.insert(import.stub_address);
             imports.emplace_back(import.library, import.nid, import.stub_address);
         }
+        write_boot_import_report(iso_path, runtime_boot_sha256, entry, module->gp,
+            relocation, runtime.function_count(), imports);
         kernel.modules().set_host_imports(std::move(imports));
         kernel.threads().set_import_stubs(std::move(stubs));
 
