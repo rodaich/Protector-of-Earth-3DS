@@ -86,7 +86,7 @@ return conventions.
 - `0x8F2DF740` unresolved in the pinned global NID catalog
 - `0xD1FF982A` sceKernelStopModule
 
-### Other libraries (4)
+### Other libraries (3)
 
 - `sceUtility / 0xE49BFE92` sceUtilityUnloadModule
 - `sceSuspendForUser / 0x3E0271D3` sceKernelVolatileMemLock
@@ -119,8 +119,8 @@ generic before any reuse.
 5. **sceAtrac3plus:** identify the game's exact audio data path and implement
    decode/stream-buffer behavior; do not return success without producing audio
    and correct frame/loop state.
-6. **Power, controller, stdio and utility:** implement the smaller service
-   surfaces against the game's observed call patterns.
+6. **Power and utility:** implement the remaining smaller service surfaces
+   against the game's observed call patterns; controller and stdio basics are now covered.
 
 ## Validation gates
 
