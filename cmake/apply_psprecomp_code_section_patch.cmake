@@ -7,7 +7,9 @@ if(NOT EXISTS "${_psprecomp_analysis}")
   message(FATAL_ERROR "Pinned PSPRecomp source missing: ${_psprecomp_analysis}")
 endif()
 file(READ "${_psprecomp_analysis}" _psprecomp_source)
-if(NOT _psprecomp_source MATCHES "SHF_EXECINSTR")
+string(REPLACE "\r\n" "\n" _psprecomp_source "${_psprecomp_source}")
+string(FIND "${_psprecomp_source}" "SHF_EXECINSTR" _already_patched)
+if(_already_patched EQUAL -1)
   set(_old [=[
 std::vector<ExecutableRange> executable_ranges(const Elf32Image &elf, std::uint32_t load_base) {
     std::vector<ExecutableRange> ranges;
