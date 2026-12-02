@@ -291,6 +291,16 @@ def _find_devkitpro() -> Path | None:
             candidates.append(_normalize_host_path(os.environ["DEVKITPRO"], "DEVKITPRO"))
         except BuilderError:
             pass
+    # Prefer the self-contained toolchain shipped beside the portable EXE.
+    # This keeps the Builder independent from a machine-wide devkitPro install.
+    executable_dir = Path(sys.executable).resolve().parent
+    bundled_roots = (
+        executable_dir / "toolchain" / "devkitPro",
+        executable_dir / "toolchain" / "devkitpro",
+        ROOT / "toolchain" / "devkitPro",
+        ROOT / "toolchain" / "devkitpro",
+    )
+    candidates.extend(bundled_roots)
     if os.name == "nt":
         candidates.extend((Path("C:/devkitPro"), Path("C:/devkitpro")))
     else:
@@ -335,7 +345,11 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
     """Build the game-specific 3DSX from AOT generated from this exact ISO."""
     devkitpro = _find_devkitpro()
     if not devkitpro:
-        raise BuilderError("devkitPro was not found. Install devkitPro with the Nintendo 3DS development tools (3ds-dev).")
+        raise BuilderError(
+            "O toolchain ARM11/3DS não foi encontrado. Extraia o pacote portátil completo, "
+            "mantendo a pasta toolchain/devkitPro ao lado de Ben10-3DS-Builder.exe. "
+            "Não é necessário instalar devkitPro no Windows quando essa pasta estiver presente."
+        )
     source_root = _find_builder_source(output)
     # Select a CMake executable that matches the active host environment.
     bundled_cmake = (
