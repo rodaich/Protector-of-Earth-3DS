@@ -467,6 +467,10 @@ int main() {
         if (frame_open) poe_ge_c3d_end_frame(&renderer);
         std::printf("\nRuntime stopped: %s\n", runtime.stop_reason().c_str());
         write_boot_report("runtime-stopped", runtime.stop_reason().c_str(), &ge_context);
+        const std::string audio_summary = std::string("ndsp_ready=") +
+            (audio_ready ? "true" : "false") + " dropped_pcm_frames=" +
+            std::to_string(audio_output.dropped_frames());
+        write_boot_report("audio-summary", audio_summary.c_str(), &ge_context);
     } catch (const std::exception &e) {
         write_boot_report("boot-error", e.what(), &ge_context);
         std::printf("\nBOOT ERROR: %s\n", e.what());
