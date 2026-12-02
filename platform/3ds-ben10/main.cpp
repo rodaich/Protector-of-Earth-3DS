@@ -193,11 +193,17 @@ void write_boot_import_report(
     if (FILE *file = std::fopen("sdmc:/3ds/ben10/boot-report.txt", "a")) {
         std::fprintf(file,
             "\n[guest-image]\niso=%s\nboot_sha256=%s\nentry=0x%08lX\ngp=0x%08lX\n"
-            "relocations_total=%lu\nrelocations_unsupported=%lu\nrelocations_invalid=%lu\n"
+            "relocations_total=%lu\nrelocations_r_mips_32=%lu\nrelocations_r_mips_26=%lu\n"
+            "relocations_r_mips_hi16=%lu\nrelocations_r_mips_lo16=%lu\n"
+            "relocations_unsupported=%lu\nrelocations_invalid=%lu\n"
             "aot_function_count=%lu\nstatic_import_count=%lu\n",
             iso_path.c_str(), boot_sha256.c_str(),
             static_cast<unsigned long>(entry), static_cast<unsigned long>(gp),
             static_cast<unsigned long>(relocation.total),
+            static_cast<unsigned long>(relocation.r_mips_32),
+            static_cast<unsigned long>(relocation.r_mips_26),
+            static_cast<unsigned long>(relocation.r_mips_hi16),
+            static_cast<unsigned long>(relocation.r_mips_lo16),
             static_cast<unsigned long>(relocation.unsupported),
             static_cast<unsigned long>(relocation.invalid),
             static_cast<unsigned long>(aot_function_count),
