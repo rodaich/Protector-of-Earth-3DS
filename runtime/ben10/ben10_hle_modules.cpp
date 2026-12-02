@@ -32,6 +32,9 @@ void register_psp_hle_modules(psprecomp::Runtime &runtime, p3p3ds::KernelState &
     p3p3ds::hle::register_umd_module(runtime, kernel);
     p3p3ds::hle::register_audio_module(runtime, kernel);
     p3p3ds::hle::register_iofilemgr_module(runtime, kernel);
+    // The reusable loader is needed for PSP PRX modules imported at runtime.
+    // Do not install the Persona 3-specific aggregator or its one-off NID overrides.
+    p3p3ds::hle::register_modulemgr_module(runtime, kernel);
     p3p3ds::hle::register_sascore_module(runtime, kernel);
     p3p3ds::hle::register_mpeg_module(runtime, kernel);
     p3p3ds::hle::register_utility_module(runtime, kernel);
