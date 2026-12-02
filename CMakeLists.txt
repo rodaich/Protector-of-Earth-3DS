@@ -125,6 +125,7 @@ target_link_libraries(ben10_allegrex_core PUBLIC ben10_ge_core)
 
 if(BUILD_TESTING)
     add_executable(psprecomp_code_section_test tests/psprecomp_code_section_test.cpp)
+    target_compile_features(psprecomp_code_section_test PRIVATE cxx_std_20)
     target_link_libraries(psprecomp_code_section_test PRIVATE psprecomp_core)
     add_test(NAME psprecomp_code_section_test COMMAND psprecomp_code_section_test)
 
