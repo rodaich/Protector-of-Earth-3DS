@@ -9,6 +9,10 @@ get_filename_component(BEN10_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 set(BEN10_AOT_DIR "" CACHE PATH "Directory containing PSPRecomp generated_registry.cpp and generated_unit_*.cpp")
 option(BEN10_ALLOW_EMPTY_AOT_FOR_CI "Compile-check the runner with an empty generated AOT registry (never a game build)" OFF)
 set(BEN10_ISO_PATH "" CACHE FILEPATH "User-owned ULUS10307 ISO (used only as build provenance)")
+set(BEN10_EXPECTED_BOOT_SHA256 "" CACHE STRING "SHA-256 of BOOT.BIN used to generate this AOT build")
+if(BEN10_EXPECTED_BOOT_SHA256 AND NOT BEN10_EXPECTED_BOOT_SHA256 MATCHES "^[0-9a-fA-F]{64}$")
+  message(FATAL_ERROR "BEN10_EXPECTED_BOOT_SHA256 must be exactly 64 hexadecimal characters")
+endif()
 set(BEN10_LOAD_BASE "0x08804000" CACHE STRING "PSP PRX load base; must match PSPRecomp AOT generation")
 set(BEN10_AOT_OPT "-Os -fno-gcse -fno-schedule-insns -fno-schedule-insns2" CACHE STRING "AOT optimization flags")
 set(CMAKE_CXX_STANDARD 20)
@@ -98,6 +102,9 @@ add_executable(ben10_native
   "${BEN10_ROOT}/3ds-test/source/poe_ge_citro3d.c"
   "${BEN10_ROOT}/3ds-test/source/psp_ge_c3d_hle_callback.cpp"
   ${BEN10_AOT_SOURCES}
+)
+target_compile_definitions(ben10_native PRIVATE
+  BEN10_EXPECTED_BOOT_SHA256="${BEN10_EXPECTED_BOOT_SHA256}"
 )
 target_include_directories(ben10_native PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}"
