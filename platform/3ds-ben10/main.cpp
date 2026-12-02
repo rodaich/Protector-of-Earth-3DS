@@ -94,7 +94,7 @@ std::string find_iso() {
         try {
             auto candidate = std::make_shared<p3p3ds::vfs::IsoFileSystem>(entry.path().string());
             const auto boot = read_source(candidate->open("PSP_GAME/SYSDIR/BOOT.BIN"));
-            if (kExpectedBootSha256[0] == '\\0' ||
+            if (kExpectedBootSha256[0] == '\0' ||
                 ben10::sha256_hex(boot) == kExpectedBootSha256) {
                 return entry.path().string();
             }
