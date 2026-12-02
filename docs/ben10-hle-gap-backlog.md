@@ -144,6 +144,15 @@ generic before any reuse.
 - Imports in dynamically loaded PRXs are not included in this BOOT.BIN-only
   count and must be audited as those modules become available.
 
+## Runtime additions after the reference backlog
+
+- `sceCtrlSetSamplingCycle` (`sceCtrl/0x6A2774F3`) now validates the PSP-supported 0 or 5555–20000 microsecond values and returns the previous setting.
+- `sceCtrlGetIdleCancelThreshold` (`sceCtrl/0x687660FA`) now writes the configured idle thresholds through optional guest pointers with alignment and range validation.
+- The 3DS Circle Pad is scaled from its signed hardware range to the full PSP `SceCtrlData` 0–255 axis range, retaining the center value 128.
+- PSP `sceAudio` PCM output is routed to NDSP with independent queues for the eight normal channels plus SRC channel 8. Each ring is sized for one maximum PSP channel buffer. NDSP queue saturation is counted in the boot report.
+- This does **not** implement ATRAC3plus decoding. The eleven `sceAtrac3plus` imports remain unresolved; compressed game music cannot be claimed to work until the codec and streaming-buffer ABI are implemented and tested.
+- Allegrex `BREAK` code 7 now has a precise decoder classification and fail-stop AOT lowering. It is not NOPed or skipped; actual exception-vector delivery remains pending.
+
 ## Current runtime boundary
 
 The native runner now loads the audited PSP PRX into guest memory, applies relocations, registers generated AOT functions, attaches the reusable PSP HLE modules, and routes PSP GE list execution through the Ben 10 GE-to-PICA200 frontend. This is still an early execution profile: first boot/gameplay has not been verified on a New Nintendo 3DS XL, dynamic PRX imports and ATRAC3plus decoding remain incomplete, and a successful compile is not evidence of playability. CIA remains gated on a real console boot.
