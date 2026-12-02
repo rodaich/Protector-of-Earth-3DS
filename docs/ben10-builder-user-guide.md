@@ -27,7 +27,7 @@ O pacote já inclui `tools/psp_recomp.exe`; não é necessário baixar ou seleci
 2. Copie `Ben10-Protector-of-Earth.3dsx` para uma pasta do Homebrew Launcher, por exemplo `sd:/3ds/Ben10-Protector-of-Earth/`.
 3. Abra o Homebrew Launcher pelo Luma3DS e inicie o app Ben 10.
 4. O runner valida o DISC_ID novamente no console, calcula o SHA-256 de `PSP_GAME/SYSDIR/BOOT.BIN` e compara com o hash embutido durante a recompilação. Se não corresponder, interrompe antes de executar código AOT. Quando corresponder, aplica relocations e inicia o runtime AOT/HLE.
-5. Use exatamente a mesma ISO selecionada no Builder: o runner agora confere o SHA-256 do `BOOT.BIN` e recusa uma imagem diferente.
+5. Se houver mais de uma ISO nessa pasta, o runner procura automaticamente aquela cujo `BOOT.BIN` corresponde ao hash embutido no 3DSX; mantenha a ISO original usada na compilação.
 6. Se parar, leia `sd:/3ds/ben10/boot-report.txt` e `sd:/3ds/ben10/ge-calibration-report.txt` e envie esses arquivos para análise.
 
 ## Limites que ainda precisam de validação
