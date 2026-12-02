@@ -11,8 +11,8 @@ The audit report is distributed as `Ben10-HLE-Coverage.json` in the
 | Classification | Imports | Interpretation |
 |---|---:|---|
 | Same-library upstream HLE candidate | 136 | Candidate only; ABI and behavior still need title validation |
-| Ben 10-native handler compiled | 17 | Compiled and host-tested where covered; game execution remains unverified |
-| No same-library handler candidate | 36 | Implementation or a verified compatible source is required |
+| Ben 10-native handler compiled | 18 | Compiled and host-tested where covered; game execution remains unverified |
+| No same-library handler candidate | 35 | Implementation or a verified compatible source is required |
 | P3P-specific registration | 6 | Do not reuse without removing title-specific behavior |
 | **Total** | **195** | Static BOOT.BIN imports only |
 
@@ -70,9 +70,7 @@ return conventions.
 ### sceCtrl (0 — implemented)
 
 
-### scePower (1)
-
-- `0x04B7766E` scePowerRegisterCallback
+### scePower (0 — callback slot registration implemented)
 
 ### sceUmdUser (2)
 
@@ -140,6 +138,7 @@ generic before any reuse.
 - `sceCtrlGetIdleCancelThreshold` (`sceCtrl/0x687660FA`) now writes the configured idle thresholds through optional guest pointers with alignment and range validation.
 - `sceKernelStdin/Stdout/Stderr` now return the fixed PSP standard descriptor IDs 0/1/2.
 - `sceKernelGetCallbackCount` now returns the pending notification count for a valid callback UID and the PSP unknown-callback error for invalid IDs.
+- `scePowerRegisterCallback` now validates callback UIDs, supports slots 0–15 and auto-allocation with slot `-1`; power-event delivery is still not simulated.
 - The 3DS Circle Pad is scaled from its signed hardware range to the full PSP `SceCtrlData` 0–255 axis range, retaining the center value 128.
 - PSP `sceAudio` PCM output is routed to NDSP with independent queues for the eight normal channels plus SRC channel 8. Each ring is sized for one maximum PSP channel buffer. NDSP queue saturation is counted in the boot report.
 - This does **not** implement ATRAC3plus decoding. The eleven `sceAtrac3plus` imports remain unresolved; compressed game music cannot be claimed to work until the codec and streaming-buffer ABI are implemented and tested.
