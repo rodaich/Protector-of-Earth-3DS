@@ -96,8 +96,11 @@ jobs:
           Ben 10 BOOT.BIN sample: 38,312 of 38,312 relocations processed, with no
           unsupported or invalid targets. It also includes the compiled reusable
           PSP HLE core from the pinned P3P3DS source and a Ben 10 import audit:
-          136 candidate upstream matches plus 18 compiled Ben 10-native handlers,
-          6 P3P-specific entries excluded and 35 imports still needing implementations.
+          136 candidate upstream matches plus 18 compiled Ben 10-native handlers.
+          The six profile-specific matches remain separately flagged for title review;
+          the generic ModuleMgr load/start path is now selectively enabled, while its
+          Persona 3-only module-ID override remains excluded. 35 imports still need
+          title-compatible implementations or verified call-site handling.
           The pinned NID catalog resolves 193 names and leaves 2 unresolved.
           The portable package contains the single Windows GUI, PSPRecomp and complete
           native 3DS runtime source tree. With devkitPro installed, the Builder can
