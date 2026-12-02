@@ -474,8 +474,8 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
         "aot_translation_units": len(units),
         "aot_unsupported_audit": aot_unsupported_audit,
         "gameplay_readiness": (
-            "BLOCKED_BY_AOT_UNSUPPORTED_TRAPS"
-            if aot_unsupported_audit.get("unsupported_instruction_count", 0)
+            "BLOCKED_BY_ACTIONABLE_AOT_CANDIDATES"
+            if aot_unsupported_audit.get("actionable_unsupported_candidate_count", aot_unsupported_audit.get("unsupported_instruction_count", 0))
             else "NOT_HARDWARE_VERIFIED"
         ),
         "load_base": load_base,
@@ -772,9 +772,10 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
             notify(85, "COMPILANDO PARA ARM11", "CMake + devkitPro · alvo nativo 3DSX")
             native = build_native_3ds(output / "aot-generated", iso, boot_path, output, load_base)
             aot_unsupported = (report.get("aot_codegen") or {}).get("aot_unsupported_audit", {})
-            if aot_unsupported.get("unsupported_instruction_count", 0):
-                native["status"] = "NATIVE_3DSX_COMPILED_WITH_UNSUPPORTED_INSTRUCTIONS"
-                native["gameplay_readiness"] = "BLOCKED_BY_AOT_UNSUPPORTED_TRAPS"
+            actionable_aot_count = aot_unsupported.get("actionable_unsupported_candidate_count", aot_unsupported.get("unsupported_instruction_count", 0))
+            if actionable_aot_count:
+                native["status"] = "NATIVE_3DSX_COMPILED_WITH_ACTIONABLE_AOT_CANDIDATES"
+                native["gameplay_readiness"] = "BLOCKED_BY_ACTIONABLE_AOT_CANDIDATES"
             else:
                 native["gameplay_readiness"] = "NOT_HARDWARE_VERIFIED"
             report["native_3ds_build"] = native
@@ -787,11 +788,13 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
                 "The current HLE audit still contains imports without a validated Ben 10 implementation; runtime may stop at an unsupported import.",
             ]
             aot_unsupported = (report.get("aot_codegen") or {}).get("aot_unsupported_audit", {})
-            if aot_unsupported.get("unsupported_instruction_count", 0):
+            if actionable_aot_count:
                 report["blockers"].append(
-                    f"PSPRecomp emitted {aot_unsupported['unsupported_instruction_count']} explicit unsupported-instruction traps "
-                    f"({aot_unsupported.get('unlowered_vfpu_instruction_count', 0)} VFPU/COP2-related); "
-                    "these PCs must be implemented before gameplay can proceed."
+                    f"PSPRecomp emitted {aot_unsupported.get('unsupported_instruction_count', 0)} raw traps; "
+                    f"{actionable_aot_count} are actionable candidates after printable-data filtering and "
+                    f"{aot_unsupported.get('likely_embedded_data_count', 0)} look like embedded data. "
+                    f"Actionable VFPU/COP2 candidates: {aot_unsupported.get('actionable_unlowered_vfpu_candidate_count', aot_unsupported.get('unlowered_vfpu_instruction_count', 0))}. "
+                    "This is a static heuristic; runtime validation is still required."
                 )
         except (BuilderError, OSError, subprocess.SubprocessError) as exc:
             report["native_3ds_build"] = {"status": "NATIVE_3DS_BUILD_FAILED", "error": str(exc),
