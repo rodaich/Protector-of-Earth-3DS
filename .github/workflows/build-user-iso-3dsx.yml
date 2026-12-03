@@ -16,6 +16,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ben10-user-iso-native-build
+  cancel-in-progress: true
+
 jobs:
   build-user-iso:
     runs-on: ubuntu-latest
