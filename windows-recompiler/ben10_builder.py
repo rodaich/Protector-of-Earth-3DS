@@ -439,8 +439,11 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
         raise BuilderError(f"devkitPro 3DS CMake toolchain is missing: {toolchain}")
 
     env = os.environ.copy()
-    env["DEVKITPRO"] = str(devkitpro)
-    env["DEVKITARM"] = str(devkitpro / "devkitARM")
+    # devkitPro's CMake modules pass these values through CMake list()/string()
+    # operations. Native Windows backslashes (for example \\T in D:\\Testes)
+    # are parsed as CMake escapes, so expose drive paths with forward slashes.
+    env["DEVKITPRO"] = devkitpro.resolve().as_posix()
+    env["DEVKITARM"] = (devkitpro / "devkitARM").resolve().as_posix()
     executable_dir = Path(sys.executable).resolve().parent
     path_parts = [
         str(devkitpro / "devkitARM" / "bin"),
@@ -495,11 +498,35 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
         "-DCMAKE_BUILD_TYPE=Release",
     ]
     generator = None
-    ninja = shutil.which("ninja", path=env["PATH"])
+    # Resolve the bundled executable explicitly as well as through PATH.
+    # Frozen PyInstaller builds use the executable directory as sys.executable's
+    # parent, while source runs may use ROOT; Windows may not resolve extensionless
+    # 'ninja' consistently when PATHEXT is customized.
+    ninja_candidates = [
+        shutil.which("ninja", path=env["PATH"]),
+        str(executable_dir / "toolchain" / "ninja" / "ninja.exe"),
+        str(ROOT / "toolchain" / "ninja" / "ninja.exe"),
+        str(devkitpro / "msys2" / "mingw64" / "bin" / "ninja.exe"),
+    ]
+    ninja = next((candidate for candidate in ninja_candidates
+                  if candidate and Path(candidate).is_file()), None)
     if ninja:
+        ninja = str(Path(ninja).resolve())
+        env["PATH"] = str(Path(ninja).parent) + os.pathsep + env["PATH"]
+        probe = subprocess.run([ninja, "--version"], capture_output=True,
+                               text=True, env=env, check=False)
+        if probe.returncode:
+            raise BuilderError(
+                "O Ninja foi localizado, mas não executou corretamente: " +
+                (probe.stderr or probe.stdout or f"exit={probe.returncode}")
+            )
         generator = "Ninja"
     elif os.name == "nt":
-        raise BuilderError("Ninja não foi encontrado no pacote portátil (toolchain/ninja). O Builder não usará Visual Studio por engano.")
+        raise BuilderError(
+            "Ninja não foi encontrado. Esperado em "
+            "toolchain/ninja/ninja.exe ao lado do Builder; "
+            "extraia o ZIP completo sem separar as pastas."
+        )
     elif (devkitpro / "msys2" / "mingw64" / "bin" / "mingw32-make.exe").is_file():
         generator = "MinGW Makefiles"
     elif (devkitpro / "msys2" / "usr" / "bin" / "make.exe").is_file():
