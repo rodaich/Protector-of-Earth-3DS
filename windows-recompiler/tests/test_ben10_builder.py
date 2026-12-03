@@ -166,6 +166,9 @@ class Ben10BuilderTests(unittest.TestCase):
             (source / "platform" / "3ds-ben10").mkdir(parents=True)
             cmake = root / "cmake.exe"
             cmake.write_bytes(b"cmake")
+            # The native builder validates the Ninja executable before CMake configure.
+            ninja = root / "ninja.exe"
+            ninja.write_bytes(b"ninja")
             iso = root / "Ben10.iso"
             iso.write_bytes(b"selected-user-iso")
             boot = root / "BOOT.BIN"
