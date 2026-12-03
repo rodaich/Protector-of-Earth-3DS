@@ -853,9 +853,9 @@ def _run_builder_impl(iso: Path, output: Path, sdk_zip: Path | None = None,
 
 
 def _diagnostic_file_snapshot(output: Path) -> dict[str, Any]:
-    """Collect machine-readable reports and bounded log excerpts for one handoff file."""
+    """Collect a compact, bounded set of reports/logs for one handoff file."""
     import platform
-    import traceback
+    from collections import Counter
 
     snapshot: dict[str, Any] = {
         "generated_at_utc": __import__("datetime").datetime.now(
@@ -871,11 +871,22 @@ def _diagnostic_file_snapshot(output: Path) -> dict[str, Any]:
         },
         "environment": {
             key: os.environ.get(key)
-            for key in ("DEVKITPRO", "DEVKITARM", "PATH")
+            for key in ("DEVKITPRO", "DEVKITARM", "MSYSTEM", "MINGW_PREFIX")
         },
-        "files": [],
+        "file_inventory": {
+            "total_files": 0,
+            "by_extension": {},
+            "largest_files": [],
+            "key_files": [],
+        },
         "embedded_reports": {},
         "logs": {},
+        "collection_limits": {
+            "max_embedded_report_bytes_total": 8 * 1024 * 1024,
+            "max_log_characters_total": 600_000,
+            "max_log_characters_each": 150_000,
+            "full_workspace_inventory": False,
+        },
     }
     if not output.exists():
         return snapshot
@@ -889,38 +900,65 @@ def _diagnostic_file_snapshot(output: Path) -> dict[str, Any]:
         "psp-recomp.log", "native-3ds-build.log", "pipeline.log",
         "builder.log", "cmake.log",
     }
+    extension_counts: Counter[str] = Counter()
+    largest: list[dict[str, Any]] = []
+    key_files: list[dict[str, Any]] = []
+    report_budget = 8 * 1024 * 1024
+    log_budget = 600_000
+    log_limit = 150_000
+    important_roots = {"analysis", "aot-generated", "build-3ds"}
     for path in sorted(output.rglob("*")):
-        if not path.is_file():
+        if not path.is_file() or path.name == "BEN10-MASTER-DIAGNOSTIC.json":
             continue
         try:
             stat = path.stat()
             relative = str(path.relative_to(output))
-            snapshot["files"].append({
-                "path": relative,
-                "size_bytes": stat.st_size,
-                "modified_time": __import__("datetime").datetime.fromtimestamp(
-                    stat.st_mtime, __import__("datetime").timezone.utc
-                ).isoformat(),
-            })
-            if path.name != "BEN10-MASTER-DIAGNOSTIC.json" and (path.name in report_names or (path.suffix.lower() == ".json" and stat.st_size <= 4 * 1024 * 1024)):
+            snapshot["file_inventory"]["total_files"] += 1
+            extension_counts[path.suffix.lower() or "[no extension]"] += 1
+            record = {"path": relative, "size_bytes": stat.st_size}
+            if len(largest) < 40 or stat.st_size > min(x["size_bytes"] for x in largest):
+                largest.append(record)
+                largest = sorted(largest, key=lambda x: x["size_bytes"], reverse=True)[:40]
+            parts = path.relative_to(output).parts
+            if len(parts) == 1 or path.name in {
+                "Ben10-Protector-of-Earth.3dsx", "Ben10-Protector-of-Earth.elf",
+                "ben10.smdh", "native-build-provenance.json",
+                "ben10-builder-report.json", "analysis-report.json",
+                "auto_codegen_report.json", "relocated-load-image-report.json",
+                "native-3ds-build.log", "psp-recomp.log",
+            }:
+                if len(key_files) < 300:
+                    key_files.append(record)
+
+            # Only embed explicitly named diagnostic reports. Do not recursively
+            # ingest hundreds of per-resource JSON files from the extracted ISO.
+            if path.name in report_names and stat.st_size <= report_budget:
                 try:
                     parsed = json.loads(path.read_text(encoding="utf-8-sig"))
                     snapshot["embedded_reports"][relative] = parsed
+                    report_budget -= stat.st_size
                 except (OSError, UnicodeError, json.JSONDecodeError):
                     pass
-            if path.name in log_names or path.suffix.lower() == ".log":
+
+            # Only collect known top-level logs; generated tool subdirectories can
+            # contain enormous compiler/dependency logs with little diagnostic value.
+            if path.parent == output and path.name in log_names and log_budget > 0:
                 try:
                     raw = path.read_text(encoding="utf-8", errors="replace")
-                    limit = 160_000
+                    take = min(log_limit, log_budget)
                     snapshot["logs"][relative] = {
                         "total_characters": len(raw),
-                        "truncated": len(raw) > limit,
-                        "content": raw[-limit:],
+                        "truncated": len(raw) > take,
+                        "content": raw[-take:],
                     }
+                    log_budget -= min(len(raw), take)
                 except OSError:
                     pass
         except OSError:
             continue
+    snapshot["file_inventory"]["by_extension"] = dict(sorted(extension_counts.items()))
+    snapshot["file_inventory"]["largest_files"] = largest
+    snapshot["file_inventory"]["key_files"] = key_files
     return snapshot
 
 
