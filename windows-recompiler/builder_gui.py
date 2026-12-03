@@ -230,7 +230,7 @@ class BuilderApp(tk.Tk):
                 self._progress(self.percent.get(), "BUILD COM BLOQUEIO", status)
                 self.after(0, lambda: messagebox.showwarning(
                     "Geração não concluída",
-                    f"Status: {status}\\nConsulte ben10-builder-report.json e os logs na pasta de saída."
+                    f"Status: {status}\\nRelatório mestre: BEN10-MASTER-DIAGNOSTIC.json na pasta de saída."
                 ))
         except Exception as exc:
             self._progress(self.percent.get(), "ERRO", str(exc))
