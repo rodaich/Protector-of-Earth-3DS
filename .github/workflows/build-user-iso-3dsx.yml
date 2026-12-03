@@ -1,0 +1,119 @@
+name: Build native 3DSX from private user ISO
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-user-iso:
+    if: ${{ secrets.BEN10_ISO_DOWNLOAD_URL != '' }}
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:latest
+    steps:
+      - name: Check out repository and pinned PSPRecomp runtime
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install tools and 3DS development libraries
+        run: |
+          dkp-pacman -S --needed --noconfirm 3ds-dev
+          pacman -S --needed --noconfirm p7zip python
+
+      - name: Download private archive without printing its signed URL
+        env:
+          ISO_URL: ${{ secrets.BEN10_ISO_DOWNLOAD_URL }}
+        run: |
+          set -euo pipefail
+          test -n "$ISO_URL" || { echo "::error::Configure repository secret BEN10_ISO_DOWNLOAD_URL"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/ben10-input"
+          curl --fail --location --retry 4 --retry-all-errors --connect-timeout 30 --output "$RUNNER_TEMP/ben10-input/user-game.7z" "$ISO_URL"
+          test -s "$RUNNER_TEMP/ben10-input/user-game.7z"
+          7z t "$RUNNER_TEMP/ben10-input/user-game.7z"
+          7z x "$RUNNER_TEMP/ben10-input/user-game.7z" -o"$RUNNER_TEMP/ben10-input/extracted" -y
+          ISO="$(find "$RUNNER_TEMP/ben10-input/extracted" -type f -iname '*.iso' -print -quit)"
+          test -n "$ISO" || { echo "::error::No ISO found inside archive"; exit 1; }
+          echo "USER_ISO=$ISO" >> "$GITHUB_ENV"
+          echo "ISO_BYTES=$(stat -c %s "$ISO")" >> "$GITHUB_ENV"
+          sha256sum "$ISO" | tee "$RUNNER_TEMP/ben10-input/iso-sha256.txt"
+
+      - name: Extract and validate PSP executable
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ben10-input/iso-files"
+          7z x "$USER_ISO" 'PSP_GAME/SYSDIR/BOOT.BIN' 'PSP_GAME/PARAM.SFO' -o"$RUNNER_TEMP/ben10-input/iso-files" -y
+          BOOT="$RUNNER_TEMP/ben10-input/iso-files/PSP_GAME/SYSDIR/BOOT.BIN"
+          SFO="$RUNNER_TEMP/ben10-input/iso-files/PSP_GAME/PARAM.SFO"
+          test -s "$BOOT" || { echo "::error::BOOT.BIN missing from ISO"; exit 1; }
+          test -s "$SFO" || { echo "::error::PARAM.SFO missing from ISO"; exit 1; }
+          BOOT_SHA="$(sha256sum "$BOOT" | cut -d ' ' -f1)"
+          echo "USER_BOOT=$BOOT" >> "$GITHUB_ENV"
+          echo "USER_BOOT_SHA=$BOOT_SHA" >> "$GITHUB_ENV"
+          echo "USER_ISO_SHA=$(sha256sum "$USER_ISO" | cut -d ' ' -f1)" >> "$GITHUB_ENV"
+          echo "BOOT.BIN SHA-256: $BOOT_SHA"
+          file "$BOOT" || true
+          xxd -l 64 "$BOOT" || true
+
+      - name: Build PSPRecomp host generator
+        run: |
+          cmake -S . -B build/host -DBUILD_TESTING=OFF -DBEN10_BUILD_PSPRECOMP_TESTS=OFF -DBEN10_BUILD_REUSABLE_PSP_HLE=OFF
+          cmake --build build/host --target psp_recomp --parallel 2
+
+      - name: Generate AOT from the exact uploaded ISO BOOT.BIN
+        run: |
+          set -euo pipefail
+          PSP_RECOMP="$(find build/host -type f -name psp_recomp -perm -111 | head -n 1)"
+          test -n "$PSP_RECOMP"
+          mkdir -p build/user-iso-aot
+          "$PSP_RECOMP" "$USER_BOOT" --auto "$PWD/build/user-iso-aot" 0x08804000 16384 --no-transfer-records
+          test -s build/user-iso-aot/generated_registry.cpp
+          test -s build/user-iso-aot/generated_units.hpp
+          test "$(find build/user-iso-aot -maxdepth 1 -name 'generated_unit_*.cpp' | wc -l)" -gt 0
+
+      - name: Compile native ARM11 3DSX against this ISO executable hash
+        run: |
+          cmake -S platform/3ds-ben10 -B build/user-iso-native \
+            -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake \
+            -DBEN10_AOT_DIR=$PWD/build/user-iso-aot \
+            -DBEN10_EXPECTED_BOOT_SHA256="$USER_BOOT_SHA" \
+            -DBEN10_LOAD_BASE=0x08804000 \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/user-iso-native --target ben10_native_3dsx --parallel 2
+          test -s build/user-iso-native/Ben10-Protector-of-Earth.3dsx
+          test -s build/user-iso-native/Ben10-Protector-of-Earth.elf
+          test -s build/user-iso-native/ben10.smdh
+
+      - name: Write reproducible build diagnostic
+        if: always()
+        run: |
+          mkdir -p build/user-iso-report
+          python3 - <<'PY'
+          import json, os, pathlib
+          report = {
+            "source": "private user-supplied archive; not committed to repository",
+            "iso_bytes": os.environ.get("ISO_BYTES"),
+            "iso_sha256": os.environ.get("USER_ISO_SHA"),
+            "boot_sha256": os.environ.get("USER_BOOT_SHA"),
+            "load_base": "0x08804000",
+            "aot_dir": "build/user-iso-aot",
+            "native_build_dir": "build/user-iso-native",
+            "note": "A successful CI build proves compilation only; console boot and gameplay require New Nintendo 3DS XL testing."
+          }
+          pathlib.Path("build/user-iso-report/USER-ISO-BUILD-DIAGNOSTIC.json").write_text(json.dumps(report, indent=2) + "\\n")
+          PY
+
+      - name: Upload 3DSX, ELF, SMDH, and diagnostic only (never upload ISO)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ben10-user-ISO-native-build
+          path: |
+            build/user-iso-native/Ben10-Protector-of-Earth.3dsx
+            build/user-iso-native/Ben10-Protector-of-Earth.elf
+            build/user-iso-native/ben10.smdh
+            build/user-iso-report/USER-ISO-BUILD-DIAGNOSTIC.json
+          if-no-files-found: ignore
+          retention-days: 14
