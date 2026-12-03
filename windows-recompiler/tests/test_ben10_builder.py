@@ -59,7 +59,7 @@ class Ben10BuilderTests(unittest.TestCase):
                 patch("ben10_builder.sys.executable", str(executable)),
                 patch("ben10_builder.shutil.which", return_value=None),
             ):
-                self.assertEqual(ben10_builder._find_cmake(devkit), cmake)
+                self.assertEqual(ben10_builder._find_cmake(devkit).resolve(), cmake.resolve())
 
     def test_native_3dsx_artifact_exists_accepts_real_nonempty_iso_build(self):
         with tempfile.TemporaryDirectory() as directory:
