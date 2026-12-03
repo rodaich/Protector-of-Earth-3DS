@@ -1,4 +1,4 @@
-name: Build native 3DSX from user ISO in beniso
+name: Rebuild user ISO, generate AOT, and compile native 3DSX
 
 on:
   workflow_dispatch:
@@ -27,45 +27,71 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Install tools and 3DS development libraries
-        run: |
-          dkp-pacman -S --needed --noconfirm 3ds-dev
-          dkp-pacman -S --needed --noconfirm p7zip python
-
-      - name: Download and reassemble all 18 archive volumes
+      - name: Install ISO tools and 3DS development libraries
         run: |
           set -eu
-          mkdir -p "$RUNNER_TEMP/ben10-input/parts"
+          dkp-pacman -S --needed --noconfirm 3ds-dev
+          apt-get update
+          apt-get install -y --no-install-recommends p7zip-full python3 file ca-certificates curl
+          command -v 7z
+          command -v python3
+          command -v arm-none-eabi-g++
+
+      - name: Download, reassemble, and rebuild the ISO inside the repository workspace
+        run: |
+          set -eu
+          INPUT_DIR="$GITHUB_WORKSPACE/build/user-iso-input"
+          PARTS_DIR="$INPUT_DIR/archive-parts"
+          EXTRACT_DIR="$INPUT_DIR/archive-extracted"
+          mkdir -p "$PARTS_DIR" "$EXTRACT_DIR"
           BASE="https://raw.githubusercontent.com/rodaich/beniso/main"
+
+          # Download every numbered volume explicitly, then concatenate in numeric order.
           for i in $(seq -f "%03g" 1 18); do
             part="ULUS10307.7z.$i"
-            url="$BASE/$part"
-            echo "Downloading $part"
+            echo "::group::Downloading $part"
             curl --fail --location --retry 4 --retry-all-errors --connect-timeout 30 \
-              --output "$RUNNER_TEMP/ben10-input/parts/$part" "$url"
-            test -s "$RUNNER_TEMP/ben10-input/parts/$part"
+              --output "$PARTS_DIR/$part" "$BASE/$part"
+            test -s "$PARTS_DIR/$part"
+            echo "Downloaded $(stat -c %s "$PARTS_DIR/$part") bytes"
+            echo "::endgroup::"
           done
-          cat "$RUNNER_TEMP/ben10-input/parts"/ULUS10307.7z.* > "$RUNNER_TEMP/ben10-input/ULUS10307.7z"
-          test "$(stat -c %s "$RUNNER_TEMP/ben10-input/ULUS10307.7z")" -gt 400000000
-          7z t "$RUNNER_TEMP/ben10-input/ULUS10307.7z"
-          7z x "$RUNNER_TEMP/ben10-input/ULUS10307.7z" -o"$RUNNER_TEMP/ben10-input/extracted" -y
-          ISO="$(find "$RUNNER_TEMP/ben10-input/extracted" -type f -iname '*.iso' -print -quit)"
-          test -n "$ISO" || { echo "::error::No ISO found inside the split archive"; exit 1; }
+
+          PART_COUNT="$(find "$PARTS_DIR" -maxdepth 1 -type f -name 'ULUS10307.7z.[0-9][0-9][0-9]' | wc -l)"
+          test "$PART_COUNT" -eq 18 || { echo "::error::Expected 18 archive volumes, found $PART_COUNT"; exit 1; }
+
+          ARCHIVE="$INPUT_DIR/ULUS10307.7z"
+          : > "$ARCHIVE"
+          for i in $(seq -f "%03g" 1 18); do
+            cat "$PARTS_DIR/ULUS10307.7z.$i" >> "$ARCHIVE"
+          done
+          test "$(stat -c %s "$ARCHIVE")" -gt 400000000
+          echo "Reassembled archive: $ARCHIVE ($(stat -c %s "$ARCHIVE") bytes)"
+          7z t "$ARCHIVE"
+          7z x "$ARCHIVE" -o"$EXTRACT_DIR" -y
+
+          ISO_SOURCE="$(find "$EXTRACT_DIR" -type f -iname '*.iso' -print -quit)"
+          test -n "$ISO_SOURCE" || { echo "::error::No ISO found in reassembled archive"; exit 1; }
+          ISO="$INPUT_DIR/ULUS10307.iso"
+          cp "$ISO_SOURCE" "$ISO"
+          test -s "$ISO"
           echo "USER_ISO=$ISO" >> "$GITHUB_ENV"
           echo "ISO_BYTES=$(stat -c %s "$ISO")" >> "$GITHUB_ENV"
           ISO_SHA="$(sha256sum "$ISO" | cut -d ' ' -f1)"
           echo "USER_ISO_SHA=$ISO_SHA" >> "$GITHUB_ENV"
-          echo "ISO SHA-256: $ISO_SHA"
+          echo "Rebuilt ISO SHA-256: $ISO_SHA"
+          echo "ISO reconstructed inside repository workspace: $ISO"
 
-      - name: Extract and validate PSP executable and game ID
+      - name: Validate rebuilt ISO and extract the exact PSP executable
         run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/ben10-input/iso-files"
-          7z x "$USER_ISO" 'PSP_GAME/SYSDIR/BOOT.BIN' 'PSP_GAME/PARAM.SFO' -o"$RUNNER_TEMP/ben10-input/iso-files" -y
-          BOOT="$RUNNER_TEMP/ben10-input/iso-files/PSP_GAME/SYSDIR/BOOT.BIN"
-          SFO="$RUNNER_TEMP/ben10-input/iso-files/PSP_GAME/PARAM.SFO"
-          test -s "$BOOT" || { echo "::error::BOOT.BIN missing from ISO"; exit 1; }
-          test -s "$SFO" || { echo "::error::PARAM.SFO missing from ISO"; exit 1; }
+          set -eu
+          ISO_FILES="$GITHUB_WORKSPACE/build/user-iso-input/iso-files"
+          mkdir -p "$ISO_FILES"
+          7z x "$USER_ISO" 'PSP_GAME/SYSDIR/BOOT.BIN' 'PSP_GAME/PARAM.SFO' -o"$ISO_FILES" -y
+          BOOT="$ISO_FILES/PSP_GAME/SYSDIR/BOOT.BIN"
+          SFO="$ISO_FILES/PSP_GAME/PARAM.SFO"
+          test -s "$BOOT" || { echo "::error::BOOT.BIN missing from rebuilt ISO"; exit 1; }
+          test -s "$SFO" || { echo "::error::PARAM.SFO missing from rebuilt ISO"; exit 1; }
           python3 - "$SFO" <<'PY'
           import struct, sys
           b = open(sys.argv[1], "rb").read()
@@ -92,29 +118,33 @@ jobs:
           echo "USER_BOOT=$BOOT" >> "$GITHUB_ENV"
           echo "USER_BOOT_SHA=$BOOT_SHA" >> "$GITHUB_ENV"
           echo "BOOT.BIN SHA-256: $BOOT_SHA"
-          file "$BOOT" || true
+          file "$BOOT"
 
       - name: Build PSPRecomp host generator
         run: |
+          set -eu
           cmake -S . -B build/host -DBUILD_TESTING=OFF -DBEN10_BUILD_PSPRECOMP_TESTS=OFF -DBEN10_BUILD_REUSABLE_PSP_HLE=OFF
           cmake --build build/host --target psp_recomp --parallel 2
 
-      - name: Generate AOT from the exact ISO BOOT.BIN
+      - name: Generate ALT code (AOT) from the rebuilt ISO BOOT.BIN
         run: |
-          set -euo pipefail
+          set -eu
           PSP_RECOMP="$(find build/host -type f -name psp_recomp -perm -111 | head -n 1)"
           test -n "$PSP_RECOMP"
           mkdir -p build/user-iso-aot
           "$PSP_RECOMP" "$USER_BOOT" --auto "$PWD/build/user-iso-aot" 0x08804000 16384 --no-transfer-records
           test -s build/user-iso-aot/generated_registry.cpp
           test -s build/user-iso-aot/generated_units.hpp
-          test "$(find build/user-iso-aot -maxdepth 1 -name 'generated_unit_*.cpp' | wc -l)" -gt 0
+          UNIT_COUNT="$(find build/user-iso-aot -maxdepth 1 -name 'generated_unit_*.cpp' | wc -l)"
+          test "$UNIT_COUNT" -gt 0
+          echo "AOT generated translation units: $UNIT_COUNT"
 
-      - name: Compile native ARM11 3DSX against this ISO executable hash
+      - name: Compile native ARM11 3DSX for this ISO executable hash
         run: |
+          set -eu
           cmake -S platform/3ds-ben10 -B build/user-iso-native \
-            -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake \
-            -DBEN10_AOT_DIR=$PWD/build/user-iso-aot \
+            -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" \
+            -DBEN10_AOT_DIR="$PWD/build/user-iso-aot" \
             -DBEN10_EXPECTED_BOOT_SHA256="$USER_BOOT_SHA" \
             -DBEN10_LOAD_BASE=0x08804000 \
             -DCMAKE_BUILD_TYPE=Release
@@ -123,26 +153,27 @@ jobs:
           test -s build/user-iso-native/Ben10-Protector-of-Earth.elf
           test -s build/user-iso-native/ben10.smdh
 
-      - name: Write reproducible build diagnostic
+      - name: Write complete build diagnostic
         if: always()
         run: |
           mkdir -p build/user-iso-report
           python3 - <<'PY'
           import json, os, pathlib
           report = {
-            "source": "user-supplied ISO from rodaich/beniso; archive parts are not committed to the game Builder",
+            "source": "user-provided split archive in rodaich/beniso",
+            "iso_path_in_workspace": "build/user-iso-input/ULUS10307.iso",
             "iso_bytes": os.environ.get("ISO_BYTES"),
             "iso_sha256": os.environ.get("USER_ISO_SHA"),
             "boot_sha256": os.environ.get("USER_BOOT_SHA"),
             "load_base": "0x08804000",
             "aot_dir": "build/user-iso-aot",
             "native_build_dir": "build/user-iso-native",
-            "note": "A successful CI build proves compilation only; console boot and gameplay require New Nintendo 3DS XL testing."
+            "note": "ISO is reconstructed only in the ephemeral Actions workspace and is not committed. Successful CI compilation does not prove console boot or gameplay."
           }
           pathlib.Path("build/user-iso-report/USER-ISO-BUILD-DIAGNOSTIC.json").write_text(json.dumps(report, indent=2) + "\n")
           PY
 
-      - name: Upload 3DSX, ELF, SMDH, and diagnostic only
+      - name: Upload native build and diagnostic (never upload the ISO)
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -152,5 +183,5 @@ jobs:
             build/user-iso-native/Ben10-Protector-of-Earth.elf
             build/user-iso-native/ben10.smdh
             build/user-iso-report/USER-ISO-BUILD-DIAGNOSTIC.json
-          if-no-files-found: ignore
+          if-no-files-found: warn
           retention-days: 14
