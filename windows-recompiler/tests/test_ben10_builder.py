@@ -157,6 +157,8 @@ class Ben10BuilderTests(unittest.TestCase):
             devkit = root / "devkitPro"
             (devkit / "cmake").mkdir(parents=True)
             (devkit / "cmake" / "3DS.cmake").write_text("# toolchain")
+            (devkit / "cmake" / "devkitARM.cmake").write_text("# toolchain")
+            (devkit / "cmake" / "dkp-initialize-path.cmake").write_text("# init")
             (devkit / "devkitARM").mkdir()
             source = root / "source"
             (source / "platform" / "3ds-ben10").mkdir(parents=True)
@@ -192,7 +194,7 @@ class Ben10BuilderTests(unittest.TestCase):
             with (
                 patch("ben10_builder._find_devkitpro", return_value=devkit),
                 patch("ben10_builder._find_builder_source", return_value=source),
-                patch("ben10_builder.shutil.which", side_effect=lambda name, path=None: str(cmake) if name == "cmake" else None),
+                patch("ben10_builder.shutil.which", side_effect=lambda name, path=None: str(cmake) if name == "cmake" else (str(root / "ninja.exe") if name == "ninja" else None)),
                 patch("ben10_builder.subprocess.run", side_effect=fake_run),
             ):
                 result = build_native_3ds(aot, iso, boot, output)
@@ -222,6 +224,8 @@ class Ben10BuilderTests(unittest.TestCase):
             devkit = root / "devkitPro"
             (devkit / "cmake").mkdir(parents=True)
             (devkit / "cmake" / "3DS.cmake").write_text("# toolchain")
+            (devkit / "cmake" / "devkitARM.cmake").write_text("# toolchain")
+            (devkit / "cmake" / "dkp-initialize-path.cmake").write_text("# init")
             (devkit / "devkitARM" / "bin").mkdir(parents=True)
             (devkit / "devkitARM" / "bin" / "arm-none-eabi-gcc").write_text("compiler")
             cmake = root / "cmake.exe"
