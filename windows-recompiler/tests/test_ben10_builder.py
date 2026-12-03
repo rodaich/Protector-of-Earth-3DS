@@ -331,6 +331,42 @@ class Ben10BuilderTests(unittest.TestCase):
             with self.assertRaises(BuilderError):
                 safe_extract_sdk(archive, root / "out")
 
+    def test_master_diagnostic_is_written_even_when_build_fails(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            missing_iso = root / "missing.iso"
+            output = root / "output"
+            with self.assertRaises(BuilderError):
+                run_builder(missing_iso, output, generate_aot=False, build_3ds=False)
+            report_path = output / "BEN10-MASTER-DIAGNOSTIC.json"
+            self.assertTrue(report_path.is_file())
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(report["schema"], "ben10-master-diagnostic-v1")
+            self.assertEqual(report["error"]["type"], "BuilderError")
+            self.assertIn("missing.iso", report["error"]["message"])
+            self.assertTrue(report["truthfulness"]["native_link_is_not_gameplay_proof"])
+
+    def test_master_diagnostic_is_attached_to_successful_result(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            result = {"build_status": "PREFLIGHT_ONLY"}
+            with patch("ben10_builder._run_builder_impl", return_value=result):
+                completed = run_builder(root / "game.iso", root / "output",
+                                        generate_aot=False, build_3ds=False)
+            path = Path(completed["master_diagnostic"])
+            self.assertTrue(path.is_file())
+            report = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(report["result"]["build_status"], "PREFLIGHT_ONLY")
+            self.assertIsNone(report["error"])
+
 
 if __name__ == "__main__":
     unittest.main()
