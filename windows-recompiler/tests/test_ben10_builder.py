@@ -55,8 +55,10 @@ class Ben10BuilderTests(unittest.TestCase):
             (devkit / "cmake").mkdir(parents=True)
             (devkit / "cmake" / "3DS.cmake").write_text("# toolchain")
             (devkit / "devkitARM").mkdir()
-            with patch("ben10_builder.sys.executable", str(executable)), \\
-                 patch("ben10_builder.shutil.which", return_value=None):
+            with (
+                patch("ben10_builder.sys.executable", str(executable)),
+                patch("ben10_builder.shutil.which", return_value=None),
+            ):
                 self.assertEqual(ben10_builder._find_cmake(devkit), cmake)
 
     def test_native_3dsx_artifact_exists_accepts_real_nonempty_iso_build(self):
