@@ -135,46 +135,49 @@ separate_arguments(_ben10_aot_opt NATIVE_COMMAND "${BEN10_AOT_OPT}")
 set_source_files_properties(${BEN10_AOT_SOURCES} PROPERTIES COMPILE_OPTIONS "${_ben10_aot_opt}")
 set_target_properties(ben10_native PROPERTIES OUTPUT_NAME "Ben10-Protector-of-Earth")
 
-ctr_generate_smdh(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ben10.smdh"
-  NAME "Ben 10: Protector of Earth"
-  DESCRIPTION "Native PSP recompilation for New Nintendo 3DS"
-  AUTHOR "Ben10 PSP2CTR")
-ctr_create_3dsx(ben10_native SMDH "${CMAKE_CURRENT_BINARY_DIR}/ben10.smdh" OUTPUT "Ben10-Protector-of-Earth.3dsx")
+# The ISO-derived ICON0.PNG is converted to SMDH by the user-ISO workflow.
+# Local builds may omit BEN10_SMDH_FILE and receive a generated fallback icon.
+set(BEN10_SMDH_FILE "" CACHE FILEPATH "SMDH generated from the selected ISO ICON0.PNG")
+if(BEN10_SMDH_FILE)
+  if(NOT EXISTS "${BEN10_SMDH_FILE}")
+    message(FATAL_ERROR "BEN10_SMDH_FILE does not exist: ${BEN10_SMDH_FILE}")
+  endif()
+  set(_ben10_smdh "${BEN10_SMDH_FILE}")
+else()
+  set(_ben10_smdh "${CMAKE_CURRENT_BINARY_DIR}/ben10.smdh")
+  ctr_generate_smdh(OUTPUT "${_ben10_smdh}"
+    NAME "Ben 10: Protector of Earth"
+    DESCRIPTION "Native PSP recompilation for New Nintendo 3DS"
+    AUTHOR "Ben10 PSP2CTR")
+endif()
+ctr_create_3dsx(ben10_native SMDH "${_ben10_smdh}" OUTPUT "Ben10-Protector-of-Earth.3dsx")
 
-# Optional CIA packaging. Requires a reviewed RSF and Project_CTR makerom.
-# This is deliberately not an ALL target: first-boot validation is a separate gate.
+# CIA packages the same ARM11 ELF as a native Home Menu application. It does
+# not forward to or search for an external 3DSX. The RSF grants only the
+# services/filesystem permissions used by this New 3DS XL port.
 set(BEN10_MAKEROM "" CACHE FILEPATH "Path to Project_CTR makerom executable")
-set(BEN10_RSF_FILE "" CACHE FILEPATH "Reviewed makerom RSF for this New 3DS application")
-set(BEN10_BANNER_FILE "" CACHE FILEPATH "Optional prebuilt BNR banner")
-set(BEN10_LOGO_FILE "" CACHE FILEPATH "Optional logo asset accepted by makerom")
+if(NOT BEN10_MAKEROM)
+  find_program(BEN10_MAKEROM_AUTO makerom
+    HINTS "$ENV{DEVKITPRO}/tools/bin" "$ENV{DEVKITPRO}/devkitARM/bin")
+  if(BEN10_MAKEROM_AUTO)
+    set(BEN10_MAKEROM "${BEN10_MAKEROM_AUTO}" CACHE FILEPATH "Path to Project_CTR makerom executable" FORCE)
+  endif()
+endif()
+set(BEN10_RSF_FILE "${CMAKE_CURRENT_SOURCE_DIR}/rsf/Ben10.rsf" CACHE FILEPATH "Reviewed makerom RSF for New Nintendo 3DS XL")
 set(BEN10_CIA_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/Ben10-Protector-of-Earth.cia" CACHE FILEPATH "CIA output path")
-if(BEN10_MAKEROM AND BEN10_RSF_FILE)
-  if(NOT EXISTS "${BEN10_MAKEROM}")
-    message(FATAL_ERROR "BEN10_MAKEROM does not exist: ${BEN10_MAKEROM}")
-  endif()
-  if(NOT EXISTS "${BEN10_RSF_FILE}")
-    message(FATAL_ERROR "BEN10_RSF_FILE does not exist: ${BEN10_RSF_FILE}")
-  endif()
+if(BEN10_MAKEROM AND EXISTS "${BEN10_RSF_FILE}")
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
-  set(_ben10_cia_args
-    --elf "$<TARGET_FILE:ben10_native>"
-    --smdh "${CMAKE_CURRENT_BINARY_DIR}/ben10.smdh"
-    --rsf "${BEN10_RSF_FILE}"
-    --makerom "${BEN10_MAKEROM}"
-    --output "${BEN10_CIA_OUTPUT}"
-  )
-  if(BEN10_BANNER_FILE)
-    list(APPEND _ben10_cia_args --banner "${BEN10_BANNER_FILE}")
-  endif()
-  if(BEN10_LOGO_FILE)
-    list(APPEND _ben10_cia_args --logo "${BEN10_LOGO_FILE}")
-  endif()
   add_custom_target(ben10_cia
-    COMMAND "${Python3_EXECUTABLE}" "${BEN10_ROOT}/tools/package_ben10_cia.py" ${_ben10_cia_args}
+    COMMAND "${Python3_EXECUTABLE}" "${BEN10_ROOT}/tools/package_ben10_cia.py"
+      --elf "$<TARGET_FILE:ben10_native>"
+      --smdh "${_ben10_smdh}"
+      --rsf "${BEN10_RSF_FILE}"
+      --makerom "${BEN10_MAKEROM}"
+      --output "${BEN10_CIA_OUTPUT}"
     DEPENDS ben10_native
     VERBATIM
-    COMMENT "Packaging Ben 10 ARM11 executable as CIA using the supplied RSF"
+    COMMENT "Packaging native Ben 10 ARM11 executable as installable CIA"
   )
 else()
-  message(STATUS "CIA target disabled: set BEN10_MAKEROM and BEN10_RSF_FILE to enable explicit packaging.")
+  message(STATUS "CIA target unavailable: Project_CTR makerom was not found. Install makerom and reconfigure.")
 endif()
