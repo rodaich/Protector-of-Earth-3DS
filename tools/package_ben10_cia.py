@@ -36,10 +36,10 @@ def main() -> int:
     if not makerom:
         p.error(f"makerom executable not found: {args.makerom}. Install Project_CTR makerom and pass --makerom.")
     args.output.parent.mkdir(parents=True,exist_ok=True)
-    version=args.major*1024+args.minor*16+args.micro
     cmd=[makerom,"-f","cia","-target","t","-exefslogo","-o",str(args.output.resolve()),
          "-elf",str(args.elf.resolve()),"-rsf",str(args.rsf.resolve()),
-         "-icon",str(args.smdh.resolve()),"-ver",str(version)]
+         "-icon",str(args.smdh.resolve()),
+         "-major",str(args.major),"-minor",str(args.minor),"-micro",str(args.micro)]
     if args.banner: cmd += ["-banner",str(args.banner.resolve())]
     if args.logo: cmd += ["-logo",str(args.logo.resolve())]
     print("Running makerom with the explicitly supplied RSF; review its service and filesystem permissions.")
