@@ -313,6 +313,27 @@ void write_boot_import_report(
     }
 }
 
+void write_runtime_event_report(const psprecomp::Runtime &runtime) {
+    if (FILE *file = std::fopen("sdmc:/3ds/ben10/boot-report.txt", "a")) {
+        std::fprintf(file, "\\n[runtime-events] count=%lu\\n",
+            static_cast<unsigned long>(runtime.events.size()));
+        for (const auto &event : runtime.events) {
+            if (event.type != "hle_hit" && event.type != "missing_hle" &&
+                event.type != "allegrex_break" && event.type != "unsupported_instruction" &&
+                event.type != "stop")
+                continue;
+            std::fprintf(file, "event=%s pc=0x%08lX thread=%ld detail=%s",
+                event.type.c_str(), static_cast<unsigned long>(event.pc),
+                static_cast<long>(event.thread), event.detail.c_str());
+            for (const auto &[key, value] : event.fields)
+                std::fprintf(file, " %s=0x%llX", key.c_str(),
+                    static_cast<unsigned long long>(value));
+            std::fputc('\\n', file);
+        }
+        std::fclose(file);
+    }
+}
+
 void wait_for_exit(const char *message) {
     std::printf("\n%s\n\nPress START to exit.\n", message);
     while (aptMainLoop()) {
@@ -374,6 +395,16 @@ int main() {
         const std::uint32_t entry = elf.runtime_entry(kLoadBase);
 
         psprecomp::Runtime runtime;
+        // Bounded hardware telemetry: resolved HLE calls, unresolved imports,
+        // and exact Allegrex BREAK sites are persisted after guest execution.
+        runtime.frontier_diagnostics = true;
+        runtime.event_budget = 768u;
+        runtime.event_type_limits["hle_hit"] = 256u;
+        runtime.event_type_limits["missing_hle"] = 128u;
+        runtime.event_type_limits["allegrex_break"] = 64u;
+        runtime.event_type_limits["unsupported_instruction"] = 64u;
+        runtime.event_type_limits["stop"] = 8u;
+        runtime.event_type_limits["guest_transfer"] = 0u;
         p3p3ds::KernelState kernel;
         NdspAudioOutput audio_output;
         const bool audio_ready = audio_output.initialize();
@@ -472,6 +503,7 @@ int main() {
         try { runtime.run(entry, ~0ull); }
         catch (const psprecomp::FrontierHalt &) {}
         if (frame_open) poe_ge_c3d_end_frame(&renderer);
+        write_runtime_event_report(runtime);
         std::printf("\nRuntime stopped: %s\n", runtime.stop_reason().c_str());
         write_boot_report("runtime-stopped", runtime.stop_reason().c_str(), &ge_context);
         const std::string audio_summary = std::string("ndsp_ready=") +
