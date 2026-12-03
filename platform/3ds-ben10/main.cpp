@@ -189,7 +189,7 @@ std::string find_iso() {
         try {
             auto candidate = std::make_shared<p3p3ds::vfs::IsoFileSystem>(entry.path().string());
             const auto boot = read_source(candidate->open("PSP_GAME/SYSDIR/BOOT.BIN"));
-            if (kExpectedBootSha256[0] == '\0' ||
+            if (kExpectedBootSha256[0] != '\0' &&
                 ben10::sha256_hex(boot) == kExpectedBootSha256) {
                 return entry.path().string();
             }
@@ -364,7 +364,7 @@ int main() {
         const auto boot_source = iso->open("PSP_GAME/SYSDIR/BOOT.BIN");
         const auto boot_bytes = read_source(boot_source);
         const std::string runtime_boot_sha256 = ben10::sha256_hex(boot_bytes);
-        if (kExpectedBootSha256[0] != '\0' && runtime_boot_sha256 != kExpectedBootSha256) {
+        if (runtime_boot_sha256 != kExpectedBootSha256) {
             throw std::runtime_error(
                 "BOOT.BIN SHA-256 mismatch: this 3DSX was recompiled from a different ISO. "
                 "Expected " + std::string(kExpectedBootSha256) + ", found " + runtime_boot_sha256 + ".");
