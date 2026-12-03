@@ -35,7 +35,7 @@ jobs:
           apt-get install -y --no-install-recommends p7zip-full python3 file ca-certificates curl
           command -v 7z
           command -v python3
-          command -v arm-none-eabi-g++
+          test -x "$DEVKITARM/bin/arm-none-eabi-g++"
 
       - name: Download, reassemble, and rebuild the ISO inside the repository workspace
         run: |
