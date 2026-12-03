@@ -362,6 +362,37 @@ def _find_cmake(devkitpro: Path) -> Path | None:
     )
 
 
+def _prepare_cmake_toolchain(devkitpro: Path, output: Path,
+                            windows_host: bool | None = None) -> Path:
+    """Prepare devkitPro CMake entry files for a native Windows CMake host."""
+    if windows_host is None:
+        windows_host = os.name == "nt"
+    original = devkitpro / "cmake" / "3DS.cmake"
+    if not windows_host:
+        return original
+    compatibility_dir = output / "build-3ds" / "host-compatible-devkitpro-cmake"
+    compatibility_dir.mkdir(parents=True, exist_ok=True)
+    for filename in ("3DS.cmake", "devkitARM.cmake", "dkp-initialize-path.cmake"):
+        source_file = devkitpro / "cmake" / filename
+        if not source_file.is_file():
+            raise BuilderError(f"devkitPro CMake entry file is missing: {source_file}")
+        shutil.copy2(source_file, compatibility_dir / filename)
+    init_file = compatibility_dir / "dkp-initialize-path.cmake"
+    init_text = init_file.read_text(encoding="utf-8")
+    guard_pattern = (
+        r"(?ms)^if\s*\(\s*CMAKE_HOST_WIN32\s*\)\s*"
+        r"message\s*\(\s*FATAL_ERROR[^\n]*msys2[^\n]*\)\s*"
+        r"endif\s*\(\s*\)\s*"
+    )
+    init_text, removed = re.subn(guard_pattern, "", init_text, count=1)
+    if removed != 1:
+        raise BuilderError(
+            "Não foi possível reconhecer com segurança a verificação MSYS2 "
+            "do dkp-initialize-path.cmake; o toolchain original foi preservado."
+        )
+    init_file.write_text(init_text, encoding="utf-8")
+    return compatibility_dir / "3DS.cmake"
+
 def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
                      load_base: str = DEFAULT_LOAD_BASE) -> dict[str, Any]:
     """Build the game-specific 3DSX from AOT generated from this exact ISO."""
@@ -380,31 +411,7 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
             "nem no PATH do Windows. Extraia o ZIP completo; não mova o executável sozinho."
         )
 
-    toolchain = devkitpro / "cmake" / "3DS.cmake"
-    # Official devkitPro rejects native Windows CMake in dkp-initialize-path.cmake.
-    # Stage a private copy of the three entry-point files and remove only that guard;
-    # DEVKITPRO and every compiler/library path continue to reference the real SDK.
-    if os.name == "nt":
-        compatibility_dir = output / "build-3ds" / "host-compatible-devkitpro-cmake"
-        compatibility_dir.mkdir(parents=True, exist_ok=True)
-        for filename in ("3DS.cmake", "devkitARM.cmake", "dkp-initialize-path.cmake"):
-            source_file = devkitpro / "cmake" / filename
-            if not source_file.is_file():
-                raise BuilderError(f"devkitPro CMake entry file is missing: {source_file}")
-            shutil.copy2(source_file, compatibility_dir / filename)
-        init_file = compatibility_dir / "dkp-initialize-path.cmake"
-        init_text = init_file.read_text(encoding="utf-8")
-        guard_pattern = (
-            r"(?ms)^if\s*\(\s*CMAKE_HOST_WIN32\s*\)\s*"
-            r"message\s*\(\s*FATAL_ERROR\s+"
-            r'"CMake must be installed and launched from msys2: pacman -S cmake"\s*\)\s*'
-            r"endif\s*\(\s*\)\s*"
-        )
-        init_text, removed = re.subn(guard_pattern, "", init_text, count=1)
-        if removed != 1:
-            raise BuilderError("Não foi possível reconhecer com segurança a verificação MSYS2 do dkp-initialize-path.cmake.")
-        init_file.write_text(init_text, encoding="utf-8")
-        toolchain = compatibility_dir / "3DS.cmake"
+    toolchain = _prepare_cmake_toolchain(devkitpro, output)
 
     # Fail early instead of letting a POSIX CMake silently prepend its
     # working directory to Windows-style paths.
