@@ -57,7 +57,11 @@ set(_old [=[            if (decoded.kind == psprecomp::OpcodeKind::Syscall ||
 ]=])
 set(_new [=[            if (decoded.kind == psprecomp::OpcodeKind::Break) {
                 const std::uint32_t break_code = (decoded.word >> 6u) & 0xFFFFFu;
-                body << "    rt.unsupported(" << psprecomp::hex32(pc) << "u, "
+                body << "    rt.diagnostic_pc = " << psprecomp::hex32(pc) << "u; "
+                     << "rt.event(\"allegrex_break\", {{\"code\", " << break_code
+                     << "u}, {\"word\", " << psprecomp::hex32(decoded.word)
+                     << "u}}, \"PSP exception-vector delivery is not implemented\"); "
+                     << "rt.unsupported(" << psprecomp::hex32(pc) << "u, "
                      << psprecomp::hex32(decoded.word) << "u, \"Allegrex BREAK exception code="
                      << break_code << " (PSP exception-vector dispatch not implemented)\"); return;\n";
                 break;
@@ -95,4 +99,36 @@ if(NOT _t MATCHES "Allegrex BREAK code 7 decode failed")
   set(_t "${_t_new}")
 endif()
 file(WRITE "${_tests}" "${_t}")
-message(STATUS "Applied Allegrex BREAK decode, exact fail-stop lowering and regression test")
+
+# Instrument both generated and dynamic HLE import paths. The runner enables
+# bounded Runtime events and writes them to boot-report.txt after guest stop.
+set(_runtime "${_root}/third_party/P3P3DS/recomp/PSPRecomp/src/runtime.cpp")
+file(READ "${_runtime}" _r)
+string(REPLACE "\r\n" "\n" _r "${_r}")
+set(_invoke_anchor [=[void Runtime::invoke_import(std::string_view library, std::uint32_t nid, AllegrexContext &ctx) {
+]=])
+set(_invoke_insert [=[void Runtime::invoke_import(std::string_view library, std::uint32_t nid, AllegrexContext &ctx) {
+    event("hle_hit", {{"nid", nid}, {"stub", ctx.pc}}, library);
+]=])
+if(NOT _r MATCHES "void Runtime::invoke_import\(std::string_view library, std::uint32_t nid, AllegrexContext &ctx\) \{[\r\n ]+event\(\"hle_hit\"")
+  string(REPLACE "${_invoke_anchor}" "${_invoke_insert}" _r_new "${_r}")
+  if(_r_new STREQUAL _r)
+    message(FATAL_ERROR "PSPRecomp dynamic HLE import entry changed; refusing instrumentation patch")
+  endif()
+  set(_r "${_r_new}")
+endif()
+set(_missing_anchor [=[        stop("Missing HLE import " + library_name + "::" + name);
+]=])
+set(_missing_insert [=[        event("missing_hle", {{"nid", nid}, {"stub", ctx.pc}}, library_name);
+        stop("Missing HLE import " + library_name + "::" + name);
+]=])
+if(NOT _r MATCHES "event\(\"missing_hle\"")
+  string(REPLACE "${_missing_anchor}" "${_missing_insert}" _r_new "${_r}")
+  if(_r_new STREQUAL _r)
+    message(FATAL_ERROR "PSPRecomp missing-HLE stop path changed; refusing instrumentation patch")
+  endif()
+  set(_r "${_r_new}")
+endif()
+file(WRITE "${_runtime}" "${_r}")
+
+message(STATUS "Applied Allegrex BREAK diagnostics and bounded HLE import instrumentation")
