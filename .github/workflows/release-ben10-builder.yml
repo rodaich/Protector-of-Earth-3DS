@@ -160,6 +160,15 @@ jobs:
           & "dist\toolchain\cmake\bin\cmake.exe" --version
           if ($LASTEXITCODE -ne 0) { throw "Portable CMake smoke test failed." }
 
+          # Bundle Ninja explicitly: without it CMake falls back to Visual Studio,
+          # which cannot drive the devkitARM GCC toolchain.
+          python -m pip install --disable-pip-version-check ninja
+          $ninjaCommand = Get-Command ninja.exe -ErrorAction Stop
+          New-Item -ItemType Directory -Force dist\toolchain\ninja | Out-Null
+          Copy-Item $ninjaCommand.Source dist\toolchain\ninja\ninja.exe
+          & "dist\toolchain\ninja\ninja.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw "Portable Ninja smoke test failed." }
+
           $env:DEVKITPRO = (Resolve-Path dist\toolchain\devkitPro).Path
           $env:DEVKITARM = Join-Path $env:DEVKITPRO "devkitARM"
           & "$env:DEVKITARM\bin\arm-none-eabi-gcc.exe" --version
