@@ -27,7 +27,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/ben10-input/parts"
           BASE="https://raw.githubusercontent.com/rodaich/beniso/main"
-          for i in $(seq -w 1 18); do
+          for i in $(seq -f "%03g" 1 18); do
             part="ULUS10307.7z.$i"
             url="$BASE/$part"
             echo "Downloading $part"
