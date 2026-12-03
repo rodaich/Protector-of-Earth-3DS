@@ -381,6 +381,31 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
         )
 
     toolchain = devkitpro / "cmake" / "3DS.cmake"
+    # Official devkitPro rejects native Windows CMake in dkp-initialize-path.cmake.
+    # Stage a private copy of the three entry-point files and remove only that guard;
+    # DEVKITPRO and every compiler/library path continue to reference the real SDK.
+    if os.name == "nt":
+        compatibility_dir = output / "build-3ds" / "host-compatible-devkitpro-cmake"
+        compatibility_dir.mkdir(parents=True, exist_ok=True)
+        for filename in ("3DS.cmake", "devkitARM.cmake", "dkp-initialize-path.cmake"):
+            source_file = devkitpro / "cmake" / filename
+            if not source_file.is_file():
+                raise BuilderError(f"devkitPro CMake entry file is missing: {source_file}")
+            shutil.copy2(source_file, compatibility_dir / filename)
+        init_file = compatibility_dir / "dkp-initialize-path.cmake"
+        init_text = init_file.read_text(encoding="utf-8")
+        guard_pattern = (
+            r"(?ms)^if\s*\(\s*CMAKE_HOST_WIN32\s*\)\s*"
+            r"message\s*\(\s*FATAL_ERROR\s+"
+            r'"CMake must be installed and launched from msys2: pacman -S cmake"\s*\)\s*'
+            r"endif\s*\(\s*\)\s*"
+        )
+        init_text, removed = re.subn(guard_pattern, "", init_text, count=1)
+        if removed != 1:
+            raise BuilderError("Não foi possível reconhecer com segurança a verificação MSYS2 do dkp-initialize-path.cmake.")
+        init_file.write_text(init_text, encoding="utf-8")
+        toolchain = compatibility_dir / "3DS.cmake"
+
     # Fail early instead of letting a POSIX CMake silently prepend its
     # working directory to Windows-style paths.
     import re
@@ -415,6 +440,8 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
         str(devkitpro / "tools" / "bin"),
         str(executable_dir / "toolchain" / "cmake" / "bin"),
         str(ROOT / "toolchain" / "cmake" / "bin"),
+        str(executable_dir / "toolchain" / "ninja"),
+        str(ROOT / "toolchain" / "ninja"),
         str(devkitpro / "msys2" / "mingw64" / "bin"),
         str(devkitpro / "msys2" / "usr" / "bin"),
         env.get("PATH", ""),
@@ -461,8 +488,11 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
         "-DCMAKE_BUILD_TYPE=Release",
     ]
     generator = None
-    if shutil.which("ninja", path=env["PATH"]) or (devkitpro / "msys2" / "mingw64" / "bin" / "ninja.exe").is_file():
+    ninja = shutil.which("ninja", path=env["PATH"])
+    if ninja:
         generator = "Ninja"
+    elif os.name == "nt":
+        raise BuilderError("Ninja não foi encontrado no pacote portátil (toolchain/ninja). O Builder não usará Visual Studio por engano.")
     elif (devkitpro / "msys2" / "mingw64" / "bin" / "mingw32-make.exe").is_file():
         generator = "MinGW Makefiles"
     elif (devkitpro / "msys2" / "usr" / "bin" / "make.exe").is_file():
