@@ -184,9 +184,25 @@ BREAK remains deliberately fail-stop. It is decoded as an Allegrex exception,
 not a branch or NOP, and its code/site are now retained in the report. The
 runtime does not yet model PSP CP0 exception state, EPC/Cause/Status or verified
 PSP exception-vector dispatch; claiming that BREAK is fully handled would be
-incorrect. The first hardware report will show whether any of the 28 static
-BREAK candidates are actually reached during boot and which exception codes
-occur.
+incorrect. The pinned reference audit (artifact from run 47027431502) resolves all 28
+candidates to the same instruction word `0x000001CD`, i.e. Allegrex
+`break 7`. Their PCs are:
+
+```
+0x088C7650
+0x088DA0AC 0x088DA10C 0x088DA1A8 0x088DA22C
+0x088DA28C 0x088DA30C 0x088DA374 0x088DA494
+0x088DA4F4 0x088DA66C 0x088DA6CC 0x088DA74C
+0x088DA7D0 0x088DA830 0x088DA8B0 0x088DA918
+0x088DAA38 0x088DAA98 0x088DABEC 0x088DAC44
+0x088DACDC 0x088DAD5C 0x088DADB4 0x088DAE2C
+0x088DAE90 0x088DAFC4 0x088DB02C
+```
+
+All 28 are classified as actionable code, not embedded data. The first
+hardware report will establish whether these sites are actually reached during
+boot and whether the runtime stop is caused by one of them. Their identical
+code value alone is not proof that they can be skipped safely.
 
 The 3DS build now retains the runtime event implementation by not defining
 `PSPRECOMP_NO_FRONTIER_DIAGNOSTICS`. This has diagnostic and code-size/runtime
