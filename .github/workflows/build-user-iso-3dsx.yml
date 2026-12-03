@@ -148,10 +148,18 @@ jobs:
             -DBEN10_EXPECTED_BOOT_SHA256="$USER_BOOT_SHA" \
             -DBEN10_LOAD_BASE=0x08804000 \
             -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/user-iso-native --target ben10_native --parallel 2
-          test -s build/user-iso-native/Ben10-Protector-of-Earth.3dsx
-          test -s build/user-iso-native/Ben10-Protector-of-Earth.elf
-          test -s build/user-iso-native/ben10.smdh
+          cmake --build build/user-iso-native --target ben10_native_3dsx --parallel 2
+          echo "Generated 3DS outputs:"
+          find build/user-iso-native -maxdepth 3 -type f \\( -name '*.3dsx' -o -name '*.elf' -o -name '*.smdh' \\) -printf '%p (%s bytes)\\n'
+          ELF="$(find build/user-iso-native -type f -name 'Ben10-Protector-of-Earth.elf' -print -quit)"
+          THREE_DSX="$(find build/user-iso-native -type f -name 'Ben10-Protector-of-Earth.3dsx' -print -quit)"
+          SMDH="$(find build/user-iso-native -type f -name 'ben10.smdh' -print -quit)"
+          test -n "$ELF" && test -s "$ELF" || { echo "::error::Native ELF was not generated"; exit 1; }
+          test -n "$THREE_DSX" && test -s "$THREE_DSX" || { echo "::error::3DSX packaging target completed without producing a .3dsx file"; exit 1; }
+          test -n "$SMDH" && test -s "$SMDH" || { echo "::error::SMDH metadata was not generated"; exit 1; }
+          echo "3DSX_OUTPUT=$THREE_DSX" >> "$GITHUB_ENV"
+          echo "ELF_OUTPUT=$ELF" >> "$GITHUB_ENV"
+          echo "SMDH_OUTPUT=$SMDH" >> "$GITHUB_ENV"
 
       - name: Write complete build diagnostic
         if: always()
@@ -168,7 +176,7 @@ jobs:
             "load_base": "0x08804000",
             "aot_dir": "build/user-iso-aot",
             "native_build_dir": "build/user-iso-native",
-            "note": "ISO is reconstructed only in the ephemeral Actions workspace and is not committed. Successful CI compilation does not prove console boot or gameplay."
+            "note": "ISO is reconstructed inside the repository build workspace and is not published. Successful CI compilation does not prove console boot or gameplay."
           }
           pathlib.Path("build/user-iso-report/USER-ISO-BUILD-DIAGNOSTIC.json").write_text(json.dumps(report, indent=2) + "\n")
           PY
@@ -179,9 +187,9 @@ jobs:
         with:
           name: Ben10-user-ISO-native-build
           path: |
-            build/user-iso-native/Ben10-Protector-of-Earth.3dsx
-            build/user-iso-native/Ben10-Protector-of-Earth.elf
-            build/user-iso-native/ben10.smdh
+            build/user-iso-native/**/*.3dsx
+            build/user-iso-native/**/*.elf
+            build/user-iso-native/**/*.smdh
             build/user-iso-report/USER-ISO-BUILD-DIAGNOSTIC.json
           if-no-files-found: warn
           retention-days: 14
