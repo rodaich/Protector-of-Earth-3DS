@@ -158,7 +158,9 @@ class Ben10BuilderTests(unittest.TestCase):
             (devkit / "cmake").mkdir(parents=True)
             (devkit / "cmake" / "3DS.cmake").write_text("# toolchain")
             (devkit / "cmake" / "devkitARM.cmake").write_text("# toolchain")
-            (devkit / "cmake" / "dkp-initialize-path.cmake").write_text("# init")
+            (devkit / "cmake" / "dkp-initialize-path.cmake").write_text(
+                'if(CMAKE_HOST_WIN32)\n\tmessage(FATAL_ERROR "CMake must be installed and launched from msys2: pacman -S cmake")\nendif()\n'
+            )
             (devkit / "devkitARM").mkdir()
             source = root / "source"
             (source / "platform" / "3ds-ben10").mkdir(parents=True)
@@ -225,7 +227,9 @@ class Ben10BuilderTests(unittest.TestCase):
             (devkit / "cmake").mkdir(parents=True)
             (devkit / "cmake" / "3DS.cmake").write_text("# toolchain")
             (devkit / "cmake" / "devkitARM.cmake").write_text("# toolchain")
-            (devkit / "cmake" / "dkp-initialize-path.cmake").write_text("# init")
+            (devkit / "cmake" / "dkp-initialize-path.cmake").write_text(
+                'if(CMAKE_HOST_WIN32)\n\tmessage(FATAL_ERROR "CMake must be installed and launched from msys2: pacman -S cmake")\nendif()\n'
+            )
             (devkit / "devkitARM" / "bin").mkdir(parents=True)
             (devkit / "devkitARM" / "bin" / "arm-none-eabi-gcc").write_text("compiler")
             cmake = root / "cmake.exe"
