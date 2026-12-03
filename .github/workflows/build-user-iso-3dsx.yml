@@ -1,4 +1,4 @@
-name: Rebuild user ISO, generate AOT, and compile native 3DSX
+name: Rebuild user ISO, generate AOT, compile native 3DSX and CIA
 
 on:
   workflow_dispatch:
@@ -32,10 +32,26 @@ jobs:
           set -eu
           dkp-pacman -S --needed --noconfirm 3ds-dev
           apt-get update
-          apt-get install -y --no-install-recommends p7zip-full python3 file ca-certificates curl
+          apt-get install -y --no-install-recommends p7zip-full python3 file ca-certificates curl build-essential git
           command -v 7z
           command -v python3
           test -x "$DEVKITARM/bin/arm-none-eabi-g++"
+
+      - name: Build Project_CTR makerom and locate SMDH tooling
+        run: |
+          set -eu
+          git clone --depth 1 https://github.com/3DSGuy/Project_CTR.git "$RUNNER_TEMP/Project_CTR"
+          make -C "$RUNNER_TEMP/Project_CTR"
+          MAKEROM="$(find "$RUNNER_TEMP/Project_CTR" -type f -name makerom -perm -111 -print -quit)"
+          test -n "$MAKEROM" && test -x "$MAKEROM" || { echo "::error::Project_CTR makerom build did not produce an executable"; exit 1; }
+          SMDHTOOL="$(command -v smdhtool || find "$DEVKITPRO" -type f -name smdhtool -perm -111 -print -quit)"
+          test -n "$SMDHTOOL" && test -x "$SMDHTOOL" || { echo "::error::devkitPro smdhtool was not found"; exit 1; }
+          echo "BEN10_MAKEROM=$MAKEROM" >> "$GITHUB_ENV"
+          echo "BEN10_SMDHTOOL=$SMDHTOOL" >> "$GITHUB_ENV"
+          "$MAKEROM" --help >/dev/null 2>&1 || true
+          "$SMDHTOOL" --help >/dev/null 2>&1 || true
+          echo "makerom: $MAKEROM"
+          echo "smdhtool: $SMDHTOOL"
 
       - name: Download, reassemble, and rebuild the ISO inside the repository workspace
         run: |
@@ -87,9 +103,11 @@ jobs:
           set -eu
           ISO_FILES="$GITHUB_WORKSPACE/build/user-iso-input/iso-files"
           mkdir -p "$ISO_FILES"
-          7z x "$USER_ISO" 'PSP_GAME/SYSDIR/BOOT.BIN' 'PSP_GAME/PARAM.SFO' -o"$ISO_FILES" -y
+          7z x "$USER_ISO" 'PSP_GAME/SYSDIR/BOOT.BIN' 'PSP_GAME/PARAM.SFO' 'PSP_GAME/ICON0.PNG' -o"$ISO_FILES" -y
           BOOT="$ISO_FILES/PSP_GAME/SYSDIR/BOOT.BIN"
           SFO="$ISO_FILES/PSP_GAME/PARAM.SFO"
+          ICON0="$ISO_FILES/PSP_GAME/ICON0.PNG"
+          test -s "$ICON0" || { echo "::error::PSP_GAME/ICON0.PNG missing; cannot generate original game icon"; exit 1; }
           test -s "$BOOT" || { echo "::error::BOOT.BIN missing from rebuilt ISO"; exit 1; }
           test -s "$SFO" || { echo "::error::PARAM.SFO missing from rebuilt ISO"; exit 1; }
           python3 - "$SFO" <<'PY'
@@ -139,7 +157,19 @@ jobs:
           test "$UNIT_COUNT" -gt 0
           echo "AOT generated translation units: $UNIT_COUNT"
 
-      - name: Compile native ARM11 3DSX for this ISO executable hash
+      - name: Generate Home Menu metadata from the original PSP ICON0.PNG
+        run: |
+          set -eu
+          mkdir -p build/user-iso-native
+          ICON0="$PWD/build/user-iso-input/iso-files/PSP_GAME/ICON0.PNG"
+          SMDH="$PWD/build/user-iso-native/ben10.smdh"
+          "$BEN10_SMDHTOOL" --create "Ben 10: Protector of Earth" \
+            "Native PSP recompilation for New Nintendo 3DS" \
+            "Ben10 PSP2CTR" "$ICON0" "$SMDH"
+          test -s "$SMDH" || { echo "::error::SMDH creation failed"; exit 1; }
+          echo "SMDH_OUTPUT=$SMDH" >> "$GITHUB_ENV"
+
+      - name: Compile native ARM11 3DSX and installable CIA for this ISO
         run: |
           set -eu
           cmake -S platform/3ds-ben10 -B build/user-iso-native \
@@ -147,23 +177,22 @@ jobs:
             -DBEN10_AOT_DIR="$PWD/build/user-iso-aot" \
             -DBEN10_EXPECTED_BOOT_SHA256="$USER_BOOT_SHA" \
             -DBEN10_LOAD_BASE=0x08804000 \
+            -DBEN10_SMDH_FILE="$SMDH_OUTPUT" \
+            -DBEN10_MAKEROM="$BEN10_MAKEROM" \
             -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/user-iso-native --target ben10_native_3dsx --parallel 2
-          echo "Generated 3DSX files:"
-          find build/user-iso-native -type f -name '*.3dsx' -print
-          echo "Generated ELF files:"
-          find build/user-iso-native -type f -name '*.elf' -print
-          echo "Generated SMDH files:"
-          find build/user-iso-native -type f -name '*.smdh' -print
+          cmake --build build/user-iso-native --target ben10_native_3dsx ben10_cia --parallel 2
           ELF="$(find build/user-iso-native -type f -name 'Ben10-Protector-of-Earth.elf' -print -quit)"
           THREE_DSX="$(find build/user-iso-native -type f -name 'Ben10-Protector-of-Earth.3dsx' -print -quit)"
-          SMDH="$(find build/user-iso-native -type f -name 'ben10.smdh' -print -quit)"
+          CIA="$(find build/user-iso-native -type f -name 'Ben10-Protector-of-Earth.cia' -print -quit)"
           test -n "$ELF" && test -s "$ELF" || { echo "::error::Native ELF was not generated"; exit 1; }
           test -n "$THREE_DSX" && test -s "$THREE_DSX" || { echo "::error::3DSX packaging target completed without producing a .3dsx file"; exit 1; }
-          test -n "$SMDH" && test -s "$SMDH" || { echo "::error::SMDH metadata was not generated"; exit 1; }
+          test -n "$CIA" && test -s "$CIA" || { echo "::error::Native CIA packaging target completed without producing a .cia file"; exit 1; }
           echo "3DSX_OUTPUT=$THREE_DSX" >> "$GITHUB_ENV"
           echo "ELF_OUTPUT=$ELF" >> "$GITHUB_ENV"
-          echo "SMDH_OUTPUT=$SMDH" >> "$GITHUB_ENV"
+          echo "CIA_OUTPUT=$CIA" >> "$GITHUB_ENV"
+          echo "Home Menu icon source: PSP_GAME/ICON0.PNG"
+          echo "Title ID: 000400000B10B100 (New 3DS XL profile)"
+          ls -lh "$THREE_DSX" "$CIA" "$ELF" "$SMDH_OUTPUT"
 
       - name: Write complete build diagnostic
         if: always()
@@ -194,6 +223,7 @@ jobs:
             build/user-iso-native/**/*.3dsx
             build/user-iso-native/**/*.elf
             build/user-iso-native/**/*.smdh
+            build/user-iso-native/**/*.cia
             build/user-iso-report/USER-ISO-BUILD-DIAGNOSTIC.json
           if-no-files-found: warn
           retention-days: 14
