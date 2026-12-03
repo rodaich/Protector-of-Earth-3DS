@@ -154,7 +154,7 @@ jobs:
           retention-days: 14
       - name: Compile and link reference Ben 10 AOT with ARM11 runtime and Citro3D
         run: |
-          cmake -S platform/3ds-ben10 -B build/ben10-native -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake -DBEN10_AOT_DIR=$PWD/build/ben10-aot -DBEN10_LOAD_BASE=0x08804000 -DCMAKE_BUILD_TYPE=Release
+          cmake -S platform/3ds-ben10 -B build/ben10-native -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake -DBEN10_AOT_DIR=$PWD/build/ben10-aot -DBEN10_EXPECTED_BOOT_SHA256=054be091039b35e2418dcbf767aab1a5b4ed755d286b2184c7c7d016f0398cee -DBEN10_LOAD_BASE=0x08804000 -DCMAKE_BUILD_TYPE=Release
           cmake --build build/ben10-native --target ben10_native_3dsx --parallel 2
       - name: Confirm native 3DSX, ELF, and SMDH exist
         run: |
