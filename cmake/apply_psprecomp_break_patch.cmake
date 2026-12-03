@@ -104,7 +104,7 @@ file(WRITE "${_tests}" "${_t}")
 # bounded Runtime events and writes them to boot-report.txt after guest stop.
 set(_runtime "${_root}/third_party/P3P3DS/recomp/PSPRecomp/src/runtime.cpp")
 file(READ "${_runtime}" _r)
-string(REPLACE "\\r\\n" "\\n" _r "${_r}")
+string(REPLACE "\r\n" "\n" _r "${_r}")
 set(_invoke_anchor [=[void Runtime::invoke_import(std::string_view library, std::uint32_t nid, AllegrexContext &ctx) {
 ]=])
 set(_invoke_insert [=[void Runtime::invoke_import(std::string_view library, std::uint32_t nid, AllegrexContext &ctx) {
