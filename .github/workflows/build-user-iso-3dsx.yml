@@ -2,6 +2,11 @@ name: Build native 3DSX from user ISO in beniso
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - builder/ben10-native-builder
+    paths:
+      - .github/workflows/build-user-iso-3dsx.yml
 
 permissions:
   contents: read
