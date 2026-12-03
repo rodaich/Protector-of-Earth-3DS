@@ -36,9 +36,10 @@ jobs:
           set -eu
           dkp-pacman -S --needed --noconfirm 3ds-dev
           apt-get update
-          apt-get install -y --no-install-recommends p7zip-full python3 python3-pil file ca-certificates curl build-essential git cmake ffmpeg
+          apt-get install -y --no-install-recommends p7zip-full python3 python3-pip python3-pil file ca-certificates curl build-essential git cmake ffmpeg
           command -v 7z
           command -v python3
+          python3 -m pip --version
           test -x "$DEVKITARM/bin/arm-none-eabi-g++"
 
       - name: Build Project_CTR makerom and locate SMDH tooling
