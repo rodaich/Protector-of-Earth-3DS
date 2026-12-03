@@ -18,7 +18,7 @@ if(BEN10_EXPECTED_BOOT_SHA256)
      NOT BEN10_EXPECTED_BOOT_SHA256 MATCHES "^[0-9a-fA-F]+$")
     message(FATAL_ERROR "BEN10_EXPECTED_BOOT_SHA256 must be exactly 64 hexadecimal characters")
   endif()
-elseif(BEN10_AOT_SOURCES OR NOT BEN10_ALLOW_EMPTY_AOT_FOR_CI)
+elseif(NOT BEN10_ALLOW_EMPTY_AOT_FOR_CI)
   message(FATAL_ERROR
     "A game 3DSX requires BEN10_EXPECTED_BOOT_SHA256 from the exact BOOT.BIN used for AOT. "
     "Only the explicitly empty CI compile-check may omit it.")
@@ -38,6 +38,11 @@ if(NOT BEN10_AOT_SOURCES AND NOT BEN10_ALLOW_EMPTY_AOT_FOR_CI)
 endif()
 if(BEN10_ALLOW_EMPTY_AOT_FOR_CI AND NOT BEN10_AOT_SOURCES)
   message(WARNING "Building a compile-only runner with no game AOT; this artifact cannot boot Ben 10.")
+endif()
+if(NOT BEN10_EXPECTED_BOOT_SHA256 AND BEN10_AOT_SOURCES)
+  message(FATAL_ERROR
+    "Generated game AOT is present but BEN10_EXPECTED_BOOT_SHA256 is empty. "
+    "Refusing to produce a 3DSX that can run against an unrelated ISO.")
 endif()
 list(APPEND BEN10_AOT_SOURCES "${BEN10_AOT_DIR}/generated_registry.cpp")
 
