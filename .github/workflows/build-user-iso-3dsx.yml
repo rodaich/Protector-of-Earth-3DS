@@ -149,8 +149,12 @@ jobs:
             -DBEN10_LOAD_BASE=0x08804000 \
             -DCMAKE_BUILD_TYPE=Release
           cmake --build build/user-iso-native --target ben10_native_3dsx --parallel 2
-          echo "Generated 3DS outputs:"
-          find build/user-iso-native -maxdepth 3 -type f \\( -name '*.3dsx' -o -name '*.elf' -o -name '*.smdh' \\) -printf '%p (%s bytes)\\n'
+          echo "Generated 3DSX files:"
+          find build/user-iso-native -type f -name '*.3dsx' -print
+          echo "Generated ELF files:"
+          find build/user-iso-native -type f -name '*.elf' -print
+          echo "Generated SMDH files:"
+          find build/user-iso-native -type f -name '*.smdh' -print
           ELF="$(find build/user-iso-native -type f -name 'Ben10-Protector-of-Earth.elf' -print -quit)"
           THREE_DSX="$(find build/user-iso-native -type f -name 'Ben10-Protector-of-Earth.3dsx' -print -quit)"
           SMDH="$(find build/user-iso-native -type f -name 'ben10.smdh' -print -quit)"
