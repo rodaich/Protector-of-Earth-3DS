@@ -36,7 +36,7 @@ jobs:
           set -eu
           dkp-pacman -S --needed --noconfirm 3ds-dev
           apt-get update
-          apt-get install -y --no-install-recommends p7zip-full python3 python3-pil file ca-certificates curl build-essential git cmake
+          apt-get install -y --no-install-recommends p7zip-full python3 python3-pil file ca-certificates curl build-essential git cmake ffmpeg
           command -v 7z
           command -v python3
           test -x "$DEVKITARM/bin/arm-none-eabi-g++"
@@ -62,6 +62,10 @@ jobs:
           BANNERTOOL="$RUNNER_TEMP/3ds-bannertool/build/bannertool"
           test -x "$BANNERTOOL"
           echo "BEN10_BANNERTOOL=$BANNERTOOL" >> "$GITHUB_ENV"
+          git clone https://github.com/skyfloogle/pycgfx.git "$RUNNER_TEMP/pycgfx"
+          git -C "$RUNNER_TEMP/pycgfx" checkout 1f78850086f3a77c41e07162e842f97a5bf3c18a
+          python3 -m pip install --break-system-packages gltflib pillow trimesh
+          echo "BEN10_PYCGFX=$RUNNER_TEMP/pycgfx/main.py" >> "$GITHUB_ENV"
 
       - name: Download, reassemble, and rebuild the ISO inside the repository workspace
         run: |
@@ -167,17 +171,15 @@ jobs:
           test "$UNIT_COUNT" -gt 0
           echo "AOT generated translation units: $UNIT_COUNT"
 
-      - name: Generate Home Menu metadata from the original PSP ICON0.PNG
+      - name: Generate 3D Extended Banner and extract game music
         run: |
           set -eu
           mkdir -p build/user-iso-native
           ICON0="$PWD/build/user-iso-input/iso-files/PSP_GAME/ICON0.PNG"
           ICON48="$PWD/build/user-iso-native/ben10-icon-48.png"
           SMDH="$PWD/build/user-iso-native/ben10.smdh"
-          BANNER_PNG="$PWD/build/user-iso-native/ben10-banner.png"
-          BANNER_WAV="$PWD/build/user-iso-native/ben10-banner.wav"
           BANNER_BIN="$PWD/build/user-iso-native/ben10-banner.bin"
-          python3 - "$ICON0" "$ICON48" "$BANNER_PNG" <<'PY'
+          python3 - "$ICON0" "$ICON48" <<'PY'
           from PIL import Image
           import sys
           source = Image.open(sys.argv[1]).convert("RGBA")
@@ -185,32 +187,19 @@ jobs:
           canvas = Image.new("RGBA", (48, 48), (0, 0, 0, 0))
           canvas.alpha_composite(source, ((48-source.width)//2, (48-source.height)//2))
           canvas.save(sys.argv[2], format="PNG")
-          banner = Image.new("RGBA", (256, 128), (12, 18, 34, 255))
-          art = Image.open(sys.argv[1]).convert("RGBA")
-          art.thumbnail((112, 112), Image.Resampling.LANCZOS)
-          banner.alpha_composite(art, (8, (128-art.height)//2))
-          from PIL import ImageDraw
-          draw = ImageDraw.Draw(banner)
-          draw.text((132, 36), "BEN 10", fill=(255, 255, 255, 255), stroke_width=1)
-          draw.text((132, 58), "PROTECTOR OF EARTH", fill=(190, 220, 255, 255))
-          banner.convert("RGB").save(sys.argv[3], format="PNG")
           PY
-          python3 - "$BANNER_WAV" <<PY
-          import sys, wave
-          with wave.open(sys.argv[1], "wb") as out:
-              out.setnchannels(1)
-              out.setsampwidth(2)
-              out.setframerate(22050)
-              out.writeframes(bytes(2 * 22050))
-          PY
-          "$BEN10_SMDHTOOL" --create "Ben 10: Protector of Earth" \
-            "Native PSP recompilation for New Nintendo 3DS" \
-            "Ben10 PSP2CTR" "$ICON48" "$SMDH"
-          "$BEN10_BANNERTOOL" makebanner -i "$BANNER_PNG" -a "$BANNER_WAV" -o "$BANNER_BIN"
-          test -s "$BANNER_BIN" || { echo "::error::3DS banner generation failed"; exit 1; }
-          test -s "$SMDH" || { echo "::error::SMDH creation failed"; exit 1; }
+          "$BEN10_BANNERTOOL" makesmdh -s "Ben 10" -l "Ben 10: Protector of Earth" \
+            -p "Ben10 PSP2CTR" -f "visible,allow3d,recordusage,extendedbanner" \
+            -i "$ICON48" -o "$SMDH"
+          python3 tools/prepare_ben10_banner.py \
+            --game-dir "$PWD/build/user-iso-input/iso-files/PSP_GAME/USRDIR" \
+            --out-dir "$PWD/build/user-iso-native" \
+            --pycgfx "$BEN10_PYCGFX"
+          "$BEN10_BANNERTOOL" makebanner -ci "$PWD/build/user-iso-native/ben10-banner.cgfx" \
+            -a "$PWD/build/user-iso-native/ben10-banner-music.wav" -o "$BANNER_BIN"
+          test -s "$BANNER_BIN" || { echo "::error::3D extended banner generation failed"; exit 1; }
+          test -s "$SMDH" || { echo "::error::Extended-banner SMDH creation failed"; exit 1; }
           echo "SMDH_OUTPUT=$SMDH" >> "$GITHUB_ENV"
-
       - name: Compile native ARM11 3DSX and installable CIA for this ISO
         run: |
           set -eu
@@ -235,7 +224,9 @@ jobs:
           echo "CIA_OUTPUT=$CIA" >> "$GITHUB_ENV"
           echo "Home Menu icon source: PSP_GAME/ICON0.PNG"
           echo "Title ID: 000400000B10B100 (New 3DS XL profile)"
-          ls -lh "$THREE_DSX" "$CIA" "$ELF" "$SMDH_OUTPUT"
+          ls -lh "$THREE_DSX" "$CIA" "$ELF" "$SMDH_OUTPUT" \
+            build/user-iso-native/ben10-banner.bin build/user-iso-native/ben10-banner.cgfx \
+            build/user-iso-native/ben10-banner-music.wav
 
       - name: Write complete build diagnostic
         if: always()
@@ -252,6 +243,7 @@ jobs:
             "load_base": "0x08804000",
             "aot_dir": "build/user-iso-aot",
             "native_build_dir": "build/user-iso-native",
+            "banner_source_report": "build/user-iso-native/banner-source-report.json",
             "note": "ISO is reconstructed inside the repository build workspace and is not published. Successful CI compilation does not prove console boot or gameplay."
           }
           pathlib.Path("build/user-iso-report/USER-ISO-BUILD-DIAGNOSTIC.json").write_text(json.dumps(report, indent=2) + "\n")
@@ -267,6 +259,7 @@ jobs:
             build/user-iso-native/**/*.elf
             build/user-iso-native/**/*.smdh
             build/user-iso-native/**/*.bin
+            build/user-iso-native/banner-source-report.json
             build/user-iso-native/**/*.cia
             build/user-iso-report/USER-ISO-BUILD-DIAGNOSTIC.json
           if-no-files-found: warn
