@@ -132,7 +132,7 @@ jobs:
           PSP_RECOMP="$(find build/host -type f -name psp_recomp -perm -111 | head -n 1)"
           test -n "$PSP_RECOMP"
           mkdir -p build/user-iso-aot
-          "$PSP_RECOMP" "$USER_BOOT" --auto "$PWD/build/user-iso-aot" 0x08804000 16384 --no-transfer-records
+          "$PSP_RECOMP" "$USER_BOOT" --auto "$PWD/build/user-iso-aot" 0x08804000 16384
           test -s build/user-iso-aot/generated_registry.cpp
           test -s build/user-iso-aot/generated_units.hpp
           UNIT_COUNT="$(find build/user-iso-aot -maxdepth 1 -name 'generated_unit_*.cpp' | wc -l)"
@@ -148,7 +148,7 @@ jobs:
             -DBEN10_EXPECTED_BOOT_SHA256="$USER_BOOT_SHA" \
             -DBEN10_LOAD_BASE=0x08804000 \
             -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/user-iso-native --target ben10_native_3dsx --parallel 2
+          cmake --build build/user-iso-native --target ben10_native --parallel 2
           test -s build/user-iso-native/Ben10-Protector-of-Earth.3dsx
           test -s build/user-iso-native/Ben10-Protector-of-Earth.elf
           test -s build/user-iso-native/ben10.smdh
