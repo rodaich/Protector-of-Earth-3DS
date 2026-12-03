@@ -18,6 +18,10 @@ if(BEN10_EXPECTED_BOOT_SHA256)
      NOT BEN10_EXPECTED_BOOT_SHA256 MATCHES "^[0-9a-fA-F]+$")
     message(FATAL_ERROR "BEN10_EXPECTED_BOOT_SHA256 must be exactly 64 hexadecimal characters")
   endif()
+elseif(BEN10_AOT_SOURCES OR NOT BEN10_ALLOW_EMPTY_AOT_FOR_CI)
+  message(FATAL_ERROR
+    "A game 3DSX requires BEN10_EXPECTED_BOOT_SHA256 from the exact BOOT.BIN used for AOT. "
+    "Only the explicitly empty CI compile-check may omit it.")
 endif()
 set(BEN10_LOAD_BASE "0x08804000" CACHE STRING "PSP PRX load base; must match PSPRecomp AOT generation")
 set(BEN10_AOT_OPT "-Os -fno-gcse -fno-schedule-insns -fno-schedule-insns2" CACHE STRING "AOT optimization flags")
