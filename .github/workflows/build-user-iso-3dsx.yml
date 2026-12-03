@@ -14,7 +14,7 @@ on:
       - .github/workflows/build-user-iso-3dsx.yml
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ben10-user-iso-native-build
@@ -65,7 +65,9 @@ jobs:
           echo "BEN10_BANNERTOOL=$BANNERTOOL" >> "$GITHUB_ENV"
           git clone https://github.com/skyfloogle/pycgfx.git "$RUNNER_TEMP/pycgfx"
           git -C "$RUNNER_TEMP/pycgfx" checkout 1f78850086f3a77c41e07162e842f97a5bf3c18a
-          python3 -m pip install --break-system-packages gltflib pillow trimesh
+          # trimesh uses scipy's sparse adjacency routines when exporting GLB vertex colors.
+          python3 -m pip install --break-system-packages gltflib pillow trimesh scipy
+          python3 -c "import gltflib, PIL, trimesh, scipy; print('Banner dependencies OK; scipy', scipy.__version__)"
           echo "BEN10_PYCGFX=$RUNNER_TEMP/pycgfx/main.py" >> "$GITHUB_ENV"
 
       - name: Download, reassemble, and rebuild the ISO inside the repository workspace
@@ -76,31 +78,22 @@ jobs:
           EXTRACT_DIR="$INPUT_DIR/archive-extracted"
           mkdir -p "$PARTS_DIR" "$EXTRACT_DIR"
           BASE="https://raw.githubusercontent.com/rodaich/beniso/main"
-
-          # Download every numbered volume explicitly, then concatenate in numeric order.
           for i in $(seq -f "%03g" 1 18); do
             part="ULUS10307.7z.$i"
             echo "::group::Downloading $part"
-            curl --fail --location --retry 4 --retry-all-errors --connect-timeout 30 \
-              --output "$PARTS_DIR/$part" "$BASE/$part"
+            curl --fail --location --retry 4 --retry-all-errors --connect-timeout 30 --output "$PARTS_DIR/$part" "$BASE/$part"
             test -s "$PARTS_DIR/$part"
             echo "Downloaded $(stat -c %s "$PARTS_DIR/$part") bytes"
             echo "::endgroup::"
           done
-
           PART_COUNT="$(find "$PARTS_DIR" -maxdepth 1 -type f -name 'ULUS10307.7z.[0-9][0-9][0-9]' | wc -l)"
           test "$PART_COUNT" -eq 18 || { echo "::error::Expected 18 archive volumes, found $PART_COUNT"; exit 1; }
-
           ARCHIVE="$INPUT_DIR/ULUS10307.7z"
           : > "$ARCHIVE"
-          for i in $(seq -f "%03g" 1 18); do
-            cat "$PARTS_DIR/ULUS10307.7z.$i" >> "$ARCHIVE"
-          done
+          for i in $(seq -f "%03g" 1 18); do cat "$PARTS_DIR/ULUS10307.7z.$i" >> "$ARCHIVE"; done
           test "$(stat -c %s "$ARCHIVE")" -gt 400000000
-          echo "Reassembled archive: $ARCHIVE ($(stat -c %s "$ARCHIVE") bytes)"
           7z t "$ARCHIVE"
           7z x "$ARCHIVE" -o"$EXTRACT_DIR" -y
-
           ISO_SOURCE="$(find "$EXTRACT_DIR" -type f -iname '*.iso' -print -quit)"
           test -n "$ISO_SOURCE" || { echo "::error::No ISO found in reassembled archive"; exit 1; }
           ISO="$INPUT_DIR/ULUS10307.iso"
@@ -111,31 +104,28 @@ jobs:
           ISO_SHA="$(sha256sum "$ISO" | cut -d ' ' -f1)"
           echo "USER_ISO_SHA=$ISO_SHA" >> "$GITHUB_ENV"
           echo "Rebuilt ISO SHA-256: $ISO_SHA"
-          echo "ISO reconstructed inside repository workspace: $ISO"
 
       - name: Validate rebuilt ISO and extract the exact PSP executable
         run: |
           set -eu
           ISO_FILES="$GITHUB_WORKSPACE/build/user-iso-input/iso-files"
           mkdir -p "$ISO_FILES"
-          7z x "$USER_ISO" 'PSP_GAME/SYSDIR/BOOT.BIN' 'PSP_GAME/PARAM.SFO' 'PSP_GAME/ICON0.PNG' -o"$ISO_FILES" -y
+          7z x "$USER_ISO" 'PSP_GAME/SYSDIR/BOOT.BIN' 'PSP_GAME/PARAM.SFO' 'PSP_GAME/ICON0.PNG' 'PSP_GAME/USRDIR/*' -o"$ISO_FILES" -y
           BOOT="$ISO_FILES/PSP_GAME/SYSDIR/BOOT.BIN"
           SFO="$ISO_FILES/PSP_GAME/PARAM.SFO"
           ICON0="$ISO_FILES/PSP_GAME/ICON0.PNG"
-          test -s "$ICON0" || { echo "::error::PSP_GAME/ICON0.PNG missing; cannot generate original game icon"; exit 1; }
-          test -s "$BOOT" || { echo "::error::BOOT.BIN missing from rebuilt ISO"; exit 1; }
-          test -s "$SFO" || { echo "::error::PARAM.SFO missing from rebuilt ISO"; exit 1; }
+          test -s "$ICON0" || { echo "::error::PSP_GAME/ICON0.PNG missing"; exit 1; }
+          test -s "$BOOT" || { echo "::error::BOOT.BIN missing"; exit 1; }
+          test -s "$SFO" || { echo "::error::PARAM.SFO missing"; exit 1; }
           python3 - "$SFO" <<'PY'
           import struct, sys
           b = open(sys.argv[1], "rb").read()
-          if len(b) < 20 or b[:4] != b"\0PSF":
-              raise SystemExit("Invalid PARAM.SFO header")
+          if len(b) < 20 or b[:4] != b"\0PSF": raise SystemExit("Invalid PARAM.SFO header")
           key_start, data_start, count = struct.unpack_from("<III", b, 8)
           disc_id = None
           for i in range(count):
               off = 20 + i * 16
-              if off + 16 > len(b):
-                  raise SystemExit("Truncated PARAM.SFO index")
+              if off + 16 > len(b): raise SystemExit("Truncated PARAM.SFO index")
               key_off, fmt, length, max_len, data_off = struct.unpack_from("<HHIII", b, off)
               ks = key_start + key_off
               ds = data_start + data_off
@@ -144,8 +134,7 @@ jobs:
                   disc_id = b[ds:ds+length].split(b"\0", 1)[0].decode("ascii", "replace")
                   break
           print("DISC_ID:", disc_id)
-          if disc_id != "ULUS10307":
-              raise SystemExit("Wrong game: expected DISC_ID ULUS10307")
+          if disc_id != "ULUS10307": raise SystemExit("Wrong game: expected DISC_ID ULUS10307")
           PY
           BOOT_SHA="$(sha256sum "$BOOT" | cut -d ' ' -f1)"
           echo "USER_BOOT=$BOOT" >> "$GITHUB_ENV"
@@ -189,30 +178,17 @@ jobs:
           canvas.alpha_composite(source, ((48-source.width)//2, (48-source.height)//2))
           canvas.save(sys.argv[2], format="PNG")
           PY
-          "$BEN10_BANNERTOOL" makesmdh -s "Ben 10" -l "Ben 10: Protector of Earth" \
-            -p "Ben10 PSP2CTR" -f "visible,allow3d,recordusage,extendedbanner" \
-            -i "$ICON48" -o "$SMDH"
-          python3 tools/prepare_ben10_banner.py \
-            --game-dir "$PWD/build/user-iso-input/iso-files/PSP_GAME/USRDIR" \
-            --out-dir "$PWD/build/user-iso-native" \
-            --pycgfx "$BEN10_PYCGFX"
-          "$BEN10_BANNERTOOL" makebanner -ci "$PWD/build/user-iso-native/ben10-banner.cgfx" \
-            -a "$PWD/build/user-iso-native/ben10-banner-music.wav" -o "$BANNER_BIN"
+          "$BEN10_BANNERTOOL" makesmdh -s "Ben 10" -l "Ben 10: Protector of Earth" -p "Ben10 PSP2CTR" -f "visible,allow3d,recordusage,extendedbanner" -i "$ICON48" -o "$SMDH"
+          python3 tools/prepare_ben10_banner.py --game-dir "$PWD/build/user-iso-input/iso-files/PSP_GAME/USRDIR" --out-dir "$PWD/build/user-iso-native" --pycgfx "$BEN10_PYCGFX"
+          "$BEN10_BANNERTOOL" makebanner -ci "$PWD/build/user-iso-native/ben10-banner.cgfx" -a "$PWD/build/user-iso-native/ben10-banner-music.wav" -o "$BANNER_BIN"
           test -s "$BANNER_BIN" || { echo "::error::3D extended banner generation failed"; exit 1; }
           test -s "$SMDH" || { echo "::error::Extended-banner SMDH creation failed"; exit 1; }
           echo "SMDH_OUTPUT=$SMDH" >> "$GITHUB_ENV"
+
       - name: Compile native ARM11 3DSX and installable CIA for this ISO
         run: |
           set -eu
-          cmake -S platform/3ds-ben10 -B build/user-iso-native \
-            -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" \
-            -DBEN10_AOT_DIR="$PWD/build/user-iso-aot" \
-            -DBEN10_EXPECTED_BOOT_SHA256="$USER_BOOT_SHA" \
-            -DBEN10_LOAD_BASE=0x08804000 \
-            -DBEN10_SMDH_FILE="$SMDH_OUTPUT" \
-            -DBEN10_MAKEROM="$BEN10_MAKEROM" \
-            -DBEN10_BANNER_FILE="$PWD/build/user-iso-native/ben10-banner.bin" \
-            -DCMAKE_BUILD_TYPE=Release
+          cmake -S platform/3ds-ben10 -B build/user-iso-native -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DBEN10_AOT_DIR="$PWD/build/user-iso-aot" -DBEN10_EXPECTED_BOOT_SHA256="$USER_BOOT_SHA" -DBEN10_LOAD_BASE=0x08804000 -DBEN10_SMDH_FILE="$SMDH_OUTPUT" -DBEN10_MAKEROM="$BEN10_MAKEROM" -DBEN10_BANNER_FILE="$PWD/build/user-iso-native/ben10-banner.bin" -DCMAKE_BUILD_TYPE=Release
           cmake --build build/user-iso-native --target ben10_native_3dsx ben10_cia --parallel 2
           ELF="$(find build/user-iso-native -type f -name 'Ben10-Protector-of-Earth.elf' -print -quit)"
           THREE_DSX="$(find build/user-iso-native -type f -name 'Ben10-Protector-of-Earth.3dsx' -print -quit)"
@@ -223,11 +199,7 @@ jobs:
           echo "3DSX_OUTPUT=$THREE_DSX" >> "$GITHUB_ENV"
           echo "ELF_OUTPUT=$ELF" >> "$GITHUB_ENV"
           echo "CIA_OUTPUT=$CIA" >> "$GITHUB_ENV"
-          echo "Home Menu icon source: PSP_GAME/ICON0.PNG"
-          echo "Title ID: 000400000B10B100 (New 3DS XL profile)"
-          ls -lh "$THREE_DSX" "$CIA" "$ELF" "$SMDH_OUTPUT" \
-            build/user-iso-native/ben10-banner.bin build/user-iso-native/ben10-banner.cgfx \
-            build/user-iso-native/ben10-banner-music.wav
+          ls -lh "$THREE_DSX" "$CIA" "$ELF" "$SMDH_OUTPUT" build/user-iso-native/ben10-banner.bin build/user-iso-native/ben10-banner.cgfx build/user-iso-native/ben10-banner-music.wav
 
       - name: Write complete build diagnostic
         if: always()
