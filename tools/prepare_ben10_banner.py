@@ -23,7 +23,7 @@ def main():
 
     # A low-poly, fully 3D Omnitrix-inspired medallion. The HOME Menu rotates
     # the static 3D model automatically when the title is selected.
-    scene = trimesh.Scene()
+    scene = trimesh.Scene(base_frame="COMMON")
     def add(name, mesh, color):
         mesh.visual.face_colors = color
         scene.add_geometry(mesh, geom_name=name, node_name=name)
