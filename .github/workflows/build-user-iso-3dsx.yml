@@ -32,7 +32,7 @@ jobs:
           set -eu
           dkp-pacman -S --needed --noconfirm 3ds-dev
           apt-get update
-          apt-get install -y --no-install-recommends p7zip-full python3 file ca-certificates curl build-essential git
+          apt-get install -y --no-install-recommends p7zip-full python3 python3-pil file ca-certificates curl build-essential git
           command -v 7z
           command -v python3
           test -x "$DEVKITARM/bin/arm-none-eabi-g++"
@@ -162,10 +162,20 @@ jobs:
           set -eu
           mkdir -p build/user-iso-native
           ICON0="$PWD/build/user-iso-input/iso-files/PSP_GAME/ICON0.PNG"
+          ICON48="$PWD/build/user-iso-native/ben10-icon-48.png"
           SMDH="$PWD/build/user-iso-native/ben10.smdh"
+          python3 - "$ICON0" "$ICON48" <<'PY'
+          from PIL import Image
+          import sys
+          source = Image.open(sys.argv[1]).convert("RGBA")
+          source.thumbnail((48, 48), Image.Resampling.LANCZOS)
+          canvas = Image.new("RGBA", (48, 48), (0, 0, 0, 0))
+          canvas.alpha_composite(source, ((48-source.width)//2, (48-source.height)//2))
+          canvas.save(sys.argv[2], format="PNG")
+          PY
           "$BEN10_SMDHTOOL" --create "Ben 10: Protector of Earth" \
             "Native PSP recompilation for New Nintendo 3DS" \
-            "Ben10 PSP2CTR" "$ICON0" "$SMDH"
+            "Ben10 PSP2CTR" "$ICON48" "$SMDH"
           test -s "$SMDH" || { echo "::error::SMDH creation failed"; exit 1; }
           echo "SMDH_OUTPUT=$SMDH" >> "$GITHUB_ENV"
 
