@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "windows-recompiler"))
 from ben10_builder import (BuilderError, audit_aot_unsupported, audit_vfpu_candidates, build_native_3ds, native_3dsx_artifact_exists,
-                             find_bundled_recompiler, parse_param_sfo, safe_extract_sdk, sha256, run_builder)
+                             find_bundled_recompiler, parse_param_sfo, safe_extract_sdk, sha256, run_builder, _prepare_cmake_toolchain, _diagnostic_file_snapshot)
 
 
 def make_sfo():
@@ -366,6 +366,47 @@ class Ben10BuilderTests(unittest.TestCase):
             report = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(report["result"]["build_status"], "PREFLIGHT_ONLY")
             self.assertIsNone(report["error"])
+
+
+    def test_windows_cmake_toolchain_stages_only_private_guard_adjustment(self):
+        import re
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            devkit = root / "devkitPro"
+            cmake = devkit / "cmake"
+            cmake.mkdir(parents=True)
+            (cmake / "3DS.cmake").write_text("include(${CMAKE_CURRENT_LIST_DIR}/devkitARM.cmake)\n")
+            (cmake / "devkitARM.cmake").write_text("include(${CMAKE_CURRENT_LIST_DIR}/dkp-initialize-path.cmake)\n")
+            original = (
+                "cmake_minimum_required(VERSION 3.13)\n"
+                "if(CMAKE_HOST_WIN32)\n"
+                '\tmessage(FATAL_ERROR "CMake must be installed and launched from msys2: pacman -S cmake")\n'
+                "endif()\n"
+                'set(DEVKITPRO "$ENV{DEVKITPRO}")\n'
+            )
+            (cmake / "dkp-initialize-path.cmake").write_text(original)
+            staged = _prepare_cmake_toolchain(devkit, root / "output", windows_host=True)
+            self.assertTrue(staged.is_file())
+            staged_init = staged.parent / "dkp-initialize-path.cmake"
+            self.assertNotIn("CMake must be installed and launched from msys2", staged_init.read_text())
+            self.assertIn('set(DEVKITPRO "$ENV{DEVKITPRO}")', staged_init.read_text())
+            self.assertIn("CMake must be installed and launched from msys2", (cmake / "dkp-initialize-path.cmake").read_text())
+
+    def test_master_diagnostic_omits_per_asset_json_and_nested_logs(self):
+        import json
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            (output / "analysis").mkdir()
+            (output / "analysis" / "analysis-report.json").write_text(json.dumps({"summary": {"ok": True}}))
+            (output / "analysis" / "hundreds-of-assets.json").write_text(json.dumps({"payload": "x" * 1000}))
+            (output / "analysis" / "nested.log").write_text("noise" * 1000)
+            (output / "native-3ds-build.log").write_text("configure failed")
+            snapshot = _diagnostic_file_snapshot(output)
+            self.assertIn("analysis\\analysis-report.json", snapshot["embedded_reports"])
+            self.assertNotIn("analysis\\hundreds-of-assets.json", snapshot["embedded_reports"])
+            self.assertEqual(set(snapshot["logs"]), {"native-3ds-build.log"})
+            self.assertLess(snapshot["file_inventory"]["total_files"], 10)
+            self.assertNotIn("files", snapshot)
 
 
 if __name__ == "__main__":
