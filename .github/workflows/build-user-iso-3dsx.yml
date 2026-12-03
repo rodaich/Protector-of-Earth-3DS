@@ -8,7 +8,6 @@ permissions:
 
 jobs:
   build-user-iso:
-    if: ${{ secrets.BEN10_ISO_DOWNLOAD_URL != '' }}
     runs-on: ubuntu-latest
     container:
       image: devkitpro/devkitarm:latest
@@ -22,6 +21,12 @@ jobs:
         run: |
           dkp-pacman -S --needed --noconfirm 3ds-dev
           pacman -S --needed --noconfirm p7zip python
+
+      - name: Verify private ISO URL secret is configured
+        env:
+          ISO_URL: ${{ secrets.BEN10_ISO_DOWNLOAD_URL }}
+        run: |
+          test -n "$ISO_URL" || { echo "::error::Configure repository secret BEN10_ISO_DOWNLOAD_URL with the temporary direct .7z download URL"; exit 1; }
 
       - name: Download private archive without printing its signed URL
         env:
