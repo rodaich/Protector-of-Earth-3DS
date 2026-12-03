@@ -165,6 +165,10 @@ if(NOT BEN10_MAKEROM)
 endif()
 set(BEN10_RSF_FILE "${CMAKE_CURRENT_SOURCE_DIR}/rsf/Ben10.rsf" CACHE FILEPATH "Reviewed makerom RSF for New Nintendo 3DS XL")
 set(BEN10_CIA_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/Ben10-Protector-of-Earth.cia" CACHE FILEPATH "CIA output path")
+set(BEN10_BANNER_FILE "" CACHE FILEPATH "3DS banner.bin generated from the selected ISO ICON0.PNG")
+if(BEN10_BANNER_FILE AND NOT EXISTS "${BEN10_BANNER_FILE}")
+  message(FATAL_ERROR "BEN10_BANNER_FILE does not exist: ${BEN10_BANNER_FILE}")
+endif()
 if(BEN10_MAKEROM AND EXISTS "${BEN10_RSF_FILE}")
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
   add_custom_target(ben10_cia
@@ -174,6 +178,8 @@ if(BEN10_MAKEROM AND EXISTS "${BEN10_RSF_FILE}")
       --rsf "${BEN10_RSF_FILE}"
       --makerom "${BEN10_MAKEROM}"
       --output "${BEN10_CIA_OUTPUT}"
+      $<$<BOOL:${BEN10_BANNER_FILE}>:--banner>
+      $<$<BOOL:${BEN10_BANNER_FILE}>:${BEN10_BANNER_FILE}>
     DEPENDS ben10_native
     VERBATIM
     COMMENT "Packaging native Ben 10 ARM11 executable as installable CIA"
