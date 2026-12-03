@@ -7,6 +7,11 @@ on:
       - builder/ben10-native-builder
     paths:
       - .github/workflows/build-user-iso-3dsx.yml
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/build-user-iso-3dsx.yml
 
 permissions:
   contents: read
