@@ -104,31 +104,22 @@ file(WRITE "${_tests}" "${_t}")
 # bounded Runtime events and writes them to boot-report.txt after guest stop.
 set(_runtime "${_root}/third_party/P3P3DS/recomp/PSPRecomp/src/runtime.cpp")
 file(READ "${_runtime}" _r)
-string(REPLACE "\r\n" "\n" _r "${_r}")
+string(REPLACE "\\r\\n" "\\n" _r "${_r}")
 set(_invoke_anchor [=[void Runtime::invoke_import(std::string_view library, std::uint32_t nid, AllegrexContext &ctx) {
 ]=])
 set(_invoke_insert [=[void Runtime::invoke_import(std::string_view library, std::uint32_t nid, AllegrexContext &ctx) {
     event("hle_hit", {{"nid", nid}, {"stub", ctx.pc}}, library);
 ]=])
-if(NOT _r MATCHES "void Runtime::invoke_import\(std::string_view library, std::uint32_t nid, AllegrexContext &ctx\) \{[\r\n ]+event\(\"hle_hit\"")
+string(FIND "${_r}" "${_invoke_insert}" _invoke_already_patched)
+if(_invoke_already_patched EQUAL -1)
   string(REPLACE "${_invoke_anchor}" "${_invoke_insert}" _r_new "${_r}")
   if(_r_new STREQUAL _r)
     message(FATAL_ERROR "PSPRecomp dynamic HLE import entry changed; refusing instrumentation patch")
   endif()
   set(_r "${_r_new}")
 endif()
-set(_missing_anchor [=[        stop("Missing HLE import " + library_name + "::" + name);
-]=])
-set(_missing_insert [=[        event("missing_hle", {{"nid", nid}, {"stub", ctx.pc}}, library_name);
-        stop("Missing HLE import " + library_name + "::" + name);
-]=])
-if(NOT _r MATCHES "event\(\"missing_hle\"")
-  string(REPLACE "${_missing_anchor}" "${_missing_insert}" _r_new "${_r}")
-  if(_r_new STREQUAL _r)
-    message(FATAL_ERROR "PSPRecomp missing-HLE stop path changed; refusing instrumentation patch")
-  endif()
-  set(_r "${_r_new}")
-endif()
 file(WRITE "${_runtime}" "${_r}")
+
+
 
 message(STATUS "Applied Allegrex BREAK diagnostics and bounded HLE import instrumentation")
