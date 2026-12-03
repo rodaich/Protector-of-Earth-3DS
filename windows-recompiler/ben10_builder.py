@@ -340,6 +340,28 @@ def _find_builder_source(output: Path) -> Path:
     return destination
 
 
+def _find_cmake(devkitpro: Path) -> Path | None:
+    """Find a host-native CMake, including the copy shipped in the portable ZIP."""
+    executable_dir = Path(sys.executable).resolve().parent
+    bundled_cmake = (
+        executable_dir / "toolchain" / "cmake" / "bin" / "cmake.exe",
+        executable_dir / "toolchain" / "cmake" / "bin" / "cmake",
+        ROOT / "toolchain" / "cmake" / "bin" / "cmake.exe",
+        ROOT / "toolchain" / "cmake" / "bin" / "cmake",
+        devkitpro / "msys2" / "mingw64" / "bin" / "cmake.exe",
+        devkitpro / "msys2" / "usr" / "bin" / "cmake.exe",
+        devkitpro / "msys2" / "mingw64" / "bin" / "cmake",
+        devkitpro / "msys2" / "usr" / "bin" / "cmake",
+    )
+    bundled = next((p for p in bundled_cmake if p.is_file()), None)
+    path_cmake = shutil.which("cmake")
+    if os.name == "nt":
+        return bundled or (Path(path_cmake) if path_cmake else None)
+    return Path(path_cmake) if path_cmake else (
+        bundled if bundled and not bundled.name.lower().endswith(".exe") else None
+    )
+
+
 def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
                      load_base: str = DEFAULT_LOAD_BASE) -> dict[str, Any]:
     """Build the game-specific 3DSX from AOT generated from this exact ISO."""
@@ -351,25 +373,12 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
             "Não é necessário instalar devkitPro no Windows quando essa pasta estiver presente."
         )
     source_root = _find_builder_source(output)
-    # Select a CMake executable that matches the active host environment.
-    bundled_cmake = (
-        devkitpro / "msys2" / "mingw64" / "bin" / "cmake.exe",
-        devkitpro / "msys2" / "usr" / "bin" / "cmake.exe",
-        devkitpro / "msys2" / "mingw64" / "bin" / "cmake",
-        devkitpro / "msys2" / "usr" / "bin" / "cmake",
-    )
-    bundled = next((p for p in bundled_cmake if p.is_file()), None)
-    path_cmake = shutil.which("cmake")
-    # On POSIX/WSL use a native CMake with native toolchain paths. On Windows,
-    # prefer the CMake bundled inside devkitPro/MSYS2 over unrelated PATH entries.
-    if os.name == "nt":
-        cmake = bundled or (Path(path_cmake) if path_cmake else None)
-    else:
-        cmake = Path(path_cmake) if path_cmake else (
-            bundled if bundled and not bundled.name.lower().endswith(".exe") else None
-        )
+    cmake = _find_cmake(devkitpro)
     if cmake is None:
-        raise BuilderError("CMake was not found. Install CMake and ensure it is on PATH.")
+        raise BuilderError(
+            "CMake não foi encontrado no pacote portátil (toolchain/cmake/bin/cmake.exe) "
+            "nem no PATH do Windows. Extraia o ZIP completo; não mova o executável sozinho."
+        )
 
     toolchain = devkitpro / "cmake" / "3DS.cmake"
     # Fail early instead of letting a POSIX CMake silently prepend its
@@ -400,9 +409,12 @@ def build_native_3ds(aot_dir: Path, iso: Path, boot_elf: Path, output: Path,
     env = os.environ.copy()
     env["DEVKITPRO"] = str(devkitpro)
     env["DEVKITARM"] = str(devkitpro / "devkitARM")
+    executable_dir = Path(sys.executable).resolve().parent
     path_parts = [
         str(devkitpro / "devkitARM" / "bin"),
         str(devkitpro / "tools" / "bin"),
+        str(executable_dir / "toolchain" / "cmake" / "bin"),
+        str(ROOT / "toolchain" / "cmake" / "bin"),
         str(devkitpro / "msys2" / "mingw64" / "bin"),
         str(devkitpro / "msys2" / "usr" / "bin"),
         env.get("PATH", ""),
