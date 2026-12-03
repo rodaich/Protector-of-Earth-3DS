@@ -25,11 +25,11 @@ jobs:
       - name: Install tools and 3DS development libraries
         run: |
           dkp-pacman -S --needed --noconfirm 3ds-dev
-          pacman -S --needed --noconfirm p7zip python
+          dkp-pacman -S --needed --noconfirm p7zip python
 
       - name: Download and reassemble all 18 archive volumes
         run: |
-          set -euo pipefail
+          set -eu
           mkdir -p "$RUNNER_TEMP/ben10-input/parts"
           BASE="https://raw.githubusercontent.com/rodaich/beniso/main"
           for i in $(seq -f "%03g" 1 18); do
