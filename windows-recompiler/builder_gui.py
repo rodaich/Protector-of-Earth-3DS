@@ -201,7 +201,7 @@ class BuilderApp(tk.Tk):
             lines = [f"\nStatus: {status}",
                      f"DISC_ID: {report['game']['disc_id']}",
                      f"ISO SHA-256: {report['source_iso']['sha256']}",
-                     f"Relatório: {Path(self.output.get()) / 'ben10-builder-report.json'}"]
+                     f"Relatório mestre: {Path(self.output.get()) / 'BEN10-MASTER-DIAGNOSTIC.json'}"]
             if report.get("aot_codegen"):
                 aot = report["aot_codegen"]
                 lines.append(f"AOT: {aot.get('unique_emitted_instructions')} instruções · {aot.get('translation_units')} unidades")
@@ -235,7 +235,9 @@ class BuilderApp(tk.Tk):
         except Exception as exc:
             self._progress(self.percent.get(), "ERRO", str(exc))
             self.after(0, lambda: self.log.insert("end", f"\nERRO: {exc}\n"))
-            self.after(0, lambda: messagebox.showerror("Falha no Builder", str(exc)))
+            diagnostic = getattr(exc, "master_diagnostic_path", None)
+            suffix = f"\\n\\nRelatório mestre: {diagnostic}" if diagnostic else "\\n\\nO relatório mestre não pôde ser gravado."
+            self.after(0, lambda: messagebox.showerror("Falha no Builder", str(exc) + suffix))
         finally:
             self.after(0, lambda: self.run_button.configure(state="normal"))
 
