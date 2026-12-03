@@ -264,3 +264,39 @@ jobs:
             build/user-iso-report/USER-ISO-BUILD-DIAGNOSTIC.json
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Publish CIA for direct FBI QR installation
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ben10-cia-${{ github.run_number }}
+          name: "Ben 10 CIA build ${{ github.run_number }}"
+          draft: false
+          prerelease: true
+          generate_release_notes: false
+          files: build/user-iso-native/Ben10-Protector-of-Earth.cia
+          fail_on_unmatched_files: true
+
+      - name: Generate QR Code for FBI
+        if: success()
+        run: |
+          set -eu
+          python3 -m pip install --break-system-packages "qrcode[pil]"
+          CIA_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/ben10-cia-${GITHUB_RUN_NUMBER}/Ben10-Protector-of-Earth.cia"
+          python3 - "$CIA_URL" build/user-iso-native/Ben10-FBI-QR.png <<'PY'
+          import sys, qrcode
+          qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=12, border=4)
+          qr.add_data(sys.argv[1])
+          qr.make(fit=True)
+          qr.make_image(fill_color="black", back_color="white").save(sys.argv[2])
+          print("FBI CIA URL:", sys.argv[1])
+          PY
+          test -s build/user-iso-native/Ben10-FBI-QR.png
+
+      - name: Upload FBI QR Code
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ben10-FBI-Install-QR
+          path: build/user-iso-native/Ben10-FBI-QR.png
+          retention-days: 90
