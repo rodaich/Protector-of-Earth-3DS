@@ -672,7 +672,7 @@ def audit_vfpu_candidates(elf_path: Path, sample_limit: int = 128) -> dict[str, 
     }
 
 
-def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
+def _run_builder_impl(iso: Path, output: Path, sdk_zip: Path | None = None,
                 load_base: str = DEFAULT_LOAD_BASE, generate_aot: bool = True,
                 build_3ds: bool = True, progress=None) -> dict[str, Any]:
     def notify(percent, stage, detail):
@@ -849,6 +849,203 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
     notify(100, "PROCESSO FINALIZADO", report["build_status"])
     return report
 
+
+
+
+def _diagnostic_file_snapshot(output: Path) -> dict[str, Any]:
+    """Collect machine-readable reports and bounded log excerpts for one handoff file."""
+    import platform
+    import traceback
+
+    snapshot: dict[str, Any] = {
+        "generated_at_utc": __import__("datetime").datetime.now(
+            __import__("datetime").timezone.utc
+        ).isoformat(),
+        "builder": {
+            "python": sys.version,
+            "platform": platform.platform(),
+            "architecture": platform.machine(),
+            "executable": sys.executable,
+            "cwd": str(Path.cwd()),
+            "builder_root": str(ROOT),
+        },
+        "environment": {
+            key: os.environ.get(key)
+            for key in ("DEVKITPRO", "DEVKITARM", "PATH")
+        },
+        "files": [],
+        "embedded_reports": {},
+        "logs": {},
+    }
+    if not output.exists():
+        return snapshot
+
+    report_names = {
+        "ben10-builder-report.json", "analysis-report.json",
+        "native-build-provenance.json", "relocated-load-image-report.json",
+        "auto_codegen_report.json", "Ben10-HLE-Coverage.json",
+    }
+    log_names = {
+        "psp-recomp.log", "native-3ds-build.log", "pipeline.log",
+        "builder.log", "cmake.log",
+    }
+    for path in sorted(output.rglob("*")):
+        if not path.is_file():
+            continue
+        try:
+            stat = path.stat()
+            relative = str(path.relative_to(output))
+            snapshot["files"].append({
+                "path": relative,
+                "size_bytes": stat.st_size,
+                "modified_time": __import__("datetime").datetime.fromtimestamp(
+                    stat.st_mtime, __import__("datetime").timezone.utc
+                ).isoformat(),
+            })
+            if path.name in report_names or path.suffix.lower() == ".json":
+                try:
+                    parsed = json.loads(path.read_text(encoding="utf-8-sig"))
+                    snapshot["embedded_reports"][relative] = parsed
+                except (OSError, UnicodeError, json.JSONDecodeError):
+                    pass
+            if path.name in log_names or path.suffix.lower() == ".log":
+                try:
+                    raw = path.read_text(encoding="utf-8", errors="replace")
+                    limit = 160_000
+                    snapshot["logs"][relative] = {
+                        "total_characters": len(raw),
+                        "truncated": len(raw) > limit,
+                        "content": raw[-limit:],
+                    }
+                except OSError:
+                    pass
+        except OSError:
+            continue
+    return snapshot
+
+
+def _tool_version(command: list[str], env: dict[str, str] | None = None) -> dict[str, Any]:
+    try:
+        result = subprocess.run(
+            command, capture_output=True, text=True, timeout=12,
+            check=False, env=env,
+        )
+        return {
+            "command": command,
+            "return_code": result.returncode,
+            "stdout": (result.stdout or "")[-4000:],
+            "stderr": (result.stderr or "")[-2000:],
+        }
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"command": command, "error": str(exc)}
+
+
+def _write_master_diagnostic(
+    output: Path,
+    result: dict[str, Any] | None,
+    error: BaseException | None,
+    events: list[dict[str, Any]],
+    requested: dict[str, Any],
+) -> Path | None:
+    import traceback
+    try:
+        output.mkdir(parents=True, exist_ok=True)
+        snapshot = _diagnostic_file_snapshot(output)
+        cmake = _find_cmake(_find_devkitpro() or Path("__missing_devkitpro__"))
+        devkit = _find_devkitpro()
+        tools_report = {
+            "cmake": _tool_version([str(cmake), "--version"]) if cmake else {
+                "found": False, "path": None
+            },
+            "arm_none_eabi_gcc": _tool_version([
+                str(devkit / "devkitARM" / "bin" /
+                    ("arm-none-eabi-gcc.exe" if os.name == "nt" else "arm-none-eabi-gcc")),
+                "--version",
+            ]) if devkit else {"found": False, "path": None},
+        }
+        diagnostic = {
+            "schema": "ben10-master-diagnostic-v1",
+            "purpose": "Single-file handoff containing build result, source reports, logs, environment and next-step evidence.",
+            "requested_run": requested,
+            "result": result,
+            "error": None if error is None else {
+                "type": type(error).__name__,
+                "message": str(error),
+                "traceback": "".join(traceback.format_exception(
+                    type(error), error, error.__traceback__
+                ))[-30000:],
+            },
+            "progress_events": events,
+            "tools": tools_report,
+            "evidence": snapshot,
+            "truthfulness": {
+                "native_link_is_not_gameplay_proof": True,
+                "gameplay_hardware_verified": False,
+                "fps_hardware_verified": False,
+                "cia_allowed_only_after_console_boot_validation": True,
+            },
+        }
+        path = output / "BEN10-MASTER-DIAGNOSTIC.json"
+        path.write_text(
+            json.dumps(diagnostic, indent=2, ensure_ascii=False, default=str) + "\n",
+            encoding="utf-8",
+        )
+        return path
+    except (OSError, TypeError, ValueError) as exc:
+        # Preserve the original build exception; expose report-write failure to stderr.
+        print(f"Could not write master diagnostic report: {exc}", file=sys.stderr)
+        return None
+
+
+def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
+                load_base: str = DEFAULT_LOAD_BASE, generate_aot: bool = True,
+                build_3ds: bool = True, progress=None) -> dict[str, Any]:
+    """Run the build and always emit one consolidated diagnostic handoff JSON."""
+    events: list[dict[str, Any]] = []
+    def capture_progress(percent, stage, detail):
+        events.append({
+            "percent": int(percent),
+            "stage": str(stage),
+            "detail": str(detail),
+        })
+        if progress:
+            progress(percent, stage, detail)
+
+    requested = {
+        "iso_path": str(iso),
+        "output_path": str(output),
+        "sdk_zip": str(sdk_zip) if sdk_zip else None,
+        "load_base": load_base,
+        "generate_aot": bool(generate_aot),
+        "build_3ds": bool(build_3ds),
+    }
+    try:
+        result = _run_builder_impl(
+            iso, output, sdk_zip, load_base, generate_aot, build_3ds,
+            progress=capture_progress,
+        )
+    except BaseException as exc:
+        try:
+            normalized_output = _normalize_host_path(output, "pasta de saída")
+        except Exception:
+            normalized_output = Path(output).expanduser()
+        report_path = _write_master_diagnostic(
+            normalized_output, None, exc, events, requested
+        )
+        if report_path:
+            try:
+                setattr(exc, "master_diagnostic_path", str(report_path))
+            except Exception:
+                pass
+        raise
+    report_path = _write_master_diagnostic(
+        _normalize_host_path(output, "pasta de saída"), result, None,
+        events, requested,
+    )
+    result["master_diagnostic"] = str(report_path) if report_path else None
+    # Keep the legacy report in sync with the master report location.
+    legacy = Path(result.get("report_path", "")) if result.get("report_path") else None
+    return result
 
 
 def native_3dsx_artifact_exists(report: dict[str, Any]) -> bool:
