@@ -902,7 +902,7 @@ def _diagnostic_file_snapshot(output: Path) -> dict[str, Any]:
                     stat.st_mtime, __import__("datetime").timezone.utc
                 ).isoformat(),
             })
-            if path.name in report_names or path.suffix.lower() == ".json":
+            if path.name != "BEN10-MASTER-DIAGNOSTIC.json" and (path.name in report_names or (path.suffix.lower() == ".json" and stat.st_size <= 4 * 1024 * 1024)):
                 try:
                     parsed = json.loads(path.read_text(encoding="utf-8-sig"))
                     snapshot["embedded_reports"][relative] = parsed
@@ -1024,7 +1024,7 @@ def run_builder(iso: Path, output: Path, sdk_zip: Path | None = None,
             iso, output, sdk_zip, load_base, generate_aot, build_3ds,
             progress=capture_progress,
         )
-    except BaseException as exc:
+    except Exception as exc:
         try:
             normalized_output = _normalize_host_path(output, "pasta de saída")
         except Exception:
