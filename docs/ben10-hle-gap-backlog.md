@@ -160,3 +160,36 @@ The native runner now loads the audited PSP PRX into guest memory, applies reloc
 ## Status update: ThreadMan status queries
 
 The two imports `ThreadManForUser::sceKernelReferEventFlagStatus` (`0xA66B0120`) and `ThreadManForUser::sceKernelReferSemaStatus` (`0xBC6FEBC5`) now have PSPRecomp HLE handlers with PSPSDK-sized guest structures, bounds/size validation, invalid-UID errors and a CTest regression target. They should no longer be treated as completely unimplemented in runtime planning. Title-callsite validation and integration with the separate Allegrex `PspMachine` remain pending.
+
+
+## First-boot diagnostics update
+
+The native 3DS runner now enables bounded PSPRecomp runtime events and writes
+the following records to `sdmc:/3ds/ben10/boot-report.txt` after guest stop:
+
+- `hle_hit`: library, NID, import stub PC and guest thread for each sampled
+  static or dynamic HLE invocation.
+- `missing_hle`: unresolved static import details when the generated wrapper
+  reaches the runtime resolver.
+- `stop`: the first runtime stop reason, including missing dynamic imports.
+- `allegrex_break`: exact BREAK instruction PC, 20-bit code and instruction
+  word, before the runtime stops safely.
+
+The report is bounded: up to 256 HLE hits, 128 missing-HLE events, 64 BREAK
+sites, 64 other unsupported instructions and 8 stop events, with a total
+runtime event budget of 768. Guest transfer tracing is disabled to avoid
+flooding the SD report.
+
+BREAK remains deliberately fail-stop. It is decoded as an Allegrex exception,
+not a branch or NOP, and its code/site are now retained in the report. The
+runtime does not yet model PSP CP0 exception state, EPC/Cause/Status or verified
+PSP exception-vector dispatch; claiming that BREAK is fully handled would be
+incorrect. The first hardware report will show whether any of the 28 static
+BREAK candidates are actually reached during boot and which exception codes
+occur.
+
+The 3DS build now retains the runtime event implementation by not defining
+`PSPRECOMP_NO_FRONTIER_DIAGNOSTICS`. This has diagnostic and code-size/runtime
+cost; event limits keep collection bounded. No HLE stub is silently replaced
+with success, and unresolved services continue to stop with their original
+error reason.
