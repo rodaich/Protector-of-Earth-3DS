@@ -126,3 +126,20 @@ NID, import kind, global name candidates, status and a conservative next
 action. Entries are grouped by library and sorted with unimplemented imports
 first. The list is a work queue, not a claim that a candidate name or handler
 is ABI-compatible.
+
+
+## Runtime/AOT source identity gate
+
+A non-empty game AOT corpus must be configured with
+`BEN10_EXPECTED_BOOT_SHA256`, the SHA-256 of the exact decrypted BOOT.BIN
+used by PSPRecomp. CMake rejects a populated generated-unit directory without
+that identity, including when the compile-only CI option is enabled. The only
+hashless build permitted is the explicitly empty compile-check runner.
+
+At runtime, the 3DSX refuses to search for or boot an ISO unless the embedded
+hash is present, and it accepts only an ISO whose BOOT.BIN matches that hash.
+This prevents a reference/test AOT executable or a stale build from silently
+running against a different user's ISO. The Windows Builder already computes
+and passes this hash; the CI reference build now passes the pinned reference
+BOOT.BIN hash explicitly. This is a provenance/safety gate, not evidence that
+the title has reached its menu or is playable.
