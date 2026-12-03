@@ -1030,6 +1030,7 @@ def _write_master_diagnostic(
                     ("arm-none-eabi-gcc.exe" if os.name == "nt" else "arm-none-eabi-gcc")),
                 "--version",
             ]) if devkit else {"found": False, "path": None},
+            "ninja": _tool_version([shutil.which("ninja") or "ninja", "--version"]),
         }
         diagnostic = {
             "schema": "ben10-master-diagnostic-v1",
