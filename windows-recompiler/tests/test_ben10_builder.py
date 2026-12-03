@@ -42,6 +42,23 @@ class Ben10BuilderTests(unittest.TestCase):
                  patch.dict("ben10_builder.os.environ", {}, clear=True):
                 self.assertEqual(ben10_builder._find_devkitpro(), bundled.resolve())
 
+    def test_finds_cmake_bundled_in_portable_package_without_system_path(self):
+        import ben10_builder
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            executable = root / "Ben10-3DS-Builder.exe"
+            executable.write_bytes(b"MZ")
+            cmake = root / "toolchain" / "cmake" / "bin" / "cmake.exe"
+            cmake.parent.mkdir(parents=True)
+            cmake.write_bytes(b"cmake")
+            devkit = root / "toolchain" / "devkitPro"
+            (devkit / "cmake").mkdir(parents=True)
+            (devkit / "cmake" / "3DS.cmake").write_text("# toolchain")
+            (devkit / "devkitARM").mkdir()
+            with patch("ben10_builder.sys.executable", str(executable)), \\
+                 patch("ben10_builder.shutil.which", return_value=None):
+                self.assertEqual(ben10_builder._find_cmake(devkit), cmake)
+
     def test_native_3dsx_artifact_exists_accepts_real_nonempty_iso_build(self):
         with tempfile.TemporaryDirectory() as directory:
             artifact = Path(directory) / "Ben10-Protector-of-Earth.3dsx"
