@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "windows-recompiler"))
 from ben10_builder import (BuilderError, audit_aot_unsupported, audit_vfpu_candidates, build_native_3ds, native_3dsx_artifact_exists,
-                             find_bundled_recompiler, parse_param_sfo, safe_extract_sdk, sha256)
+                             find_bundled_recompiler, parse_param_sfo, safe_extract_sdk, sha256, run_builder)
 
 
 def make_sfo():
