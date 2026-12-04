@@ -56,6 +56,75 @@ int main() {
     GeCapture ge_capture{};
     ben10::register_psp_hle_modules(runtime, kernel, &capture_triangle, &ge_capture, &capture_state, &ge_capture);
 
+    // The three title-required InterruptManager imports retain per-kernel
+    // subinterrupt state, validate the PSP ABI and reject invalid transitions.
+    ben10::register_extra_psp_hle_services(runtime, kernel);
+    constexpr std::uint32_t subintr_handler = 0x08000600u;
+    runtime.memory().store32(subintr_handler, 0x03E00008u); // mapped guest code word
+    psprecomp::AllegrexContext intr_ctx{};
+    intr_ctx.gpr[4] = 5u; // interrupt number
+    intr_ctx.gpr[5] = 2u; // subinterrupt
+    intr_ctx.gpr[6] = subintr_handler;
+    intr_ctx.gpr[7] = 0x08000700u; // opaque callback argument, retained verbatim
+    runtime.invoke_import("InterruptManager", 0xCA04A2B9u, intr_ctx);
+    assert(intr_ctx.gpr[2] == 0u);
+
+    // Duplicate registration must not overwrite the original callback tuple.
+    intr_ctx = {};
+    intr_ctx.gpr[4] = 5u; intr_ctx.gpr[5] = 2u;
+    intr_ctx.gpr[6] = subintr_handler + 4u; intr_ctx.gpr[7] = 0x08000704u;
+    runtime.invoke_import("InterruptManager", 0xCA04A2B9u, intr_ctx);
+    assert(intr_ctx.gpr[2] == 0x800200D2u);
+
+    // Enable transitions the registered entry to enabled; repeated enable is
+    // idempotent and remains successful.
+    intr_ctx = {};
+    intr_ctx.gpr[4] = 5u; intr_ctx.gpr[5] = 2u;
+    runtime.invoke_import("InterruptManager", 0xFB8E22ECu, intr_ctx);
+    assert(intr_ctx.gpr[2] == 0u);
+    intr_ctx = {};
+    intr_ctx.gpr[4] = 5u; intr_ctx.gpr[5] = 2u;
+    runtime.invoke_import("InterruptManager", 0xFB8E22ECu, intr_ctx);
+    assert(intr_ctx.gpr[2] == 0u);
+
+    // Release clears registration; enabling/releasing a missing entry fails.
+    intr_ctx = {};
+    intr_ctx.gpr[4] = 5u; intr_ctx.gpr[5] = 2u;
+    runtime.invoke_import("InterruptManager", 0xD61E6961u, intr_ctx);
+    assert(intr_ctx.gpr[2] == 0u);
+    intr_ctx = {};
+    intr_ctx.gpr[4] = 5u; intr_ctx.gpr[5] = 2u;
+    runtime.invoke_import("InterruptManager", 0xFB8E22ECu, intr_ctx);
+    assert(intr_ctx.gpr[2] == 0x8002013Au);
+    intr_ctx = {};
+    intr_ctx.gpr[4] = 5u; intr_ctx.gpr[5] = 2u;
+    runtime.invoke_import("InterruptManager", 0xD61E6961u, intr_ctx);
+    assert(intr_ctx.gpr[2] == 0x8002013Au);
+
+    // Invalid interrupt/subinterrupt indices, unaligned handler and unmapped
+    // handler addresses are rejected without creating a registration.
+    intr_ctx = {};
+    intr_ctx.gpr[4] = 67u; intr_ctx.gpr[5] = 0u;
+    intr_ctx.gpr[6] = subintr_handler;
+    runtime.invoke_import("InterruptManager", 0xCA04A2B9u, intr_ctx);
+    assert(intr_ctx.gpr[2] == 0x800200D2u);
+    intr_ctx = {};
+    intr_ctx.gpr[4] = 1u; intr_ctx.gpr[5] = 16u;
+    intr_ctx.gpr[6] = subintr_handler;
+    runtime.invoke_import("InterruptManager", 0xCA04A2B9u, intr_ctx);
+    assert(intr_ctx.gpr[2] == 0x800200D2u);
+    intr_ctx = {};
+    intr_ctx.gpr[4] = 1u; intr_ctx.gpr[5] = 1u;
+    intr_ctx.gpr[6] = subintr_handler + 1u;
+    runtime.invoke_import("InterruptManager", 0xCA04A2B9u, intr_ctx);
+    assert(intr_ctx.gpr[2] == 0x800200D2u);
+    intr_ctx = {};
+    intr_ctx.gpr[4] = 1u; intr_ctx.gpr[5] = 1u;
+    intr_ctx.gpr[6] = 0x0BAD0000u;
+    runtime.invoke_import("InterruptManager", 0xCA04A2B9u, intr_ctx);
+    assert(intr_ctx.gpr[2] == 0x800200D3u);
+    assert(!runtime.stopped());
+
     // The reusable P3P3DS GE HLE module installs the real sceGe_user NIDs.
     // Verify dispatch through PSPRecomp's import table (not just NID audit data).
     psprecomp::AllegrexContext ge_ctx{};
