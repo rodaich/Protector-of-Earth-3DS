@@ -48,7 +48,7 @@ def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--cia", required=True, type=Path)
     p.add_argument("--expected-program-id", required=True)
-    p.add_argument("--expected-banner", required=True, type=Path)
+    p.add_argument("--expected-banner", type=Path, default=None)
     a = p.parse_args()
 
     b = a.cia.read_bytes()
@@ -116,13 +116,31 @@ def main() -> int:
     if program_id != expected:
         raise SystemExit(f"Program ID mismatch: got {program_id:016X}, expected {expected:016X}")
 
-    banner = a.expected_banner.read_bytes()
-    if len(banner) < 0x23C0 or len(banner) > 0x40000:
-        raise SystemExit(f"Banner size outside expected standard bannertool range: {len(banner)}")
+    # The crash-isolation build deliberately omits the animated banner.
+    # Confirm the NCCH ExeFS has no "banner" entry; the SMDH icon remains.
+    exefs_offset = u32(ncch, 0x1A0) * 0x200
+    exefs_size = u32(ncch, 0x1A4) * 0x200
+    if exefs_offset == 0 or exefs_size < 0x200 or exefs_offset + exefs_size > len(ncch):
+        raise SystemExit("NCCH ExeFS bounds are invalid")
+    exefs = ncch[exefs_offset:exefs_offset + exefs_size]
+    exefs_names = []
+    for i in range(8):
+        entry = exefs[i * 16:(i + 1) * 16]
+        name = entry[:8].split(b"\\0", 1)[0].decode("ascii", "replace")
+        if name:
+            exefs_names.append(name)
+    if a.expected_banner:
+        banner = a.expected_banner.read_bytes()
+        if len(banner) < 0x23C0 or len(banner) > 0x40000:
+            raise SystemExit(f"Banner size outside expected standard bannertool range: {len(banner)}")
+        if "banner" not in exefs_names:
+            raise SystemExit("Expected banner entry is missing from NCCH ExeFS")
+    elif "banner" in exefs_names:
+        raise SystemExit("Crash-isolation CIA unexpectedly contains an animated banner")
     print(f"PASS: CIA {a.cia} ({len(b)} bytes)")
     print(f"PASS: TMD content {content_id}, index {content_index}, NCCH ({len(ncch)} bytes)")
     print(f"PASS: Program ID {program_id:016X}")
-    print(f"PASS: banner.bin ({len(banner)} bytes), standard bannertool container")
+    print("PASS: animated banner omitted; static SMDH icon retained")
     print("NOTE: Structural validity is not equivalent to successful console launch.")
     return 0
 
