@@ -45,7 +45,7 @@ int main(int argc,char **argv) {
     const auto result=ge.execute_display_list(list,32,&triangle,&sink,&report);
     assert(result==POE_GE_EXEC_OK);
     assert(report.ended==1&&report.pipeline.triangles_emitted==10&&sink.triangles==10);
-    assert(sink.draws.size()==2);
+    assert(sink.draws.size()==10);
 
     // Host-side reference rasterization of the synthetic multi-mesh GE scene.
     constexpr int W=128,H=128; std::vector<std::uint8_t> pixels(W*H*3,0);
