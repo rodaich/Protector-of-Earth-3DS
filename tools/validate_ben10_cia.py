@@ -40,7 +40,7 @@ def tmd_signed_payload_offset(tmd: bytes) -> int:
     }
     if sig_type not in signature_sizes:
         raise SystemExit(f"Unsupported TMD signature type: 0x{sig_type:08X}")
-    return 4 + signature_sizes[sig_type] + 0x3C
+    return align(4 + signature_sizes[sig_type])
 
 def main() -> int:
     p = argparse.ArgumentParser()
@@ -77,7 +77,7 @@ def main() -> int:
     if payload_off + TMD_PAYLOAD_HEADER_SIZE > len(tmd):
         raise SystemExit("TMD is truncated before its signed header")
     payload = tmd[payload_off:]
-    content_count = u16(payload, TMD_CONTENT_COUNT_OFFSET)
+    content_count = int.from_bytes(payload[TMD_CONTENT_COUNT_OFFSET:TMD_CONTENT_COUNT_OFFSET + 2], "big")
     if content_count != 1:
         raise SystemExit(f"Expected exactly one CIA content record, found {content_count}")
     records_off = payload_off + TMD_PAYLOAD_HEADER_SIZE + TMD_CONTENT_INFO_RECORDS_SIZE
@@ -85,9 +85,9 @@ def main() -> int:
         raise SystemExit("TMD content record table is truncated")
 
     record = tmd[records_off:records_off + TMD_CONTENT_RECORD_SIZE]
-    content_id = u32(record, 0)
-    content_index = u16(record, 4)
-    tmd_content_size = u64(record, 8)
+    content_id = int.from_bytes(record[0:4], "big")
+    content_index = int.from_bytes(record[4:6], "big")
+    tmd_content_size = int.from_bytes(record[8:16], "big")
     if tmd_content_size != content_size:
         raise SystemExit(
             f"TMD content size {tmd_content_size} does not match CIA content size {content_size}"
