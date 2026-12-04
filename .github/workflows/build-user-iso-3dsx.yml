@@ -73,12 +73,6 @@ jobs:
           BANNERTOOL="$RUNNER_TEMP/3ds-bannertool/build/bannertool"
           test -x "$BANNERTOOL"
           echo "BEN10_BANNERTOOL=$BANNERTOOL" >> "$GITHUB_ENV"
-          git clone https://github.com/skyfloogle/pycgfx.git "$RUNNER_TEMP/pycgfx"
-          git -C "$RUNNER_TEMP/pycgfx" checkout 1f78850086f3a77c41e07162e842f97a5bf3c18a
-          # trimesh uses scipy's sparse adjacency routines when exporting GLB vertex colors.
-          python3 -m pip install --break-system-packages gltflib pillow trimesh scipy
-          python3 -c "import gltflib, PIL, trimesh, scipy; print('Banner dependencies OK; scipy', scipy.__version__)"
-          echo "BEN10_PYCGFX=$RUNNER_TEMP/pycgfx/main.py" >> "$GITHUB_ENV"
 
       - name: Download, reassemble, and rebuild the ISO inside the repository workspace
         run: |
@@ -171,14 +165,13 @@ jobs:
           test "$UNIT_COUNT" -gt 0
           echo "AOT generated translation units: $UNIT_COUNT"
 
-      - name: Generate 3D Extended Banner and extract game music
+      - name: Generate conservative SMDH icon (no animated banner)
         run: |
           set -eu
           mkdir -p build/user-iso-native
           ICON0="$PWD/build/user-iso-input/iso-files/PSP_GAME/ICON0.PNG"
           ICON48="$PWD/build/user-iso-native/ben10-icon-48.png"
           SMDH="$PWD/build/user-iso-native/ben10.smdh"
-          BANNER_BIN="$PWD/build/user-iso-native/ben10-banner.bin"
           python3 - "$ICON0" "$ICON48" <<'PY'
           from PIL import Image
           import sys
@@ -188,41 +181,19 @@ jobs:
           canvas.alpha_composite(source, ((48-source.width)//2, (48-source.height)//2))
           canvas.save(sys.argv[2], format="PNG")
           PY
-          "$BEN10_BANNERTOOL" makesmdh -s "Ben 10" -l "Ben 10: Protector of Earth" -p "Ben10 PSP2CTR" -f "visible,allow3d,recordusage" -i "$ICON48" -o "$SMDH"
-          python3 tools/prepare_ben10_banner.py --game-dir "$PWD/build/user-iso-input/iso-files/PSP_GAME/USRDIR" --out-dir "$PWD/build/user-iso-native" --pycgfx "$BEN10_PYCGFX"
-          # Use bannertool's standard, well-formed 3DS banner container, then validate the resulting CIA/NCCH before release. The
-          # previous custom CGFX/extendedbanner combination was not validated on
-          # hardware and is isolated as a likely HOME Menu parser failure source.
-          python3 - "$ICON0" "$PWD/build/user-iso-native/ben10-banner.png" <<'PY'
-          from PIL import Image, ImageDraw, ImageFilter
-          import sys
-          src = Image.open(sys.argv[1]).convert("RGBA")
-          canvas = Image.new("RGBA", (256, 128), (12, 22, 18, 255))
-          src.thumbnail((248, 120), Image.Resampling.LANCZOS)
-          canvas.alpha_composite(src, ((256-src.width)//2, (128-src.height)//2))
-          draw = ImageDraw.Draw(canvas, "RGBA")
-          draw.rounded_rectangle((4, 4, 251, 123), radius=10, outline=(96, 220, 55, 230), width=3)
-          canvas.convert("RGB").save(sys.argv[2], format="PNG")
-          PY
-          "$BEN10_BANNERTOOL" makebanner -i "$PWD/build/user-iso-native/ben10-banner.png" -a "$PWD/build/user-iso-native/ben10-banner-music.wav" -o "$BANNER_BIN"
-          test -s "$BANNER_BIN" || { echo "::error::Standard 3DS banner generation failed"; exit 1; }
-          python3 - "$BANNER_BIN" <<'PY'
-          import pathlib, sys
-          p=pathlib.Path(sys.argv[1]); b=p.read_bytes()
-          if len(b) < 0x23C0: raise SystemExit(f"Banner too small: {len(b)} bytes")
-          if len(b) > 0x40000: raise SystemExit(f"Banner exceeds conservative 256 KiB size limit: {len(b)}")
-          print(f"Validated bannertool banner container: {len(b)} bytes")
-          PY
-          test -s "$SMDH" || { echo "::error::Extended-banner SMDH creation failed"; exit 1; }
+          # A minimal visible SMDH icon keeps Home Menu metadata while removing
+          # CBMD/CGFX animation and banner audio from the CIA for crash isolation.
+          "$BEN10_BANNERTOOL" makesmdh -s "Ben 10" -l "Ben 10: Protector of Earth" -p "Ben10 PSP2CTR" -f "visible" -i "$ICON48" -o "$SMDH"
+          test -s "$SMDH"
           echo "SMDH_OUTPUT=$SMDH" >> "$GITHUB_ENV"
 
       - name: Compile native ARM11 3DSX and installable CIA for this ISO
         run: |
           set -eu
-          cmake -S platform/3ds-ben10 -B build/user-iso-native -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DBEN10_AOT_DIR="$PWD/build/user-iso-aot" -DBEN10_EXPECTED_BOOT_SHA256="$USER_BOOT_SHA" -DBEN10_LOAD_BASE=0x08804000 -DBEN10_SMDH_FILE="$SMDH_OUTPUT" -DBEN10_MAKEROM="$BEN10_MAKEROM" -DBEN10_BANNER_FILE="$PWD/build/user-iso-native/ben10-banner.bin" -DCMAKE_BUILD_TYPE=Release
+          cmake -S platform/3ds-ben10 -B build/user-iso-native -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DBEN10_AOT_DIR="$PWD/build/user-iso-aot" -DBEN10_EXPECTED_BOOT_SHA256="$USER_BOOT_SHA" -DBEN10_LOAD_BASE=0x08804000 -DBEN10_SMDH_FILE="$SMDH_OUTPUT" -DBEN10_MAKEROM="$BEN10_MAKEROM" -DCMAKE_BUILD_TYPE=Release
           cmake --build build/user-iso-native --target ben10_native_3dsx ben10_cia --parallel 2
           CIA="build/user-iso-native/Ben10-Protector-of-Earth.cia"
-          python3 tools/validate_ben10_cia.py --cia "$CIA" --expected-program-id 000400000B10B100 --expected-banner build/user-iso-native/ben10-banner.bin
+          python3 tools/validate_ben10_cia.py --cia "$CIA" --expected-program-id 000400000B10B200
           "$BEN10_CTRTOOL" -i -t cia "$CIA"
           ELF="$(find build/user-iso-native -type f -name 'Ben10-Protector-of-Earth.elf' -print -quit)"
           THREE_DSX="$(find build/user-iso-native -type f -name 'Ben10-Protector-of-Earth.3dsx' -print -quit)"
@@ -233,7 +204,7 @@ jobs:
           echo "3DSX_OUTPUT=$THREE_DSX" >> "$GITHUB_ENV"
           echo "ELF_OUTPUT=$ELF" >> "$GITHUB_ENV"
           echo "CIA_OUTPUT=$CIA" >> "$GITHUB_ENV"
-          ls -lh "$THREE_DSX" "$CIA" "$ELF" "$SMDH_OUTPUT" build/user-iso-native/ben10-banner.bin build/user-iso-native/ben10-banner.cgfx build/user-iso-native/ben10-banner-music.wav
+          ls -lh "$THREE_DSX" "$CIA" "$ELF" "$SMDH_OUTPUT"
 
       - name: Write complete build diagnostic
         if: always()
