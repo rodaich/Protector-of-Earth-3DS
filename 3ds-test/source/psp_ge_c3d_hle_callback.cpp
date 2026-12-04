@@ -3,6 +3,13 @@
 #include <cstdint>
 #include <cstdio>
 namespace ben10 {
+void psp_ge_c3d_triangle_sink(void *user,const PoeGePipelineVertex *a,const PoeGePipelineVertex *b,const PoeGePipelineVertex *c) {
+    auto *context=static_cast<PspGeC3DStartupContext *>(user);
+    if(!context || !context->renderer || !context->renderer->initialized || !a || !b || !c)return;
+    ++context->triangles_emitted;
+    context->vertices_submitted+=3u;
+    poe_ge_c3d_emit_triangle(context->renderer,a,b,c);
+}
 void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
     const p3p3ds::ge::GeRegisters &, const PoeGeState &state,
     const PspGeHleTextureView &texture) {
