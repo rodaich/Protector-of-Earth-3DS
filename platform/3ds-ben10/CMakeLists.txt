@@ -171,6 +171,12 @@ if(BEN10_BANNER_FILE AND NOT EXISTS "${BEN10_BANNER_FILE}")
 endif()
 if(BEN10_MAKEROM AND EXISTS "${BEN10_RSF_FILE}")
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  # Build optional CLI arguments as a CMake list. Empty generator-expression
+  # arguments are still forwarded by VERBATIM and break argparse in Python.
+  set(_ben10_banner_args)
+  if(BEN10_BANNER_FILE)
+    list(APPEND _ben10_banner_args --banner "${BEN10_BANNER_FILE}")
+  endif()
   add_custom_target(ben10_cia
     COMMAND "${Python3_EXECUTABLE}" "${BEN10_ROOT}/tools/package_ben10_cia.py"
       --elf "$<TARGET_FILE:ben10_native>"
@@ -178,8 +184,7 @@ if(BEN10_MAKEROM AND EXISTS "${BEN10_RSF_FILE}")
       --rsf "${BEN10_RSF_FILE}"
       --makerom "${BEN10_MAKEROM}"
       --output "${BEN10_CIA_OUTPUT}"
-      $<$<BOOL:${BEN10_BANNER_FILE}>:--banner>
-      $<$<BOOL:${BEN10_BANNER_FILE}>:${BEN10_BANNER_FILE}>
+      ${_ben10_banner_args}
     DEPENDS ben10_native
     VERBATIM
     COMMENT "Packaging native Ben 10 ARM11 executable as installable CIA"
