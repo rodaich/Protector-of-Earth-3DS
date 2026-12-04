@@ -87,7 +87,17 @@ int main() {
     runtime.invoke_import("InterruptManager", 0xFB8E22ECu, intr_ctx);
     assert(intr_ctx.gpr[2] == 0u);
 
-    // Release clears registration; enabling/releasing a missing entry fails.
+    // Disable preserves the registration and can be reversed by enable.
+    intr_ctx = {};
+    intr_ctx.gpr[4] = 5u; intr_ctx.gpr[5] = 2u;
+    runtime.invoke_import("InterruptManager", 0x8A389411u, intr_ctx);
+    assert(intr_ctx.gpr[2] == 0u);
+    intr_ctx = {};
+    intr_ctx.gpr[4] = 5u; intr_ctx.gpr[5] = 2u;
+    runtime.invoke_import("InterruptManager", 0xFB8E22ECu, intr_ctx);
+    assert(intr_ctx.gpr[2] == 0u);
+
+    // Release clears registration; enabling/disabling/releasing a missing entry fails.
     intr_ctx = {};
     intr_ctx.gpr[4] = 5u; intr_ctx.gpr[5] = 2u;
     runtime.invoke_import("InterruptManager", 0xD61E6961u, intr_ctx);
@@ -99,6 +109,10 @@ int main() {
     intr_ctx = {};
     intr_ctx.gpr[4] = 5u; intr_ctx.gpr[5] = 2u;
     runtime.invoke_import("InterruptManager", 0xD61E6961u, intr_ctx);
+    assert(intr_ctx.gpr[2] == 0x8002013Au);
+    intr_ctx = {};
+    intr_ctx.gpr[4] = 5u; intr_ctx.gpr[5] = 2u;
+    runtime.invoke_import("InterruptManager", 0x8A389411u, intr_ctx);
     assert(intr_ctx.gpr[2] == 0x8002013Au);
 
     // Invalid interrupt/subinterrupt indices, unaligned handler and unmapped
