@@ -437,10 +437,46 @@ int main() {
                 "Relocations completed, but PRX module metadata discovery failed.");
         }
         if (module->gp == 0u) {
-            char message[192]{};
+            // Preserve evidence from the on-disk PRX and its relocation table.
+            // A zero in the loaded field can mean either the source GP was zero
+            // or the R_MIPS_32 relocation for this exact word was not applied.
+            std::uint32_t raw_gp = 0u;
+            std::uint32_t gp_file_offset = 0xFFFFFFFFu;
+            std::uint32_t gp_reloc_count = 0u;
+            std::uint32_t gp_reloc_type = 0xFFFFFFFFu;
+            std::uint32_t gp_reloc_patch_segment = 0xFFFFFFFFu;
+            std::uint32_t gp_reloc_target_segment = 0xFFFFFFFFu;
+            for (std::size_t i = 0; i < elf.segments().size(); ++i) {
+                const auto &segment = elf.segments()[i];
+                if (segment.type != 1u) continue;
+                const std::uint32_t runtime_start = elf.segment_runtime_address(i, kLoadBase);
+                if (module->address < runtime_start) continue;
+                const std::uint32_t delta = module->address - runtime_start;
+                if (delta > segment.file_size || 52u > segment.file_size - delta) continue;
+                gp_file_offset = segment.offset + delta + 32u;
+                if (gp_file_offset <= boot_bytes.size() && boot_bytes.size() - gp_file_offset >= 4u)
+                    raw_gp = read_le32(boot_bytes, gp_file_offset);
+                break;
+            }
+            for (const auto &site : elf.relocation_sites(kLoadBase)) {
+                if (site.patch_address != module->address + 32u) continue;
+                ++gp_reloc_count;
+                gp_reloc_type = site.type;
+                gp_reloc_patch_segment = site.patch_segment;
+                gp_reloc_target_segment = site.target_segment;
+            }
+            char message[320]{};
             std::snprintf(message, sizeof(message),
-                "SceModuleInfo '%s' found at 0x%08lX, but relocated GP at +0x20 is ZERO.",
-                module->name.c_str(), static_cast<unsigned long>(module->address));
+                "SceModuleInfo '%s' at 0x%08lX has loaded GP=0. source_gp=0x%08lX "
+                "gp_file_offset=0x%08lX gp_reloc_count=%lu gp_reloc_type=0x%08lX "
+                "patch_segment=%lu target_segment=%lu load_base=0x%08lX. "
+                "No GP was guessed or rebased.",
+                module->name.c_str(), static_cast<unsigned long>(module->address),
+                static_cast<unsigned long>(raw_gp), static_cast<unsigned long>(gp_file_offset),
+                static_cast<unsigned long>(gp_reloc_count), static_cast<unsigned long>(gp_reloc_type),
+                static_cast<unsigned long>(gp_reloc_patch_segment),
+                static_cast<unsigned long>(gp_reloc_target_segment),
+                static_cast<unsigned long>(kLoadBase));
             throw std::runtime_error(message);
         }
         if ((module->gp & 3u) != 0u || !runtime.memory().contains(module->gp, 4u)) {
