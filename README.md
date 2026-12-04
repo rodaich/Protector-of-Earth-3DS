@@ -111,3 +111,7 @@ Foi adicionado um inspetor estático de executáveis PSP em `tools/inspect_psp_b
 O runtime também recebeu `poe_psp_gum.c/.h`, uma camada matemática compatível com operações básicas de sceGum (matrizes column-major, multiplicação, translação, escala, rotação e perspectiva), destinada a mapear transformações PSP para a matriz usada pelo pipeline PICA200/Citro3D. Os testes host verificam transformações e entradas inválidas; o workflow compila e executa esse teste com GCC.
 
 **O que isso valida:** estruturas ELF/PRX identificáveis e a matemática de transformação isolada. **O que não valida:** equivalência completa do motor original, interpretação de comandos GU, NIDs/imports reais, animações, colisões, áudio, IA ou gameplay. Para avançar nesses pontos, o EBOOT.BIN e os módulos originais precisam ser analisados; se estiverem criptografados, é necessário obter uma imagem legalmente extraída e um ELF descriptografado por meio de uma cadeia de ferramentas legítima. Não incluí chaves, firmware ou conteúdo proprietário.
+
+## Integração PSPRecomp (P3P3DS)
+
+Foi criada uma avaliação técnica da arquitetura PSPRecomp e um plano de integração específico para o perfil Ben 10, sem copiar componentes específicos de Persona 3 Portable. Consulte [`docs/psprecomp-integration.md`](docs/psprecomp-integration.md). **Isto é documentação de arquitetura e critérios de integração; não significa que o PSPRecomp já tenha sido incorporado, que o EBOOT tenha sido recompilado ou que exista um novo build jogável.**
