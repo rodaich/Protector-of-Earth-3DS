@@ -58,6 +58,22 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
             kernel.set_interrupts_enabled(ctx.gpr[4] != 0u);
         });
 
+    // LoadExecForUser::sceKernelRegisterExitCallback (NID 0x4AC57943).
+    // PSP ABI takes a callback UID (not a guest function pointer). Validate it
+    // against ThreadMan and retain the registration for orderly host shutdown.
+    static std::int32_t registered_exit_callback = -1;
+    runtime.register_hle("LoadExecForUser", 0x4AC57943u,
+        [&kernel, &registered_exit_callback](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+            const auto callback_uid = static_cast<std::int32_t>(ctx.gpr[4]);
+            if (!kernel.threads().get_callback(callback_uid)) {
+                ctx.set_gpr(2, 0x800201A1u); // SCE_KERNEL_ERROR_UNKNOWN_CBID
+                return;
+            }
+            registered_exit_callback = callback_uid;
+            ctx.set_gpr(2, kSuccess);
+            rt.event("exit_callback_registered", {{"callback_uid", static_cast<std::uint32_t>(callback_uid)}});
+        });
+
     // LoadExecForUser::sceKernelExitGame. Stop the guest cleanly rather than
     // returning into an invalid continuation when the title requests exit.
     runtime.register_hle("LoadExecForUser", 0x05572A5Fu,
