@@ -82,7 +82,7 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
     // actionable instead of stopping at the module loader itself.
     static std::array<bool, 0x700> utility_modules_loaded{};
     runtime.register_hle("sceUtility", 0x2A2B3DE0u,
-        [&utility_modules_loaded](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+        [](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
             const auto module = ctx.gpr[4];
             const bool known =
                 (module >= 0x0100u && module <= 0x0108u) ||
