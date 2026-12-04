@@ -1,3 +1,4 @@
 [submodule "third_party/P3P3DS"]
 	path = third_party/P3P3DS
-	url = https://github.com/endercodezz/P3P3DS.git
+	url = https://github.com/rodaich/p3pfork.git
+	branch = upstream-root
