@@ -315,7 +315,7 @@ void write_boot_import_report(
 
 void write_runtime_event_report(const psprecomp::Runtime &runtime) {
     if (FILE *file = std::fopen("sdmc:/3ds/ben10/boot-report.txt", "a")) {
-        std::fprintf(file, "\\n[runtime-events] count=%lu\\n",
+        std::fprintf(file, "\n[runtime-events] count=%lu\n",
             static_cast<unsigned long>(runtime.events.size()));
         for (const auto &event : runtime.events) {
             if (event.type != "hle_hit" && event.type != "missing_hle" &&
@@ -328,7 +328,7 @@ void write_runtime_event_report(const psprecomp::Runtime &runtime) {
             for (const auto &[key, value] : event.fields)
                 std::fprintf(file, " %s=0x%llX", key.c_str(),
                     static_cast<unsigned long long>(value));
-            std::fputc('\\n', file);
+            std::fputc('\n', file);
         }
         std::fclose(file);
     }
@@ -349,6 +349,7 @@ int main() {
     gfxInitDefault();
     consoleInit(GFX_BOTTOM, nullptr);
     reset_boot_report();
+    write_boot_report("startup", "CIA/3DSX process entered main(); initializing native services.");
     std::printf("BEN 10 PSP2CTR — native runtime\n");
     std::printf("Place your ULUS10307 ISO in %s\n\n", kRoot);
 
@@ -376,20 +377,25 @@ int main() {
     ge_context.depth_test = 1;
 
     try {
+        write_boot_report("sd-scan", "Searching sdmc:/3ds/ben10/ for a .iso whose BOOT.BIN SHA-256 matches this build.");
         const std::string iso_path = find_iso();
         if (iso_path.empty()) throw std::runtime_error(
             "No matching ISO found. Copy the exact ULUS10307 ISO used by the Builder into "
             "sdmc:/3ds/ben10/. The runner searches all .iso files there and matches BOOT.BIN SHA-256.");
+        write_boot_report("iso-found", iso_path.c_str());
         auto iso = std::make_shared<p3p3ds::vfs::IsoFileSystem>(iso_path);
         validate_disc_id(iso);
+        write_boot_report("disc-id-valid", "PARAM.SFO DISC_ID is ULUS10307.");
         const auto boot_source = iso->open("PSP_GAME/SYSDIR/BOOT.BIN");
         const auto boot_bytes = read_source(boot_source);
         const std::string runtime_boot_sha256 = ben10::sha256_hex(boot_bytes);
+        write_boot_report("boot-hash-read", runtime_boot_sha256.c_str());
         if (runtime_boot_sha256 != kExpectedBootSha256) {
             throw std::runtime_error(
                 "BOOT.BIN SHA-256 mismatch: this 3DSX was recompiled from a different ISO. "
                 "Expected " + std::string(kExpectedBootSha256) + ", found " + runtime_boot_sha256 + ".");
         }
+        write_boot_report("boot-hash-valid", "Runtime ISO matches the BOOT.BIN used to generate AOT.");
         auto elf = psprecomp::Elf32Image::from_bytes(boot_bytes, "PSP_GAME/SYSDIR/BOOT.BIN");
         if (!elf.is_psp_prx()) throw std::runtime_error("BOOT.BIN is not an ELF32 PSP PRX (type 0xFFA0).");
         const std::uint32_t entry = elf.runtime_entry(kLoadBase);
@@ -414,7 +420,7 @@ int main() {
                 audio_output.enqueue(channel, start_us, pcm);
             });
         } else {
-            std::printf("WARNING: NDSP audio initialization failed; continuing without PCM output.\\n");
+            std::printf("WARNING: NDSP audio initialization failed; continuing without PCM output.\n");
         }
         const auto relocation = elf.load_and_relocate(runtime.memory(), kLoadBase);
         if (relocation.total == 0u || relocation.unsupported != 0u || relocation.invalid != 0u)
@@ -438,8 +444,10 @@ int main() {
 
         kernel.umd().set_medium_present(true);
         kernel.io().mount("disc0:", iso);
+        write_boot_report("disc0-mounted", "PSP UMD filesystem mounted as disc0:.");
         std::filesystem::create_directories(std::string(kRoot) + "/ms0/PSP/SAVEDATA");
         kernel.io().mount("ms0:", std::make_shared<p3p3ds::vfs::HostFileSystem>(std::string(kRoot) + "/ms0"), true);
+        write_boot_report("ms0-mounted", "Writable PSP memory stick mounted under sdmc:/3ds/ben10/ms0.");
         kernel.savedata().root = std::string(kRoot) + "/ms0/PSP/SAVEDATA";
         kernel.threads().init_root_thread("root", entry, kStackPointer, module->gp);
 
