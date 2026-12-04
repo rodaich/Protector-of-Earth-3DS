@@ -1,9 +1,8 @@
 # Ben 10 PSP GE → Citro3D startup integration
 
-This is the integration contract for the full 3DS game runner. The standalone
-`3ds-test/main.c` is still a harness and does not create the PSPRecomp
-`Runtime`/P3P3DS `KernelState`; do not treat the harness boot screen as a game
-scene.
+This is the integration contract used by the native 3DS game runner in
+`platform/3ds-ben10/main.cpp`. The standalone GE test is only a harness; its
+synthetic scene is not a Ben 10 gameplay capture.
 
 ## Startup
 
@@ -24,7 +23,7 @@ if (!ben10::register_psp_hle_modules_citro3d(runtime, kernel, ge_context)) retur
 ```
 
 The helper registers the reusable PSP HLE modules and installs
-`poe_ge_c3d_emit_triangle` as the GE renderer sink. The GE manager's real
+a telemetry wrapper around `poe_ge_c3d_emit_triangle` as the GE renderer sink. The GE manager's real
 `sceGeListEnQueue`, `sceGeListEnQueueHead`, sync and stall paths then invoke
 the installed renderer.
 
@@ -72,5 +71,5 @@ The startup context accumulates draw/primitive, texture, depth-test and scissor
 ranges. Call `psp_ge_c3d_write_calibration_report(file, ge_context)` after
 running a real game scene to save the observed ranges. The mapping above is
 reference-derived, not yet calibrated against Ben 10 scenes on a New 3DS XL:
-the current repository still has no full game runner invoking this startup
-helper and no automated console capture of the title's actual scenes.
+the native runner invokes this startup helper, but there is still no
+automated New 3DS XL capture of the title's actual scenes.
