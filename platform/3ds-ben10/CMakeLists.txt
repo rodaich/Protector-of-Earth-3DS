@@ -194,4 +194,4 @@ else()
   message(STATUS "CIA target unavailable: Project_CTR makerom was not found. Install makerom and reconfigure.")
 endif()
 
-# Rebuild trigger: module-relative PSP PRX GP normalization is applied by the pinned-source patch.
+# Rebuild trigger: resolve SceModuleInfo from PRX PT_LOAD p_paddr and validate post-relocation GP.
