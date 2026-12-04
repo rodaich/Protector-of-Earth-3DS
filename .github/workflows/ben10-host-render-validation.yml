@@ -38,7 +38,7 @@ jobs:
       - name: Configure host runtime and regression suite
         run: |
           cmake -S . -B build/host-validation \
-            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_BUILD_TYPE=Debug \
             -DBUILD_TESTING=ON \
             -DBEN10_BUILD_PSPRECOMP_TESTS=OFF \
             -DBEN10_BUILD_REUSABLE_PSP_HLE=ON
@@ -48,6 +48,7 @@ jobs:
 
       - name: Run complete CTest regression suite
         run: |
+          set -o pipefail
           mkdir -p build/host-validation/reports
           ctest --test-dir build/host-validation --output-on-failure --no-tests=error \
             2>&1 | tee build/host-validation/reports/ctest.log
