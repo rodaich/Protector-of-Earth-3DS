@@ -57,8 +57,9 @@ void psp_ge_c3d_write_calibration_report(std::FILE *out,const PspGeC3DStartupCon
         c.performance.estimated_fps(),c.performance.last_frame_ms(),
         (unsigned long long)c.performance.measured_frames(),c.performance.performance_mode()?1u:0u,
         c.performance.below_minimum()?1u:0u);
-    std::fprintf(out,"draws=%llu\ntextured_draws=%llu\ntexture_hash_changes=%llu\ndepth_test_draws=%llu\nscissored_draws=%llu\n",
-        (unsigned long long)c.draws,(unsigned long long)c.textured_draws,
+    std::fprintf(out,"draws=%llu\\ntriangles_emitted=%llu\\nvertices_submitted=%llu\\ntextured_draws=%llu\\ntexture_hash_changes=%llu\\ndepth_test_draws=%llu\\nscissored_draws=%llu\\n",
+        (unsigned long long)c.draws,(unsigned long long)c.triangles_emitted,
+        (unsigned long long)c.vertices_submitted,(unsigned long long)c.textured_draws,
         (unsigned long long)c.texture_hash_changes,(unsigned long long)c.depth_test_draws,
         (unsigned long long)c.scissored_draws);
     std::fprintf(out,"prim_points=%llu\nprim_lines=%llu\nprim_line_strip=%llu\nprim_triangles=%llu\nprim_triangle_strip=%llu\nprim_triangle_fan=%llu\nprim_sprites=%llu\n",
