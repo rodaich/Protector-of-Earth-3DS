@@ -33,11 +33,12 @@ void apply_generated_patches(GuestMemory &memory);
 
 extern "C" {
 u32 __stacksize__ = 1024u * 1024u;
-// Homebrew Launcher applets cannot reliably reserve the entire remaining
-// commit budget as one contiguous application heap. Keep the PSP runtime
-// heap explicit and bounded; leave the linear heap for NDSP/Citro3D buffers.
-u32 __ctru_heap_size = 48u * 1024u * 1024u;
-u32 __ctru_linear_heap_size = 12u * 1024u * 1024u;
+// Let libctru size both heaps from the process resource limit at runtime.
+// Fixed 48 MiB + 12 MiB reservations can exceed the Homebrew Launcher
+// commit budget and trigger USERBREAK_PANIC inside __system_allocateHeaps.
+// Zero selects libctru's adaptive split, including its 96 MiB app-heap cap.
+u32 __ctru_heap_size = 0u;
+u32 __ctru_linear_heap_size = 0u;
 }
 
 namespace {
