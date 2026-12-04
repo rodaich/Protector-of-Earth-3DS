@@ -120,6 +120,26 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
             rt.event("subintr_enabled", {{"intr", intr}, {"subintr", sub},
                 {"handler", entry.handler}, {"argument", entry.argument}});
         });
+    // sceKernelDisableSubIntr: disable a registered sub-interrupt without
+    // discarding its callback/argument, allowing a later re-enable.
+    runtime.register_hle("InterruptManager", 0x8A389411u,
+        [&sub_table](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+            const auto intr = ctx.gpr[4];
+            const auto sub = ctx.gpr[5];
+            if (intr >= kInterruptCount || sub >= kSubInterruptCount) {
+                ctx.set_gpr(2, 0x800200D2u);
+                return;
+            }
+            auto &entry = sub_table[intr][sub];
+            if (!entry.registered) {
+                ctx.set_gpr(2, kUnknownSubInterrupt);
+                return;
+            }
+            entry.enabled = false;
+            ctx.set_gpr(2, kSuccess);
+            rt.event("subintr_disabled", {{"intr", intr}, {"subintr", sub}});
+        });
+
     // SysMemUserForUser::sceKernelTotalFreeMemSize.
     runtime.register_hle("SysMemUserForUser", 0xF919F628u,
         [&kernel](psprecomp::Runtime &, psprecomp::AllegrexContext &ctx) {
