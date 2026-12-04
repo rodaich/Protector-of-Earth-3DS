@@ -354,6 +354,7 @@ int main() {
     gfxInitDefault();
     consoleInit(GFX_BOTTOM, nullptr);
     reset_boot_report();
+    write_boot_report("native-build", "Runner compiled with the PSPRecomp module-info discovery/GP-zero compatibility patch enabled.");
     write_boot_report("startup", "CIA/3DSX process entered main(); initializing native services.");
     std::printf("BEN 10 PSP2CTR — native runtime\n");
     std::printf("Place your ULUS10307 ISO in %s\n\n", kRoot);
