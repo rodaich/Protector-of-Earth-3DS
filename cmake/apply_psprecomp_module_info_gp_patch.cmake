@@ -34,21 +34,20 @@ std::optional<PspModuleInfo> Elf32Image::find_module_info(const GuestMemory &mem
         if (gp == 0u || (gp & 3u) != 0u) return false;
         for (std::size_t i = 0; i < segments_.size(); ++i) {
             const auto &segment = segments_[i];
-            if (segment.type != kPtLoad || segment.memory_size == 0u) continue;
+            if (segment.type != kPtLoad || segment.memory_size < 4u) continue;
             const std::uint64_t begin = segment_runtime_address(i, load_base);
             const std::uint64_t end = begin + segment.memory_size;
-            if (gp >= begin && static_cast<std::uint64_t>(gp) < end && memory.contains(gp, 4u))
+            if (gp >= begin && static_cast<std::uint64_t>(gp) + 4u <= end && memory.contains(gp, 4u))
                 return true;
         }
         return false;
     };
-
     const auto read_candidate = [&](std::uint32_t addr) -> std::optional<PspModuleInfo> {
         if (!memory.contains(addr, sizeof(ModuleInfo32))) return std::nullopt;
         char name[28]{};
         for (std::size_t i = 0; i < sizeof(name); ++i)
             name[i] = static_cast<char>(memory.load8(addr + 4u + static_cast<std::uint32_t>(i)));
-        const auto nul = std::find(std::begin(name), std::end(name), '\0');
+        const auto nul = std::find(std::begin(name), std::end(name), '\\0');
         if (nul == std::begin(name) || nul == std::end(name)) return std::nullopt;
         for (auto it = std::begin(name); it != nul; ++it) {
             const auto ch = static_cast<unsigned char>(*it);
@@ -56,52 +55,40 @@ std::optional<PspModuleInfo> Elf32Image::find_module_info(const GuestMemory &mem
                   (ch >= '0' && ch <= '9') || ch == '_' || ch == '-' || ch == '.'))
                 return std::nullopt;
         }
-        // PSP PRX module-info GP is commonly stored as a module-relative
-        // offset, not as a process-absolute address. Resolve both encodings:
-        // first accept an already-relocated GP, otherwise rebase it at the
-        // same module load base used for PT_LOAD segments.
-        const std::uint32_t raw_gp = memory.load32(addr + 32u);
-        std::uint32_t gp = raw_gp;
-        if (!gp_is_mapped(gp)) {
-            if (raw_gp > 0xFFFFFFFFu - load_base) return std::nullopt;
-            gp = load_base + raw_gp;
-            if (!gp_is_mapped(gp)) return std::nullopt;
-        }
-        const bool gp_rebased_from_module_offset = (gp != raw_gp);
-        (void)gp_rebased_from_module_offset;
+        // R_MIPS_32 is already applied before this lookup: do not rebase GP twice.
+        const std::uint32_t gp = memory.load32(addr + 32u);
+        if (!gp_is_mapped(gp)) return std::nullopt;
         return PspModuleInfo{
             memory.load16(addr), memory.load8(addr + 2u), memory.load8(addr + 3u),
             std::string(name, nul), gp, memory.load32(addr + 36u), memory.load32(addr + 40u),
             memory.load32(addr + 44u), memory.load32(addr + 48u), addr,
         };
     };
-
-    // Preferred path: the canonical allocated module-info section.
+    // PSP PRX ABI: first PT_LOAD p_paddr stores the file offset of SceModuleInfo.
+    // Bit 31 is reserved for the kernel-module flag.
+    for (std::size_t i = 0; i < segments_.size(); ++i) {
+        const auto &segment = segments_[i];
+        if (segment.type != kPtLoad) continue;
+        const std::uint32_t module_file_offset = segment.paddr & 0x7FFFFFFFu;
+        if (module_file_offset < segment.offset) continue;
+        const std::uint32_t delta = module_file_offset - segment.offset;
+        if (delta > segment.memory_size || sizeof(ModuleInfo32) > segment.memory_size - delta) continue;
+        const std::uint64_t addr64 = static_cast<std::uint64_t>(segment_runtime_address(i, load_base)) + delta;
+        if (addr64 <= 0xFFFFFFFFu) {
+            if (auto info = read_candidate(static_cast<std::uint32_t>(addr64))) return info;
+        }
+        break;
+    }
+    // Compatibility fallback for files retaining the canonical section name.
     for (const auto &section : sections_) {
         if (section.name != ".rodata.sceModuleInfo" && section.name != ".sceModuleInfo") continue;
         if (section.size < sizeof(ModuleInfo32)) continue;
         if (auto info = read_candidate(section_runtime_address(section, load_base))) return info;
     }
-
-    // Fallback: some PRX linkers strip or omit section-name metadata while
-    // leaving SceModuleInfo inside a mapped PT_LOAD segment. Search aligned
-    // words only, and accept a candidate only when its name is sane and its
-    // relocated GP resolves inside a loaded PT_LOAD memory range.
-    for (std::size_t i = 0; i < segments_.size(); ++i) {
-        const auto &segment = segments_[i];
-        if (segment.type != kPtLoad || segment.memory_size < sizeof(ModuleInfo32)) continue;
-        const std::uint32_t begin = segment_runtime_address(i, load_base);
-        const std::uint64_t end = static_cast<std::uint64_t>(begin) + segment.memory_size -
-                                  sizeof(ModuleInfo32);
-        for (std::uint64_t candidate = (static_cast<std::uint64_t>(begin) + 3u) & ~std::uint64_t(3u);
-             candidate <= end; candidate += 4u) {
-            if (auto info = read_candidate(static_cast<std::uint32_t>(candidate))) return info;
-        }
-    }
     return std::nullopt;
 }
 ]=])
-if(_text MATCHES "gp_rebased_from_module_offset")
+if(_text MATCHES "PSP PRX ABI: first PT_LOAD p_paddr")
   message(STATUS "PSPRecomp module-info GP fallback already applied")
 else()
   string(FIND "${_text}" "${_old}" _pos)
@@ -110,5 +97,5 @@ else()
   endif()
   string(REPLACE "${_old}" "${_new}" _text "${_text}")
   file(WRITE "${_src}" "${_text}")
-  message(STATUS "Applied validated PT_LOAD fallback for relocated PSP module GP")
+  message(STATUS "Applied PSP p_paddr module-info lookup and post-relocation GP validation")
 endif()
