@@ -2,7 +2,7 @@
 """Structural gate for the single-content Ben 10 CIA before publishing.
 
 Validate the CIA header, TMD content table, content-index bitmap and NCCH.
-The content index is read from the TMD; it is not assumed to be zero.
+The TMD's real content table and CIA's MSB-first content bitmap are checked.
 """
 from __future__ import annotations
 import argparse
@@ -13,6 +13,8 @@ CIA_HEADER_SIZE = 0x2020
 CIA_CONTENT_INDEX_SIZE = 0x2000
 TMD_PAYLOAD_HEADER_SIZE = 0xA4
 TMD_CONTENT_RECORD_SIZE = 0x30
+TMD_CONTENT_INFO_RECORDS_SIZE = 36 * 64
+TMD_CONTENT_COUNT_OFFSET = 0x9E
 
 def align(value: int, unit: int = ALIGN) -> int:
     return (value + unit - 1) & ~(unit - 1)
@@ -75,10 +77,10 @@ def main() -> int:
     if payload_off + TMD_PAYLOAD_HEADER_SIZE > len(tmd):
         raise SystemExit("TMD is truncated before its signed header")
     payload = tmd[payload_off:]
-    content_count = u16(payload, 0x76)
+    content_count = u16(payload, TMD_CONTENT_COUNT_OFFSET)
     if content_count != 1:
         raise SystemExit(f"Expected exactly one CIA content record, found {content_count}")
-    records_off = payload_off + TMD_PAYLOAD_HEADER_SIZE
+    records_off = payload_off + TMD_PAYLOAD_HEADER_SIZE + TMD_CONTENT_INFO_RECORDS_SIZE
     if records_off + content_count * TMD_CONTENT_RECORD_SIZE > len(tmd):
         raise SystemExit("TMD content record table is truncated")
 
@@ -91,12 +93,12 @@ def main() -> int:
             f"TMD content size {tmd_content_size} does not match CIA content size {content_size}"
         )
 
-    # CIA bitmap is indexed by the TMD content index. A content need not have
-    # index 0, so checking the first bit alone incorrectly rejects valid CIAs.
+    # CIA bitmap uses MSB-first bit numbering: index 0 is 0x80 in byte 0.
+    # The TMD content record index is the bit position to test.
     bitmap = b[0x20:0x20 + CIA_CONTENT_INDEX_SIZE]
     if content_index >= CIA_CONTENT_INDEX_SIZE * 8:
         raise SystemExit(f"TMD content index is out of range: {content_index}")
-    if not (bitmap[content_index // 8] & (1 << (content_index % 8))):
+    if not (bitmap[content_index // 8] & (0x80 >> (content_index % 8))):
         raise SystemExit(
             f"CIA content-index bitmap does not include TMD content index {content_index}"
         )
