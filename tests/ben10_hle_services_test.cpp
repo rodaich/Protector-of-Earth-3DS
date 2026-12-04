@@ -329,6 +329,20 @@ int main() {
     assert(ctx.gpr[2] == 333u);
     assert(!runtime.stopped());
 
+    // RegisterExitCallback validates a real PSP callback UID without stopping.
+    const auto exit_callback_uid = kernel.threads().create_callback("exit-hle-test", 0x08000140u, 0u);
+    assert(exit_callback_uid > 0);
+    ctx = {};
+    ctx.gpr[4] = static_cast<std::uint32_t>(exit_callback_uid);
+    runtime.invoke_import("LoadExecForUser", 0x4AC57943u, ctx);
+    assert(ctx.gpr[2] == 0u);
+    assert(!runtime.stopped());
+    ctx = {};
+    ctx.gpr[4] = 0x7FFFFFFFu;
+    runtime.invoke_import("LoadExecForUser", 0x4AC57943u, ctx);
+    assert(ctx.gpr[2] == 0x800201A1u);
+    assert(!runtime.stopped());
+
     // sceKernelExitGame must stop the guest with a diagnostic reason.
     ctx = {};
     runtime.invoke_import("LoadExecForUser", 0x05572A5Fu, ctx);
