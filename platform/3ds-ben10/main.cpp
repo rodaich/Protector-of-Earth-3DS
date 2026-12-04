@@ -431,8 +431,27 @@ int main() {
         if (relocation.total == 0u || relocation.unsupported != 0u || relocation.invalid != 0u)
             throw std::runtime_error("BOOT.BIN relocation validation failed; refusing to start guest code.");
         const auto module = elf.find_module_info(runtime.memory(), kLoadBase);
-        if (!module || module->gp == 0u)
-            throw std::runtime_error("Could not resolve the relocated PSP module GP.");
+        if (!module) {
+            throw std::runtime_error(
+                "Could not locate a valid 52-byte SceModuleInfo in any loaded PT_LOAD or named section. "
+                "Relocations completed, but PRX module metadata discovery failed.");
+        }
+        if (module->gp == 0u) {
+            char message[192]{};
+            std::snprintf(message, sizeof(message),
+                "SceModuleInfo '%s' found at 0x%08lX, but relocated GP at +0x20 is ZERO.",
+                module->name.c_str(), static_cast<unsigned long>(module->address));
+            throw std::runtime_error(message);
+        }
+        if ((module->gp & 3u) != 0u || !runtime.memory().contains(module->gp, 4u)) {
+            char message[224]{};
+            std::snprintf(message, sizeof(message),
+                "SceModuleInfo '%s' at 0x%08lX has GP=0x%08lX, which is unaligned or outside mapped PSP GuestMemory. "
+                "No speculative rebasing was applied.",
+                module->name.c_str(), static_cast<unsigned long>(module->address),
+                static_cast<unsigned long>(module->gp));
+            throw std::runtime_error(message);
+        }
         if (!runtime.memory().contains(kStackBase, kStackSize))
             throw std::runtime_error("PSP guest memory does not contain the configured root stack.");
         runtime.memory().zero(kStackBase, kStackSize);
