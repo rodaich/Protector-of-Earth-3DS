@@ -126,7 +126,7 @@ def main() -> int:
     exefs_names = []
     for i in range(8):
         entry = exefs[i * 16:(i + 1) * 16]
-        name = entry[:8].split(b"\\0", 1)[0].decode("ascii", "replace")
+        name = entry[:8].split(b"\0", 1)[0].decode("ascii", "replace")
         if name:
             exefs_names.append(name)
     if a.expected_banner:
