@@ -8,11 +8,12 @@ void register_psp_hle_modules(psprecomp::Runtime &runtime,p3p3ds::KernelState &k
     PspGeHleStateCallback state_callback,void *state_user);
 // Call after C3D_Init and poe_ge_c3d_init, during game-runtime HLE startup.
 // Installs poe_ge_c3d_emit_triangle and automatic guest texture/state binding.
+void psp_ge_c3d_triangle_sink(void *user,const PoeGePipelineVertex *a,const PoeGePipelineVertex *b,const PoeGePipelineVertex *c);
 inline bool register_psp_hle_modules_citro3d(psprecomp::Runtime &runtime,
     p3p3ds::KernelState &kernel,PspGeC3DStartupContext &context) {
     if(!context.renderer || !context.renderer->initialized)return false;
-    register_psp_hle_modules(runtime,kernel,&poe_ge_c3d_emit_triangle,
-        context.renderer,&psp_ge_c3d_hle_state_callback,&context);
+    register_psp_hle_modules(runtime,kernel,&psp_ge_c3d_triangle_sink,
+        &context,&psp_ge_c3d_hle_state_callback,&context);
     return true;
 }
 }
