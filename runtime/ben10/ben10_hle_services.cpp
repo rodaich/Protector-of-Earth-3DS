@@ -188,7 +188,7 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
             bool terminated = false;
             for (std::uint32_t i = 0; i < 64u && rt.memory().contains(device_address + i, 1u); ++i) {
                 const auto ch = static_cast<char>(rt.memory().load8(device_address + i));
-                if (ch == '\\0') { terminated = true; break; }
+                if (ch == '\0') { terminated = true; break; }
                 device.push_back(ch);
             }
             if (!terminated) {
