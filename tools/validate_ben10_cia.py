@@ -33,10 +33,12 @@ def tmd_signed_payload_offset(tmd: bytes) -> int:
         raise SystemExit("TMD is truncated before signature type")
     sig_type = int.from_bytes(tmd[:4], "big")
     signature_sizes = {
-        0x00010000: 0x200,  # RSA-4096
-        0x00010001: 0x100,  # RSA-2048
-        0x00010002: 0x3C,   # ECDSA
-        0x00010003: 0x3C,   # ECDSA (SHA-256)
+        0x00010000: 0x200,  # RSA-4096 SHA-1 (legacy)
+        0x00010001: 0x100,  # RSA-2048 SHA-1 (legacy)
+        0x00010002: 0x3C,   # ECDSA SHA-1 (legacy)
+        0x00010003: 0x200,  # RSA-4096 SHA-256
+        0x00010004: 0x100,  # RSA-2048 SHA-256 (standard 3DS TMD)
+        0x00010005: 0x3C,   # ECDSA SHA-256
     }
     if sig_type not in signature_sizes:
         raise SystemExit(f"Unsupported TMD signature type: 0x{sig_type:08X}")
