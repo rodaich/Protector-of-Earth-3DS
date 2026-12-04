@@ -30,3 +30,8 @@ The Citro3D backend creates the top-screen target (400x240), uploads PSP texture
 - Measure sustained frame pacing on hardware; target 60 FPS, hard minimum 30 FPS. Never infer FPS from CI or host simulation.
 
 The synthetic host scene is a renderer regression fixture only. It must never be described as a playable game screenshot.
+
+
+## PSP VBlank callback bridge
+
+The Ben 10 HLE profile now overrides the PSP display VBlank wait imports and dispatches enabled InterruptManager subinterrupt registrations for PSP interrupt 30. Each callback is entered as guest code through ThreadManager::call_guest with the PSP subinterrupt number in register $a0 and the registered opaque argument in $a1; the original display wait is completed after the guest callback returns. The CB and multi-frame wait variants are covered. Interrupt callbacks are masked while a handler is executing, then the previous CPU interrupt-enable state is restored. This is a virtual VBlank delivery bridge driven by the game's display-wait calls, not a claim that the 3DS hardware is raising native PSP IRQs. Host tests verify the callback transfer context; hardware timing, nested interrupt behavior, and gameplay progress still require New 3DS XL validation.
