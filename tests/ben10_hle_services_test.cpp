@@ -153,6 +153,7 @@ int main() {
     intr_ctx.gpr[5] = 0u;
     runtime.invoke_import("InterruptManager", 0xFB8E22ECu, intr_ctx);
     assert(intr_ctx.gpr[2] == 0u);
+    kernel.threads().init_root_thread("vblank-test", 0x08000500u, 0x09FFF000u, 0u);
     psprecomp::AllegrexContext vblank_ctx{};
     vblank_ctx.pc = 0x08000500u;
     vblank_ctx.gpr[31] = 0x08000504u;
