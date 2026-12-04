@@ -180,7 +180,7 @@ jobs:
           PY
           "$BEN10_BANNERTOOL" makesmdh -s "Ben 10" -l "Ben 10: Protector of Earth" -p "Ben10 PSP2CTR" -f "visible,allow3d,recordusage" -i "$ICON48" -o "$SMDH"
           python3 tools/prepare_ben10_banner.py --game-dir "$PWD/build/user-iso-input/iso-files/PSP_GAME/USRDIR" --out-dir "$PWD/build/user-iso-native" --pycgfx "$BEN10_PYCGFX"
-          # Use bannertool's standard, well-formed 3DS banner container. The
+          # Use bannertool's standard, well-formed 3DS banner container, then validate the resulting CIA/NCCH before release. The
           # previous custom CGFX/extendedbanner combination was not validated on
           # hardware and is isolated as a likely HOME Menu parser failure source.
           python3 - "$ICON0" "$PWD/build/user-iso-native/ben10-banner.png" <<'PY'
