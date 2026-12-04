@@ -260,6 +260,25 @@ int main() {
     runtime.invoke_import("scePower", 0x04B7766Eu, ctx);
     assert(ctx.gpr[2] == 0x800201A1u);
 
+    // sceIoDevctl must resolve the device and report unsupported operations
+    // explicitly instead of pretending a driver-specific command succeeded.
+    constexpr std::uint32_t devctl_device = 0x08000400u;
+    constexpr std::uint32_t devctl_stack = 0x08000500u;
+    const char unknown_device[] = "unknown0:";
+    for (unsigned i = 0; i < sizeof(unknown_device); ++i)
+        runtime.memory().store8(devctl_device + i, static_cast<std::uint8_t>(unknown_device[i]));
+    runtime.memory().store32(devctl_stack + 16u, 0u); // outdata
+    runtime.memory().store32(devctl_stack + 20u, 0u); // outlen
+    ctx = {};
+    ctx.gpr[4] = devctl_device;
+    ctx.gpr[5] = 0x00200000u;
+    ctx.gpr[6] = 0u;
+    ctx.gpr[7] = 0u;
+    ctx.gpr[29] = devctl_stack;
+    runtime.invoke_import("IoFileMgrForUser", 0x54F5FB11u, ctx);
+    assert(ctx.gpr[2] == 0x80020321u); // SCE_ERROR_KERNEL_NO_SUCH_DEVICE
+    assert(!runtime.stopped());
+
     // StdioForUser returns the fixed PSP stdin/stdout/stderr descriptors.
     ctx = {};
     runtime.invoke_import("StdioForUser", 0x172D316Eu, ctx);
