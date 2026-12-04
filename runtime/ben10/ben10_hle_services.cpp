@@ -126,6 +126,33 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
     register_vblank_wait(runtime, kernel, 0x46F186C3u, true);  // WaitVblankStartCB
     register_vblank_wait(runtime, kernel, 0x36CDFADEu, false); // WaitVblank
     register_vblank_wait(runtime, kernel, 0x8EB9EC49u, true);  // WaitVblankCB
+    runtime.register_hle("sceDisplay", 0x77ED8B3Au, // WaitVblankStartMultiCB
+        [&kernel](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+            const auto count = static_cast<std::int32_t>(ctx.gpr[4]);
+            if (count <= 0) { ctx.set_gpr(2, 0x800001FEu); return; }
+            auto &tm = kernel.threads();
+            auto pending = std::make_shared<std::vector<PendingSubInterrupt>>();
+            for (std::int32_t frame = 0; frame < count; ++frame) {
+                kernel.display().advance_vblank();
+                if (!kernel.interrupts_enabled()) continue;
+                const auto found = g_sub_interrupts.find(&kernel);
+                if (found == g_sub_interrupts.end()) continue;
+                const auto &entries = found->second[kVblankInterrupt];
+                for (std::uint32_t sub = 0; sub < kSubInterruptCount; ++sub) {
+                    const auto &entry = entries[sub];
+                    if (entry.registered && entry.enabled)
+                        pending->push_back({sub, entry.handler, entry.argument});
+                }
+            }
+            const auto deadline = (tm.vblank_count() + static_cast<std::uint64_t>(count)) *
+                p3p3ds::hle::ThreadManager::kVblankPeriodUs;
+            const auto finish_wait = [&kernel, deadline](psprecomp::Runtime &finish_rt,
+                psprecomp::AllegrexContext &finish_ctx) {
+                kernel.threads().block_current(finish_rt, finish_ctx,
+                    p3p3ds::hle::WaitInfo{p3p3ds::hle::WaitType::Vblank, 0, deadline, 0u, true});
+            };
+            dispatch_vblank_callbacks(rt, kernel, ctx, pending, 0u, finish_wait);
+        });
 
     runtime.register_hle("InterruptManager", 0xCA04A2B9u,
         [&kernel, &sub_table](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
