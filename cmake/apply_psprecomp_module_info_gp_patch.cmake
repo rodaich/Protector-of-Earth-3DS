@@ -35,7 +35,7 @@ std::optional<PspModuleInfo> Elf32Image::find_module_info(const GuestMemory &mem
         char name[28]{};
         for (std::size_t i = 0; i < sizeof(name); ++i)
             name[i] = static_cast<char>(memory.load8(addr + 4u + static_cast<std::uint32_t>(i)));
-        const auto nul = std::find(std::begin(name), std::end(name), '\\0');
+        const auto nul = std::find(std::begin(name), std::end(name), '\0');
         if (nul == std::begin(name) || nul == std::end(name)) return std::nullopt;
         for (auto it = std::begin(name); it != nul; ++it) {
             const auto ch = static_cast<unsigned char>(*it);
