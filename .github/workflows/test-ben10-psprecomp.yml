@@ -1,7 +1,7 @@
 name: Test pinned PSPRecomp integration
 on:
   push:
-    branches: [main]
+    branches: [main, builder/ben10-native-builder]
     paths:
       - 'CMakeLists.txt'
       - 'runtime/ben10/**'
