@@ -77,7 +77,7 @@ std::optional<PspModuleInfo> Elf32Image::find_module_info(const GuestMemory &mem
     return std::nullopt;
 }
 ]=])
-if(_text MATCHES "PSP PRX ABI: first PT_LOAD p_paddr")
+if(_text MATCHES "PSP PRX ABI: p_paddr of a PT_LOAD stores")
   message(STATUS "PSPRecomp module-info GP fallback already applied")
 else()
   string(FIND "${_text}" "${_old}" _pos)
