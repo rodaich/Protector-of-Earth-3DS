@@ -172,6 +172,45 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
                 {"callback_uid", static_cast<std::uint32_t>(callback_uid)}});
         });
 
+    // IoFileMgrForUser::sceIoDevctl (NID 0x54F5FB11).
+    // Devctl is driver-specific: never report success for an unknown command.
+    // Capture the full six-argument PSP ABI (a0-a3 plus two stack arguments)
+    // so the exact disc0:/ms0: command can be implemented from hardware evidence.
+    runtime.register_hle("IoFileMgrForUser", 0x54F5FB11u,
+        [&kernel](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+            const auto device_address = ctx.gpr[4];
+            std::string device;
+            if (device_address == 0u || !rt.memory().contains(device_address, 1u)) {
+                ctx.set_gpr(2, kKernelIllegalAddress);
+                return;
+            }
+            bool terminated = false;
+            for (std::uint32_t i = 0; i < 64u && rt.memory().contains(device_address + i, 1u); ++i) {
+                const auto ch = static_cast<char>(rt.memory().load8(device_address + i));
+                if (ch == '\\0') { terminated = true; break; }
+                device.push_back(ch);
+            }
+            if (!terminated) {
+                ctx.set_gpr(2, kKernelIllegalAddress);
+                return;
+            }
+
+            const auto sp = ctx.gpr[29];
+            std::uint32_t output = 0u;
+            std::uint32_t output_size = 0u;
+            if (sp != 0u && rt.memory().contains(sp + 16u, 8u)) {
+                output = rt.memory().load32(sp + 16u);
+                output_size = rt.memory().load32(sp + 20u);
+            }
+            const bool mounted = kernel.io().resolve(device).has_value();
+            const auto result = mounted ? 0x80020325u : 0x80020321u; // unsupported / no such device
+            ctx.set_gpr(2, result);
+            rt.event("io_devctl_unhandled", {
+                {"command", ctx.gpr[5]}, {"input", ctx.gpr[6]}, {"input_size", ctx.gpr[7]},
+                {"output", output}, {"output_size", output_size},
+                {"device_mounted", mounted ? 1u : 0u}, {"result", result}}, device);
+        });
+
     // StdioForUser standard descriptors are fixed PSP file IDs.
     runtime.register_hle("StdioForUser", 0x172D316Eu,
         [](psprecomp::Runtime &, psprecomp::AllegrexContext &ctx) { ctx.set_gpr(2, 0u); });
