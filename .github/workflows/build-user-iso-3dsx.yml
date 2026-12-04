@@ -54,14 +54,18 @@ jobs:
           git clone --depth 1 https://github.com/3DSGuy/Project_CTR.git "$RUNNER_TEMP/Project_CTR"
           make -C "$RUNNER_TEMP/Project_CTR"
           MAKEROM="$(find "$RUNNER_TEMP/Project_CTR" -type f -name makerom -perm -111 -print -quit)"
+          CTRTOOL="$(find "$RUNNER_TEMP/Project_CTR" -type f -name ctrtool -perm -111 -print -quit)"
           test -n "$MAKEROM" && test -x "$MAKEROM" || { echo "::error::Project_CTR makerom build did not produce an executable"; exit 1; }
+          test -n "$CTRTOOL" && test -x "$CTRTOOL" || { echo "::error::Project_CTR ctrtool build did not produce an executable"; exit 1; }
           SMDHTOOL="$(command -v smdhtool || find "$DEVKITPRO" -type f -name smdhtool -perm -111 -print -quit)"
           test -n "$SMDHTOOL" && test -x "$SMDHTOOL" || { echo "::error::devkitPro smdhtool was not found"; exit 1; }
           echo "BEN10_MAKEROM=$MAKEROM" >> "$GITHUB_ENV"
+          echo "BEN10_CTRTOOL=$CTRTOOL" >> "$GITHUB_ENV"
           echo "BEN10_SMDHTOOL=$SMDHTOOL" >> "$GITHUB_ENV"
           "$MAKEROM" --help >/dev/null 2>&1 || true
           "$SMDHTOOL" --help >/dev/null 2>&1 || true
           echo "makerom: $MAKEROM"
+          echo "ctrtool: $CTRTOOL"
           echo "smdhtool: $SMDHTOOL"
           git clone --depth 1 https://github.com/carstene1ns/3ds-bannertool.git "$RUNNER_TEMP/3ds-bannertool"
           cmake -S "$RUNNER_TEMP/3ds-bannertool" -B "$RUNNER_TEMP/3ds-bannertool/build" -DCMAKE_BUILD_TYPE=Release
@@ -217,7 +221,9 @@ jobs:
           set -eu
           cmake -S platform/3ds-ben10 -B build/user-iso-native -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DBEN10_AOT_DIR="$PWD/build/user-iso-aot" -DBEN10_EXPECTED_BOOT_SHA256="$USER_BOOT_SHA" -DBEN10_LOAD_BASE=0x08804000 -DBEN10_SMDH_FILE="$SMDH_OUTPUT" -DBEN10_MAKEROM="$BEN10_MAKEROM" -DBEN10_BANNER_FILE="$PWD/build/user-iso-native/ben10-banner.bin" -DCMAKE_BUILD_TYPE=Release
           cmake --build build/user-iso-native --target ben10_native_3dsx ben10_cia --parallel 2
-          python3 tools/validate_ben10_cia.py --cia build/user-iso-native/Ben10-Protector-of-Earth.cia --expected-program-id 000400000B10B100 --expected-banner build/user-iso-native/ben10-banner.bin
+          CIA="build/user-iso-native/Ben10-Protector-of-Earth.cia"
+          python3 tools/validate_ben10_cia.py --cia "$CIA" --expected-program-id 000400000B10B100 --expected-banner build/user-iso-native/ben10-banner.bin
+          "$BEN10_CTRTOOL" -i -t cia "$CIA"
           ELF="$(find build/user-iso-native -type f -name 'Ben10-Protector-of-Earth.elf' -print -quit)"
           THREE_DSX="$(find build/user-iso-native -type f -name 'Ben10-Protector-of-Earth.3dsx' -print -quit)"
           CIA="$(find build/user-iso-native -type f -name 'Ben10-Protector-of-Earth.cia' -print -quit)"
