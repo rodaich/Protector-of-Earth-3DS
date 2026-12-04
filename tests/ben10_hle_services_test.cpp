@@ -139,6 +139,28 @@ int main() {
     assert(intr_ctx.gpr[2] == 0x800200D3u);
     assert(!runtime.stopped());
 
+    // A registered/enabled PSP VBlank subinterrupt is dispatched as a guest
+    // callback at sceDisplayWaitVblankStart, with (subintr, argument) in a0/a1.
+    intr_ctx = {};
+    intr_ctx.gpr[4] = 30u;
+    intr_ctx.gpr[5] = 0u;
+    intr_ctx.gpr[6] = subintr_handler;
+    intr_ctx.gpr[7] = 0x08000740u;
+    runtime.invoke_import("InterruptManager", 0xCA04A2B9u, intr_ctx);
+    assert(intr_ctx.gpr[2] == 0u);
+    intr_ctx = {};
+    intr_ctx.gpr[4] = 30u;
+    intr_ctx.gpr[5] = 0u;
+    runtime.invoke_import("InterruptManager", 0xFB8E22ECu, intr_ctx);
+    assert(intr_ctx.gpr[2] == 0u);
+    psprecomp::AllegrexContext vblank_ctx{};
+    vblank_ctx.pc = 0x08000500u;
+    vblank_ctx.gpr[31] = 0x08000504u;
+    runtime.invoke_import("sceDisplay", 0x984C27E7u, vblank_ctx);
+    assert(vblank_ctx.pc == subintr_handler);
+    assert(vblank_ctx.gpr[4] == 0u);
+    assert(vblank_ctx.gpr[5] == 0x08000740u);
+
     // The reusable P3P3DS GE HLE module installs the real sceGe_user NIDs.
     // Verify dispatch through PSPRecomp's import table (not just NID audit data).
     psprecomp::AllegrexContext ge_ctx{};
