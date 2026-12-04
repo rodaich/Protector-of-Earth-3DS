@@ -77,7 +77,7 @@ int main(int argc,char **argv) {
         }
     }
     assert(covered>1000); // retain the established non-empty framebuffer floor.
-    for (const count:triangle_covered) assert(count>20); // every scene primitive must rasterize.
+    for (const auto count:triangle_covered) assert(count>20); // every scene primitive must rasterize.
     if(argc>1) {
         std::ofstream ppm(argv[1],std::ios::binary); ppm<<"P6\n"<<W<<" "<<H<<"\n255\n";
         ppm.write(reinterpret_cast<const char*>(pixels.data()),static_cast<std::streamsize>(pixels.size()));
