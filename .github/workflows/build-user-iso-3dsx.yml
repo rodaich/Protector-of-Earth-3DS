@@ -8,6 +8,7 @@ on:
     paths:
       - .github/workflows/build-user-iso-3dsx.yml
       - tools/prepare_ben10_banner.py
+      - tools/validate_ben10_cia.py
   pull_request:
     branches:
       - main
