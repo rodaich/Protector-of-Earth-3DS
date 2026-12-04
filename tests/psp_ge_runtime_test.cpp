@@ -18,27 +18,41 @@ static float edge(float ax,float ay,float bx,float by,float px,float py) { retur
 int main(int argc,char **argv) {
     PspMachine machine; PspGeRuntime ge(machine);
     constexpr std::uint32_t list=0x08001000, verts=0x08002000;
-    const std::array<float,18> xyz={-0.85f,-0.65f,0.0f, 0.85f,-0.65f,0.0f, -0.85f,0.65f,0.0f, 0.85f,-0.65f,0.0f, 0.85f,0.65f,0.0f, -0.85f,0.65f,0.0f};
+    // Synthetic action-scene fixture: sky, ground, two ridgelines,
+    // a torso and a two-triangle head. Geometry passes through the real
+    // PSP GE display-list decoder and vertex transform frontend.
+    const std::array<float,90> xyz={
+        -0.95f,-0.05f,0, 0.95f,-0.05f,0, -0.95f,0.95f,0,
+         0.95f,-0.05f,0, 0.95f,0.95f,0, -0.95f,0.95f,0,
+        -0.95f,-0.05f,0, 0.95f,-0.05f,0, -0.95f,-0.95f,0,
+         0.95f,-0.05f,0, 0.95f,-0.95f,0, -0.95f,-0.95f,0,
+        -0.95f,0.00f,0, -0.25f,0.70f,0, 0.18f,0.00f,0,
+         0.02f,0.00f,0, 0.55f,0.58f,0, 0.95f,0.00f,0,
+        -0.18f,-0.02f,0, 0.18f,-0.02f,0, -0.12f,-0.62f,0,
+         0.18f,-0.02f,0, 0.22f,-0.62f,0, -0.12f,-0.62f,0,
+        -0.13f,0.28f,0, 0.13f,0.28f,0, -0.13f,0.02f,0,
+         0.13f,0.28f,0, 0.13f,0.02f,0, -0.13f,0.02f,0
+    };
     const std::array<std::uint32_t,11> dl={
         cmd(0x10,0x00080000), cmd(0x01,0x002000), cmd(0x12,3u<<7),
         cmd(0x42,0x3F8000),cmd(0x43,0x3F8000),cmd(0x44,0x3F8000),
         cmd(0x45,0),cmd(0x46,0),cmd(0x47,0),
-        cmd(0x04,(3u<<16)|6u),cmd(0x0C,0)
+        cmd(0x04,(3u<<16)|30u),cmd(0x0C,0)
     };
     assert(machine.memory().write_block(verts,reinterpret_cast<const std::uint8_t*>(xyz.data()),sizeof(xyz)));
     assert(machine.memory().write_block(list,reinterpret_cast<const std::uint8_t*>(dl.data()),sizeof(dl)));
     Sink sink; PoeGeExecReport report{};
     const auto result=ge.execute_display_list(list,32,&triangle,&sink,&report);
     assert(result==POE_GE_EXEC_OK);
-    assert(report.ended==1&&report.pipeline.triangles_emitted==2&&sink.triangles==2);
+    assert(report.ended==1&&report.pipeline.triangles_emitted==10&&sink.triangles==10);
     assert(sink.draws.size()==2);
 
-    // Host-side reference rasterization of the actual GE pipeline triangle.
+    // Host-side reference rasterization of the synthetic multi-mesh GE scene.
     constexpr int W=128,H=128; std::vector<std::uint8_t> pixels(W*H*3,0);
     auto sx=[](float x){return (x*0.5f+0.5f)*float(W-1);};
     auto sy=[](float y){return (1.0f-(y*0.5f+0.5f))*float(H-1);};
     unsigned covered=0;
-    std::array<unsigned,2> triangle_covered{};
+    std::array<unsigned,10> triangle_covered{};
     for (std::size_t tri=0;tri<sink.draws.size();++tri) {
         const auto &v=sink.draws[tri];
         const float ax=sx(v[0].transformed.ndc[0]), ay=sy(v[0].transformed.ndc[1]);
@@ -52,14 +66,18 @@ int main(int argc,char **argv) {
             const float w2=edge(ax,ay,bx,by,px,py)/area;
             if(w0>=0&&w1>=0&&w2>=0) {
                 const auto i=(std::size_t(y)*W+x)*3;
-                pixels[i]=static_cast<std::uint8_t>(40u+tri*120u);
-                pixels[i+1]=static_cast<std::uint8_t>(220u-tri*80u);
-                pixels[i+2]=80; ++covered; ++triangle_covered[tri];
+                static constexpr std::array<std::array<std::uint8_t,3>,10> palette{{
+                    {{76,150,220}},{{76,150,220}},{{72,82,58}},{{72,82,58}},
+                    {{104,112,86}},{{124,126,92}},{{38,174,74}},{{28,132,58}},
+                    {{46,202,86}},{{30,166,68}}
+                }};
+                pixels[i]=palette[tri][0]; pixels[i+1]=palette[tri][1];
+                pixels[i+2]=palette[tri][2]; ++covered; ++triangle_covered[tri];
             }
         }
     }
     assert(covered>1000); // retain the established non-empty framebuffer floor.
-    assert(triangle_covered[0]>500 && triangle_covered[1]>500); // both emitted triangles must rasterize.
+    for (const count:triangle_covered) assert(count>20); // every scene primitive must rasterize.
     if(argc>1) {
         std::ofstream ppm(argv[1],std::ios::binary); ppm<<"P6\n"<<W<<" "<<H<<"\n255\n";
         ppm.write(reinterpret_cast<const char*>(pixels.data()),static_cast<std::streamsize>(pixels.size()));
