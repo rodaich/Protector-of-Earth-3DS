@@ -329,6 +329,16 @@ int main() {
     assert(ctx.gpr[2] == 333u);
     assert(!runtime.stopped());
 
+    // sceImposeSetLanguageMode is used by the title during startup.
+    // The PSP language/button preferences are accepted without changing
+    // native 3DS input configuration.
+    ctx = {};
+    ctx.gpr[4] = 1u; // Japanese
+    ctx.gpr[5] = 1u; // button assignment
+    runtime.invoke_import("sceImpose", 0x36AA6E91u, ctx);
+    assert(ctx.gpr[2] == 0u);
+    assert(!runtime.stopped());
+
     // RegisterExitCallback validates a real PSP callback UID without stopping.
     const auto exit_callback_uid = kernel.threads().create_callback("exit-hle-test", 0x08000140u, 0u);
     assert(exit_callback_uid > 0);
