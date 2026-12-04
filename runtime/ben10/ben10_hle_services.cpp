@@ -62,7 +62,7 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
             const auto argument = ctx.gpr[7];
             if (intr >= kInterruptCount || sub >= kSubInterruptCount || handler == 0u ||
                 (handler & 3u) != 0u) {
-                ctx.set_gpr(2, kKernelIllegalAddress == 0u ? 0x800200D2u : 0x800200D2u);
+                ctx.set_gpr(2, 0x800200D2u);
                 return;
             }
             if (!rt.memory().contains(handler, 4u)) {
