@@ -339,6 +339,24 @@ int main() {
     assert(ctx.gpr[2] == 0u);
     assert(!runtime.stopped());
 
+    // sceUtilityLoadModule virtualizes known PSP firmware module IDs.
+    // AV modules are serviced by the native audio/codec HLE layer on 3DS.
+    ctx = {};
+    ctx.gpr[4] = 0x0300u; // PSP_MODULE_AV_AVCODEC
+    runtime.invoke_import("sceUtility", 0x2A2B3DE0u, ctx);
+    assert(ctx.gpr[2] == 0u);
+    assert(!runtime.stopped());
+    ctx = {};
+    ctx.gpr[4] = 0x0301u; // PSP_MODULE_AV_SASCORE
+    runtime.invoke_import("sceUtility", 0x2A2B3DE0u, ctx);
+    assert(ctx.gpr[2] == 0u);
+    assert(!runtime.stopped());
+    ctx = {};
+    ctx.gpr[4] = 0x7FFFu; // unknown module ID
+    runtime.invoke_import("sceUtility", 0x2A2B3DE0u, ctx);
+    assert(ctx.gpr[2] == 0x8002013Au);
+    assert(!runtime.stopped());
+
     // RegisterExitCallback validates a real PSP callback UID without stopping.
     const auto exit_callback_uid = kernel.threads().create_callback("exit-hle-test", 0x08000140u, 0u);
     assert(exit_callback_uid > 0);
