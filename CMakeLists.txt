@@ -9,6 +9,7 @@ set(PSPRECOMP_BUILD_PROFILE_TESTS OFF CACHE BOOL "" FORCE)
 set(PSPRECOMP_PROFILE "" CACHE STRING "" FORCE)
 include(cmake/apply_psprecomp_code_section_patch.cmake)
 include(cmake/apply_psprecomp_break_patch.cmake)
+include(cmake/apply_psprecomp_module_info_gp_patch.cmake)
 add_subdirectory(third_party/P3P3DS/recomp/PSPRecomp PSPRecomp)
 
 set(BEN10_BOOT_ELF "" CACHE FILEPATH "BOOT.BIN extracted from the user's ULUS10307 ISO")
