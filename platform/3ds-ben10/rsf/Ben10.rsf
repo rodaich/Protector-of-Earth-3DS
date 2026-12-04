@@ -6,7 +6,7 @@ BasicInfo:
   Logo: Nintendo
 
 TitleInfo:
-  UniqueId: 0xB10B1
+  UniqueId: 0xB10B2
   Category: Application
 
 Option:
@@ -27,7 +27,7 @@ AccessControlInfo:
   SystemMode: 64MB
   IdealProcessor: 0
   AffinityMask: 1
-  Priority: 0x30
+  Priority: 16
   MaxCpu: 0x9E
   HandleTableSize: 0x200
   DisableDebug: false
@@ -39,10 +39,10 @@ AccessControlInfo:
   CanShareDeviceMemory: true
   RunnableOnSleep: false
   SpecialMemoryArrange: true
-  SystemModeExt: 124MB
-  CpuSpeed: 804MHz
-  EnableL2Cache: true
-  CanAccessCore2: true
+  SystemModeExt: Legacy
+  CpuSpeed: 268MHz
+  EnableL2Cache: false
+  CanAccessCore2: false
   IORegisterMapping:
     - 1ff00000-1ff7ffff
   MemoryMapping:
@@ -103,7 +103,7 @@ AccessControlInfo:
 
 SystemControlInfo:
   RemasterVersion: 1
-  StackSize: 0x100000
+  StackSize: 0x40000
   Dependency:
     apt: 0x0004013000001502
     dsp: 0x0004013000001A02
