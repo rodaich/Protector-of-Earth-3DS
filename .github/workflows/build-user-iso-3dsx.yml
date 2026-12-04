@@ -17,7 +17,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: ben10-user-iso-native-build
+  group: ben10-user-iso-native-build-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
