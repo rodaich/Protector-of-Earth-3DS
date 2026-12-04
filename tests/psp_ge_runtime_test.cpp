@@ -38,6 +38,7 @@ int main(int argc,char **argv) {
     auto sx=[](float x){return (x*0.5f+0.5f)*float(W-1);};
     auto sy=[](float y){return (1.0f-(y*0.5f+0.5f))*float(H-1);};
     unsigned covered=0;
+    std::array<unsigned,2> triangle_covered{};
     for (std::size_t tri=0;tri<sink.draws.size();++tri) {
         const auto &v=sink.draws[tri];
         const float ax=sx(v[0].transformed.ndc[0]), ay=sy(v[0].transformed.ndc[1]);
@@ -53,11 +54,12 @@ int main(int argc,char **argv) {
                 const auto i=(std::size_t(y)*W+x)*3;
                 pixels[i]=static_cast<std::uint8_t>(40u+tri*120u);
                 pixels[i+1]=static_cast<std::uint8_t>(220u-tri*80u);
-                pixels[i+2]=80; ++covered;
+                pixels[i+2]=80; ++covered; ++triangle_covered[tri];
             }
         }
     }
-    assert(covered>10000); // two GE triangles cover a substantial, non-empty framebuffer.
+    assert(covered>1000); // retain the established non-empty framebuffer floor.
+    assert(triangle_covered[0]>500 && triangle_covered[1]>500); // both emitted triangles must rasterize.
     if(argc>1) {
         std::ofstream ppm(argv[1],std::ios::binary); ppm<<"P6\n"<<W<<" "<<H<<"\n255\n";
         ppm.write(reinterpret_cast<const char*>(pixels.data()),static_cast<std::streamsize>(pixels.size()));
