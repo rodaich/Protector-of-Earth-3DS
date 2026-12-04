@@ -74,7 +74,7 @@ def main():
     errors = []
     for _, source in candidates:
         try:
-            run([ffmpeg, "-y", "-v", "error", "-i", source, "-t", "2.0",
+            run([ffmpeg, "-y", "-v", "error", "-i", source, "-t", "0.5",
                  "-ac", "1", "-ar", "11025", "-sample_fmt", "s16",
                  "-c:a", "pcm_s16le", wav])
             if wav.is_file() and wav.stat().st_size > 10000:
@@ -94,7 +94,7 @@ def main():
         "audio_source_in_user_iso": str(selected.relative_to(a.game_dir)),
         "audio_output": wav.name,
         "audio_bytes": wav.stat().st_size,
-        "audio_duration_limit_seconds": 2.0,
+        "audio_duration_limit_seconds": 0.5,
         "audio_format": "PCM WAV, mono, 11025 Hz, 16-bit (compact HOME Menu banner audio)",
         "failed_audio_candidates": errors[:20],
     }
