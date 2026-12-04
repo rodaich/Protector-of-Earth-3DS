@@ -15,6 +15,8 @@ on:
       - cmake/apply_psprecomp_module_info_gp_patch.cmake
       - platform/3ds-ben10/CMakeLists.txt
       - platform/3ds-ben10/rsf/Ben10.rsf
+      - runtime/ben10/**
+      - tests/ben10_hle_services_test.cpp
       - tools/package_ben10_cia.py
   pull_request:
     branches:
