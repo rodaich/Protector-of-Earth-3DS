@@ -8,7 +8,9 @@
 #include <cstdint>
 #include <initializer_list>
 #include <map>
+#include <memory>
 #include <string>
+#include <vector>
 
 namespace ben10 {
 namespace {
@@ -20,6 +22,82 @@ constexpr std::uint32_t kKernelIllegalAddress = 0x800200D3u;
 // The shared P3P3DS virtual clock starts at 2008-01-01 UTC.
 constexpr std::uint64_t kPspEpochOffsetUs = 62135596800000000ull;
 constexpr std::int64_t kVirtualEpochUnixSeconds = 1199145600ll;
+
+struct SubInterrupt {
+    std::uint32_t handler{0};
+    std::uint32_t argument{0};
+    bool enabled{false};
+    bool registered{false};
+};
+constexpr std::uint32_t kInterruptCount = 67u;
+constexpr std::uint32_t kSubInterruptCount = 16u;
+constexpr std::uint32_t kVblankInterrupt = 30u;
+using SubInterruptTable =
+    std::array<std::array<SubInterrupt, kSubInterruptCount>, kInterruptCount>;
+std::map<const p3p3ds::KernelState *, SubInterruptTable> g_sub_interrupts;
+
+struct PendingSubInterrupt {
+    std::uint32_t subintr{};
+    std::uint32_t handler{};
+    std::uint32_t argument{};
+};
+
+void dispatch_vblank_callbacks(
+    psprecomp::Runtime &runtime, p3p3ds::KernelState &kernel,
+    psprecomp::AllegrexContext &ctx,
+    const std::shared_ptr<std::vector<PendingSubInterrupt>> &pending,
+    std::size_t index, std::function<void(psprecomp::Runtime &, psprecomp::AllegrexContext &)> done) {
+    if (index >= pending->size()) {
+        done(runtime, ctx);
+        return;
+    }
+    const auto item = (*pending)[index];
+    const bool previous_interrupt_state = kernel.interrupts_enabled();
+    kernel.set_interrupts_enabled(false);
+    runtime.event("subintr_vblank_dispatch", {
+        {"intr", kVblankInterrupt}, {"subintr", item.subintr},
+        {"handler", item.handler}, {"argument", item.argument}});
+    const auto resume = ctx;
+    kernel.threads().call_guest(runtime, ctx, resume, item.handler,
+        {item.subintr, item.argument}, ctx.gpr[28],
+        [&kernel, pending, index, done = std::move(done), previous_interrupt_state](
+            psprecomp::Runtime &rt, psprecomp::AllegrexContext &callback_ctx, std::uint32_t result) mutable {
+            kernel.set_interrupts_enabled(previous_interrupt_state);
+            rt.event("subintr_vblank_return", {
+                {"intr", kVblankInterrupt}, {"subintr", (*pending)[index].subintr},
+                {"result", result}});
+            dispatch_vblank_callbacks(rt, kernel, callback_ctx, pending, index + 1u, std::move(done));
+        });
+}
+
+void register_vblank_wait(psprecomp::Runtime &runtime, p3p3ds::KernelState &kernel,
+                          std::uint32_t nid, bool callbacks) {
+    runtime.register_hle("sceDisplay", nid,
+        [&kernel, callbacks](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+            auto &tm = kernel.threads();
+            kernel.display().advance_vblank();
+            auto pending = std::make_shared<std::vector<PendingSubInterrupt>>();
+            if (kernel.interrupts_enabled()) {
+                const auto found = g_sub_interrupts.find(&kernel);
+                if (found != g_sub_interrupts.end()) {
+                    const auto &entries = found->second[kVblankInterrupt];
+                    for (std::uint32_t sub = 0; sub < kSubInterruptCount; ++sub) {
+                        const auto &entry = entries[sub];
+                        if (entry.registered && entry.enabled)
+                            pending->push_back({sub, entry.handler, entry.argument});
+                    }
+                }
+            }
+            const auto finish_wait = [&kernel, callbacks](psprecomp::Runtime &finish_rt,
+                psprecomp::AllegrexContext &finish_ctx) {
+                auto &finish_tm = kernel.threads();
+                finish_tm.block_current(finish_rt, finish_ctx,
+                    p3p3ds::hle::WaitInfo{p3p3ds::hle::WaitType::Vblank, 0,
+                        finish_tm.next_vblank_time(), 0u, callbacks});
+            };
+            dispatch_vblank_callbacks(rt, kernel, ctx, pending, 0u, finish_wait);
+        });
+}
 
 template <typename Memory>
 void store_u16(Memory &memory, std::uint32_t address, std::uint16_t value) {
@@ -36,23 +114,17 @@ void store_u64(Memory &memory, std::uint32_t address, std::uint64_t value) {
 } // namespace
 
 void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::KernelState &kernel) {
-    // InterruptManager sub-interrupt registrations are kernel-owned state.
-    // The PSP ABI is (intr, subintr, handler, argument) for registration and
-    // (intr, subintr) for release/enable. The callback is retained for later
-    // interrupt delivery; this HLE layer does not synthesize hardware IRQs.
-    struct SubInterrupt {
-        std::uint32_t handler{0};
-        std::uint32_t argument{0};
-        bool enabled{false};
-        bool registered{false};
-    };
-    constexpr std::uint32_t kInterruptCount = 67u;
-    constexpr std::uint32_t kSubInterruptCount = 16u;
+    // InterruptManager entries are retained per KernelState and dispatched
+    // from the PSP display wait path at the VBlank boundary.
     constexpr std::uint32_t kUnknownSubInterrupt = 0x8002013Au; // SCE_KERNEL_ERROR_NOTFOUND
-    using SubInterruptTable =
-        std::array<std::array<SubInterrupt, kSubInterruptCount>, kInterruptCount>;
-    static std::map<const p3p3ds::KernelState *, SubInterruptTable> sub_interrupts;
-    auto &sub_table = sub_interrupts[&kernel];
+    auto &sub_table = g_sub_interrupts[&kernel];
+
+    // Override the reusable display waits so registered PSP VBlank subinterrupt
+    // handlers execute as guest callbacks before the waiting thread is resumed.
+    register_vblank_wait(runtime, kernel, 0x984C27E7u, false); // WaitVblankStart
+    register_vblank_wait(runtime, kernel, 0x46F186C3u, true);  // WaitVblankStartCB
+    register_vblank_wait(runtime, kernel, 0x36CDFADEu, false); // WaitVblank
+    register_vblank_wait(runtime, kernel, 0x8EB9EC49u, true);  // WaitVblankCB
 
     runtime.register_hle("InterruptManager", 0xCA04A2B9u,
         [&kernel, &sub_table](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
