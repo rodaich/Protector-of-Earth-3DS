@@ -11,7 +11,7 @@ struct PspGeC3DStartupContext {
     std::uint16_t target_width{400}, target_height{240};
     int depth_test{1};
     PspGePerformanceGovernor performance{};
-    std::uint64_t draws{}, textured_draws{}, texture_hash_changes{}, depth_test_draws{}, scissored_draws{};
+    std::uint64_t draws{}, triangles_emitted{}, vertices_submitted{}, textured_draws{}, texture_hash_changes{}, depth_test_draws{}, scissored_draws{};
     std::uint64_t primitive_draws[7]{};
     std::uint64_t last_texture_hash{};
     std::uint16_t min_scissor_x{},min_scissor_y{},max_scissor_x{},max_scissor_y{};
