@@ -1,19 +1,44 @@
 #!/usr/bin/env python3
-"""Structural gate for the single-content Ben 10 CIA before publishing."""
+"""Structural gate for the single-content Ben 10 CIA before publishing.
+
+Validate the CIA header, TMD content table, content-index bitmap and NCCH.
+The content index is read from the TMD; it is not assumed to be zero.
+"""
 from __future__ import annotations
 import argparse
 from pathlib import Path
 
 ALIGN = 0x40
+CIA_HEADER_SIZE = 0x2020
+CIA_CONTENT_INDEX_SIZE = 0x2000
+TMD_PAYLOAD_HEADER_SIZE = 0xA4
+TMD_CONTENT_RECORD_SIZE = 0x30
 
 def align(value: int, unit: int = ALIGN) -> int:
     return (value + unit - 1) & ~(unit - 1)
 
+def u16(b: bytes, off: int) -> int:
+    return int.from_bytes(b[off:off + 2], "little")
+
 def u32(b: bytes, off: int) -> int:
-    return int.from_bytes(b[off:off+4], "little")
+    return int.from_bytes(b[off:off + 4], "little")
 
 def u64(b: bytes, off: int) -> int:
-    return int.from_bytes(b[off:off+8], "little")
+    return int.from_bytes(b[off:off + 8], "little")
+
+def tmd_signed_payload_offset(tmd: bytes) -> int:
+    if len(tmd) < 4:
+        raise SystemExit("TMD is truncated before signature type")
+    sig_type = int.from_bytes(tmd[:4], "big")
+    signature_sizes = {
+        0x00010000: 0x200,  # RSA-4096
+        0x00010001: 0x100,  # RSA-2048
+        0x00010002: 0x3C,   # ECDSA
+        0x00010003: 0x3C,   # ECDSA (SHA-256)
+    }
+    if sig_type not in signature_sizes:
+        raise SystemExit(f"Unsupported TMD signature type: 0x{sig_type:08X}")
+    return 4 + signature_sizes[sig_type] + 0x3C
 
 def main() -> int:
     p = argparse.ArgumentParser()
@@ -21,24 +46,64 @@ def main() -> int:
     p.add_argument("--expected-program-id", required=True)
     p.add_argument("--expected-banner", required=True, type=Path)
     a = p.parse_args()
+
     b = a.cia.read_bytes()
-    if len(b) < 0x2020:
+    if len(b) < CIA_HEADER_SIZE:
         raise SystemExit("CIA is truncated before its content index")
     header_size = u32(b, 0)
     cert_size, ticket_size, tmd_size, meta_size = (u32(b, x) for x in (8, 12, 16, 20))
     content_size = u64(b, 24)
-    if header_size != 0x2020:
+    if header_size != CIA_HEADER_SIZE:
         raise SystemExit(f"Unexpected CIA header size: 0x{header_size:X}")
-    if not content_size or content_size > len(b):
-        raise SystemExit(f"Invalid CIA content size: {content_size}")
-    if not (b[0x20:0x2020][0] & 1):
-        raise SystemExit("CIA content index does not include content 0")
-    content_off = align(header_size + cert_size + ticket_size + tmd_size + meta_size)
+    if not content_size:
+        raise SystemExit("CIA declares an empty content section")
+    if CIA_HEADER_SIZE + CIA_CONTENT_INDEX_SIZE > len(b):
+        raise SystemExit("CIA content-index bitmap is truncated")
+
+    # CIA sections are individually aligned to 0x40, not aligned as one sum.
+    cert_off = align(header_size)
+    ticket_off = align(cert_off + cert_size)
+    tmd_off = align(ticket_off + ticket_size)
+    content_off = align(tmd_off + tmd_size)
+    if tmd_off + tmd_size > len(b):
+        raise SystemExit("CIA TMD section extends beyond end of file")
     if content_off + content_size > len(b):
         raise SystemExit("CIA content section extends beyond end of file")
-    ncch = b[content_off:content_off+content_size]
+
+    tmd = b[tmd_off:tmd_off + tmd_size]
+    payload_off = tmd_signed_payload_offset(tmd)
+    if payload_off + TMD_PAYLOAD_HEADER_SIZE > len(tmd):
+        raise SystemExit("TMD is truncated before its signed header")
+    payload = tmd[payload_off:]
+    content_count = u16(payload, 0x76)
+    if content_count != 1:
+        raise SystemExit(f"Expected exactly one CIA content record, found {content_count}")
+    records_off = payload_off + TMD_PAYLOAD_HEADER_SIZE
+    if records_off + content_count * TMD_CONTENT_RECORD_SIZE > len(tmd):
+        raise SystemExit("TMD content record table is truncated")
+
+    record = tmd[records_off:records_off + TMD_CONTENT_RECORD_SIZE]
+    content_id = u32(record, 0)
+    content_index = u16(record, 4)
+    tmd_content_size = u64(record, 8)
+    if tmd_content_size != content_size:
+        raise SystemExit(
+            f"TMD content size {tmd_content_size} does not match CIA content size {content_size}"
+        )
+
+    # CIA bitmap is indexed by the TMD content index. A content need not have
+    # index 0, so checking the first bit alone incorrectly rejects valid CIAs.
+    bitmap = b[0x20:0x20 + CIA_CONTENT_INDEX_SIZE]
+    if content_index >= CIA_CONTENT_INDEX_SIZE * 8:
+        raise SystemExit(f"TMD content index is out of range: {content_index}")
+    if not (bitmap[content_index // 8] & (1 << (content_index % 8))):
+        raise SystemExit(
+            f"CIA content-index bitmap does not include TMD content index {content_index}"
+        )
+
+    ncch = b[content_off:content_off + content_size]
     if len(ncch) < 0x200 or ncch[0x100:0x104] != b"NCCH":
-        raise SystemExit("CIA content 0 is not a valid NCCH/CXI header")
+        raise SystemExit("CIA content is not a valid NCCH/CXI header")
     ncch_bytes = u32(ncch, 0x104) * 0x200
     if ncch_bytes != len(ncch):
         raise SystemExit(f"NCCH declared size {ncch_bytes} does not match CIA content size {len(ncch)}")
@@ -46,15 +111,13 @@ def main() -> int:
     expected = int(a.expected_program_id, 16)
     if program_id != expected:
         raise SystemExit(f"Program ID mismatch: got {program_id:016X}, expected {expected:016X}")
+
     banner = a.expected_banner.read_bytes()
     if len(banner) < 0x23C0 or len(banner) > 0x40000:
         raise SystemExit(f"Banner size outside expected standard bannertool range: {len(banner)}")
-    if len(b) % ALIGN:
-        # CIA files are allowed to end without alignment, but warn that the
-        # NCCH itself was already checked exactly above.
-        print("WARNING: CIA total file length is not 0x40-aligned")
     print(f"PASS: CIA {a.cia} ({len(b)} bytes)")
-    print(f"PASS: NCCH content 0 ({len(ncch)} bytes), Program ID {program_id:016X}")
+    print(f"PASS: TMD content {content_id}, index {content_index}, NCCH ({len(ncch)} bytes)")
+    print(f"PASS: Program ID {program_id:016X}")
     print(f"PASS: banner.bin ({len(banner)} bytes), standard bannertool container")
     print("NOTE: Structural validity is not equivalent to successful console launch.")
     return 0
