@@ -56,8 +56,19 @@ std::optional<PspModuleInfo> Elf32Image::find_module_info(const GuestMemory &mem
                   (ch >= '0' && ch <= '9') || ch == '_' || ch == '-' || ch == '.'))
                 return std::nullopt;
         }
-        const std::uint32_t gp = memory.load32(addr + 32u);
-        if (!gp_is_mapped(gp)) return std::nullopt;
+        // PSP PRX module-info GP is commonly stored as a module-relative
+        // offset, not as a process-absolute address. Resolve both encodings:
+        // first accept an already-relocated GP, otherwise rebase it at the
+        // same module load base used for PT_LOAD segments.
+        const std::uint32_t raw_gp = memory.load32(addr + 32u);
+        std::uint32_t gp = raw_gp;
+        if (!gp_is_mapped(gp)) {
+            if (raw_gp > 0xFFFFFFFFu - load_base) return std::nullopt;
+            gp = load_base + raw_gp;
+            if (!gp_is_mapped(gp)) return std::nullopt;
+        }
+        const bool gp_rebased_from_module_offset = (gp != raw_gp);
+        (void)gp_rebased_from_module_offset;
         return PspModuleInfo{
             memory.load16(addr), memory.load8(addr + 2u), memory.load8(addr + 3u),
             std::string(name, nul), gp, memory.load32(addr + 36u), memory.load32(addr + 40u),
@@ -90,7 +101,7 @@ std::optional<PspModuleInfo> Elf32Image::find_module_info(const GuestMemory &mem
     return std::nullopt;
 }
 ]=])
-if(_text MATCHES "gp_is_mapped")
+if(_text MATCHES "gp_rebased_from_module_offset")
   message(STATUS "PSPRecomp module-info GP fallback already applied")
 else()
   string(FIND "${_text}" "${_old}" _pos)
