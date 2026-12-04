@@ -193,3 +193,5 @@ if(BEN10_MAKEROM AND EXISTS "${BEN10_RSF_FILE}")
 else()
   message(STATUS "CIA target unavailable: Project_CTR makerom was not found. Install makerom and reconfigure.")
 endif()
+
+# Rebuild trigger: module-relative PSP PRX GP normalization is applied by the pinned-source patch.
