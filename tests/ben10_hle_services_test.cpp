@@ -343,6 +343,20 @@ int main() {
     assert(ctx.gpr[2] == 0x800201A1u);
     assert(!runtime.stopped());
 
+    // The title's import table also names the exit registration export
+    // sceKernelRegisterExitCall (NID 0xA2479E5B). It must resolve to the
+    // same callback-UID handler and allow user_main to continue.
+    ctx = {};
+    ctx.gpr[4] = static_cast<std::uint32_t>(exit_callback_uid);
+    runtime.invoke_import("LoadExecForUser", 0xA2479E5Bu, ctx);
+    assert(ctx.gpr[2] == 0u);
+    assert(!runtime.stopped());
+    ctx = {};
+    ctx.gpr[4] = 0x7FFFFFFFu;
+    runtime.invoke_import("LoadExecForUser", 0xA2479E5Bu, ctx);
+    assert(ctx.gpr[2] == 0x800201A1u);
+    assert(!runtime.stopped());
+
     // sceKernelExitGame must stop the guest with a diagnostic reason.
     ctx = {};
     runtime.invoke_import("LoadExecForUser", 0x05572A5Fu, ctx);
