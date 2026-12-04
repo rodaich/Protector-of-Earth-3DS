@@ -436,18 +436,22 @@ int main() {
                 "Could not locate a valid 52-byte SceModuleInfo in any loaded PT_LOAD or named section. "
                 "Relocations completed, but PRX module metadata discovery failed.");
         }
+        // SceModuleInfo.gp is normally an absolute PSP guest address after
+        // PRX relocation. Some dumps/builds retain a module-relative value;
+        // normalize that only when it is clearly below the PSP load window.
         std::uint32_t module_gp = module->gp;
+        if (module_gp != 0u && module_gp < kLoadBase) {
+            const std::uint64_t rebased = static_cast<std::uint64_t>(module_gp) + kLoadBase;
+            if (rebased <= 0xFFFFFFFFull) module_gp = static_cast<std::uint32_t>(rebased);
+        }
+
+        constexpr std::array<std::uint8_t, 16> kGpMemoryOpcodes{{
+            0x20u, 0x21u, 0x22u, 0x23u, 0x24u, 0x25u, 0x26u, 0x27u,
+            0x28u, 0x29u, 0x2Au, 0x2Bu, 0x2Cu, 0x2Du, 0x2Eu, 0x2Fu
+        }};
+        std::uint32_t gp_relative_accesses = 0u;
+        std::uint32_t first_gp_relative_pc = 0u;
         if (module_gp == 0u) {
-            // Some PSP executables are linked with -G0 and legitimately have
-            // no GP-relative data references. In that case the zero module GP
-            // is valid: do not invent a pointer or reject an otherwise loadable
-            // module. Prove this from executable sections before allowing it.
-            constexpr std::array<std::uint8_t, 16> kGpMemoryOpcodes{{
-                0x20u, 0x21u, 0x22u, 0x23u, 0x24u, 0x25u, 0x26u, 0x27u,
-                0x28u, 0x29u, 0x2Au, 0x2Bu, 0x2Cu, 0x2Du, 0x2Eu, 0x2Fu
-            }};
-            std::uint32_t gp_relative_accesses = 0u;
-            std::uint32_t first_gp_relative_pc = 0u;
             for (const auto &section : elf.sections()) {
                 if ((section.flags & 0x4u) == 0u || section.size < 4u) continue;
                 for (std::uint32_t offset = 0u; offset + 4u <= section.size; offset += 4u) {
@@ -462,26 +466,59 @@ int main() {
                         first_gp_relative_pc = elf.is_psp_prx() ? kLoadBase + section.address + offset : section.address + offset;
                 }
             }
+
             if (gp_relative_accesses != 0u) {
-                char message[224]{};
-                std::snprintf(message, sizeof(message),
-                    "SceModuleInfo '%s' has GP=0 but executable code contains %lu GP-relative memory accesses "
-                    "(first at 0x%08lX). Cannot safely start without the original _gp value.",
-                    module->name.c_str(), static_cast<unsigned long>(gp_relative_accesses),
-                    static_cast<unsigned long>(first_gp_relative_pc));
-                throw std::runtime_error(message);
+                // MIPS O32 convention: _gp is commonly 0x7ff0 bytes above
+                // the start of the small-data/GOT window. Prefer a writable,
+                // allocated data section as the base. This is a guarded
+                // fallback, not an unconditional guess: the resulting GP
+                // must be aligned and mapped in the relocated PSP image.
+                std::uint32_t fallback_gp_base = 0u;
+                for (const auto &section : elf.sections()) {
+                    if ((section.flags & 0x3u) != 0x3u || section.size == 0u) continue;
+                    const std::uint64_t guest_base = static_cast<std::uint64_t>(section.address) +
+                        (elf.is_psp_prx() ? kLoadBase : 0u);
+                    if (guest_base > 0xFFFFFFFFull) continue;
+                    const auto candidate_base = static_cast<std::uint32_t>(guest_base);
+                    if (fallback_gp_base == 0u || candidate_base < fallback_gp_base)
+                        fallback_gp_base = candidate_base;
+                }
+                if (fallback_gp_base != 0u) {
+                    const std::uint64_t candidate_gp =
+                        static_cast<std::uint64_t>(fallback_gp_base) + 0x7FF0u;
+                    if (candidate_gp <= 0xFFFFFFFFull)
+                        module_gp = static_cast<std::uint32_t>(candidate_gp);
+                }
+                if (module_gp == 0u || (module_gp & 3u) != 0u ||
+                    !runtime.memory().contains(module_gp, 4u)) {
+                    char message[256]{};
+                    std::snprintf(message, sizeof(message),
+                        "SceModuleInfo '%s' has GP=0 and %lu GP-relative memory accesses (first PC 0x%08lX); "
+                        "no validated _gp or writable-data+0x7FF0 fallback exists.",
+                        module->name.c_str(), static_cast<unsigned long>(gp_relative_accesses),
+                        static_cast<unsigned long>(first_gp_relative_pc));
+                    throw std::runtime_error(message);
+                }
+                char detail[192]{};
+                std::snprintf(detail, sizeof(detail),
+                    "SceModuleInfo GP was zero; resolved fallback GP=0x%08lX from writable allocated data base + 0x7FF0 after detecting %lu GP-relative accesses.",
+                    static_cast<unsigned long>(module_gp),
+                    static_cast<unsigned long>(gp_relative_accesses));
+                write_boot_report("gp-validation", detail);
+            } else {
+                write_boot_report("gp-validation",
+                    "SceModuleInfo GP is zero; executable-section scan found no GP-relative load/store instructions. "
+                    "Accepted zero GP as valid for this -G0-compatible image.");
             }
-            write_boot_report("gp-validation",
-                "SceModuleInfo GP is zero; executable-section scan found no GP-relative load/store instructions. "
-                "Accepted zero GP as valid for this -G0-compatible image.");
         }
+
         if (module_gp != 0u && ((module_gp & 3u) != 0u || !runtime.memory().contains(module_gp, 4u))) {
             char message[224]{};
             std::snprintf(message, sizeof(message),
-                "SceModuleInfo '%s' at 0x%08lX has GP=0x%08lX, which is unaligned or outside mapped PSP GuestMemory. "
-                "No speculative rebasing was applied.",
+                "SceModuleInfo '%s' at 0x%08lX has raw GP=0x%08lX, resolved GP=0x%08lX, "
+                "which is unaligned or outside mapped PSP GuestMemory.",
                 module->name.c_str(), static_cast<unsigned long>(module->address),
-                static_cast<unsigned long>(module->gp));
+                static_cast<unsigned long>(module->gp), static_cast<unsigned long>(module_gp));
             throw std::runtime_error(message);
         }
         if (!runtime.memory().contains(kStackBase, kStackSize))
