@@ -71,10 +71,10 @@ jobs:
           assert colored>1000, f"Framebuffer nearly empty: {colored} pixels"
           report={
             "status":"PASS",
-            "test":"PSP GE display-list -> transformed triangle -> host reference framebuffer",
+            "test":"PSP GE display-list -> transformed multi-mesh scene -> host reference framebuffer",
             "width":128,"height":128,"colored_pixels":colored,
             "ppm":"ge-reference.ppm",
-            "scope":"Host software reference rasterization of geometry emitted by the GE runtime; not proof of full game rendering or PICA200 hardware output."
+            "scope":"Host software reference rasterization of a synthetic multi-mesh scene emitted by the GE runtime; not a captured Ben 10 scene and not proof of full game rendering or PICA200 hardware output."
           }
           pathlib.Path("build/host-validation/reports/RENDER-VALIDATION.json").write_text(json.dumps(report,indent=2)+"\n")
           print(json.dumps(report,indent=2))
