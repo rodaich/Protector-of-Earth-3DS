@@ -3,9 +3,11 @@
 #include "p3p3ds/kernel_state.hpp"
 #include "psprecomp/runtime.hpp"
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <initializer_list>
+#include <map>
 #include <string>
 
 namespace ben10 {
@@ -34,6 +36,90 @@ void store_u64(Memory &memory, std::uint32_t address, std::uint64_t value) {
 } // namespace
 
 void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::KernelState &kernel) {
+    // InterruptManager sub-interrupt registrations are kernel-owned state.
+    // The PSP ABI is (intr, subintr, handler, argument) for registration and
+    // (intr, subintr) for release/enable. The callback is retained for later
+    // interrupt delivery; this HLE layer does not synthesize hardware IRQs.
+    struct SubInterrupt {
+        std::uint32_t handler{0};
+        std::uint32_t argument{0};
+        bool enabled{false};
+        bool registered{false};
+    };
+    constexpr std::uint32_t kInterruptCount = 67u;
+    constexpr std::uint32_t kSubInterruptCount = 16u;
+    constexpr std::uint32_t kUnknownSubInterrupt = 0x8002013Au; // SCE_KERNEL_ERROR_NOTFOUND
+    using SubInterruptTable =
+        std::array<std::array<SubInterrupt, kSubInterruptCount>, kInterruptCount>;
+    static std::map<const p3p3ds::KernelState *, SubInterruptTable> sub_interrupts;
+    auto &sub_table = sub_interrupts[&kernel];
+
+    runtime.register_hle("InterruptManager", 0xCA04A2B9u,
+        [&kernel, &sub_table](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+            const auto intr = ctx.gpr[4];
+            const auto sub = ctx.gpr[5];
+            const auto handler = ctx.gpr[6];
+            const auto argument = ctx.gpr[7];
+            if (intr >= kInterruptCount || sub >= kSubInterruptCount || handler == 0u ||
+                (handler & 3u) != 0u) {
+                ctx.set_gpr(2, kKernelIllegalAddress == 0u ? 0x800200D2u : 0x800200D2u);
+                return;
+            }
+            if (!rt.memory().contains(handler, 4u)) {
+                ctx.set_gpr(2, kKernelIllegalAddress);
+                return;
+            }
+            auto &entry = sub_table[intr][sub];
+            if (entry.registered) {
+                ctx.set_gpr(2, 0x800200D2u); // duplicate registration: illegal state/argument
+                rt.event("subintr_register_duplicate", {{"intr", intr}, {"subintr", sub}});
+                return;
+            }
+            entry.handler = handler;
+            entry.argument = argument;
+            entry.enabled = false;
+            entry.registered = true;
+            ctx.set_gpr(2, kSuccess);
+            rt.event("subintr_registered", {
+                {"intr", intr}, {"subintr", sub}, {"handler", handler}, {"argument", argument}});
+        });
+
+    runtime.register_hle("InterruptManager", 0xD61E6961u,
+        [&sub_table](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+            const auto intr = ctx.gpr[4];
+            const auto sub = ctx.gpr[5];
+            if (intr >= kInterruptCount || sub >= kSubInterruptCount) {
+                ctx.set_gpr(2, 0x800200D2u);
+                return;
+            }
+            auto &entry = sub_table[intr][sub];
+            if (!entry.registered) {
+                ctx.set_gpr(2, kUnknownSubInterrupt);
+                return;
+            }
+            entry = SubInterrupt{};
+            ctx.set_gpr(2, kSuccess);
+            rt.event("subintr_released", {{"intr", intr}, {"subintr", sub}});
+        });
+
+    runtime.register_hle("InterruptManager", 0xFB8E22ECu,
+        [&sub_table](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+            const auto intr = ctx.gpr[4];
+            const auto sub = ctx.gpr[5];
+            if (intr >= kInterruptCount || sub >= kSubInterruptCount) {
+                ctx.set_gpr(2, 0x800200D2u);
+                return;
+            }
+            auto &entry = sub_table[intr][sub];
+            if (!entry.registered) {
+                ctx.set_gpr(2, kUnknownSubInterrupt);
+                return;
+            }
+            entry.enabled = true;
+            ctx.set_gpr(2, kSuccess);
+            rt.event("subintr_enabled", {{"intr", intr}, {"subintr", sub},
+                {"handler", entry.handler}, {"argument", entry.argument}});
+        });
     // SysMemUserForUser::sceKernelTotalFreeMemSize.
     runtime.register_hle("SysMemUserForUser", 0xF919F628u,
         [&kernel](psprecomp::Runtime &, psprecomp::AllegrexContext &ctx) {
