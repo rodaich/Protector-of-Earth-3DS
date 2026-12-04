@@ -74,6 +74,35 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
                 {"language", impose_language_mode}, {"button", impose_button_mode}});
         });
 
+    // sceUtilityLoadModule (NID 0x2A2B3DE0). The PSP firmware PRX modules
+    // are not copied to the 3DS. Their services are provided by this runtime:
+    // GE/SAS/audio paths have native HLE backends, while non-runtime modules
+    // are only accepted when they belong to a known PSP module-ID family.
+    // Keep the request visible in diagnostics so the next missing service is
+    // actionable instead of stopping at the module loader itself.
+    static std::array<bool, 0x700> utility_modules_loaded{};
+    runtime.register_hle("sceUtility", 0x2A2B3DE0u,
+        [&utility_modules_loaded](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+            const auto module = ctx.gpr[4];
+            const bool known =
+                (module >= 0x0100u && module <= 0x0108u) ||
+                (module >= 0x0200u && module <= 0x0203u) ||
+                (module >= 0x0300u && module <= 0x0308u) ||
+                (module >= 0x0400u && module <= 0x0402u) ||
+                module == 0x0500u || module == 0x0600u ||
+                module == 0x03FEu || module == 0x03FFu;
+            if (!known || module >= utility_modules_loaded.size()) {
+                ctx.set_gpr(2, 0x8002013Au); // SCE_KERNEL_ERROR_ILLEGAL_ARGUMENT
+                rt.event("utility_module_rejected", {{"module_id", module}});
+                return;
+            }
+            const bool already_loaded = utility_modules_loaded[module];
+            utility_modules_loaded[module] = true;
+            ctx.set_gpr(2, kSuccess);
+            rt.event("utility_module_virtualized", {
+                {"module_id", module}, {"already_loaded", already_loaded}});
+        });
+
     // LoadExecForUser exit callback registration.
     // Both NIDs are kept: 0x4AC57943 is the documented PSP
     // sceKernelRegisterExitCallback export; 0xA2479E5B is the
