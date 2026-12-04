@@ -58,6 +58,22 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
             kernel.set_interrupts_enabled(ctx.gpr[4] != 0u);
         });
 
+    // sceImposeSetLanguageMode(language, button): the title configures the
+    // PSP system language at startup. The 3DS port keeps its own UI/input
+    // configuration, so retain the guest request and report PSP success.
+    // NID 0x36AA6E91 is confirmed as sceImposeSetLanguageMode.
+    static std::uint32_t impose_language_mode = 1u;
+    static std::uint32_t impose_button_mode = 1u;
+    runtime.register_hle("sceImpose", 0x36AA6E91u,
+        [&impose_language_mode, &impose_button_mode](psprecomp::Runtime &rt,
+                                                      psprecomp::AllegrexContext &ctx) {
+            impose_language_mode = ctx.gpr[4];
+            impose_button_mode = ctx.gpr[5];
+            ctx.set_gpr(2, kSuccess);
+            rt.event("impose_language_mode_set", {
+                {"language", impose_language_mode}, {"button", impose_button_mode}});
+        });
+
     // LoadExecForUser exit callback registration.
     // Both NIDs are kept: 0x4AC57943 is the documented PSP
     // sceKernelRegisterExitCallback export; 0xA2479E5B is the
