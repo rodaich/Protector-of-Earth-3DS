@@ -436,50 +436,46 @@ int main() {
                 "Could not locate a valid 52-byte SceModuleInfo in any loaded PT_LOAD or named section. "
                 "Relocations completed, but PRX module metadata discovery failed.");
         }
-        if (module->gp == 0u) {
-            // Preserve evidence from the on-disk PRX and its relocation table.
-            // A zero in the loaded field can mean either the source GP was zero
-            // or the R_MIPS_32 relocation for this exact word was not applied.
-            std::uint32_t raw_gp = 0u;
-            std::uint32_t gp_file_offset = 0xFFFFFFFFu;
-            std::uint32_t gp_reloc_count = 0u;
-            std::uint32_t gp_reloc_type = 0xFFFFFFFFu;
-            std::uint32_t gp_reloc_patch_segment = 0xFFFFFFFFu;
-            std::uint32_t gp_reloc_target_segment = 0xFFFFFFFFu;
-            for (std::size_t i = 0; i < elf.segments().size(); ++i) {
-                const auto &segment = elf.segments()[i];
-                if (segment.type != 1u) continue;
-                const std::uint32_t runtime_start = elf.segment_runtime_address(i, kLoadBase);
-                if (module->address < runtime_start) continue;
-                const std::uint32_t delta = module->address - runtime_start;
-                if (delta > segment.file_size || 52u > segment.file_size - delta) continue;
-                gp_file_offset = segment.offset + delta + 32u;
-                if (gp_file_offset <= boot_bytes.size() && boot_bytes.size() - gp_file_offset >= 4u)
-                    raw_gp = read_le32(boot_bytes, gp_file_offset);
-                break;
+        std::uint32_t module_gp = module->gp;
+        if (module_gp == 0u) {
+            // Some PSP executables are linked with -G0 and legitimately have
+            // no GP-relative data references. In that case the zero module GP
+            // is valid: do not invent a pointer or reject an otherwise loadable
+            // module. Prove this from executable sections before allowing it.
+            constexpr std::array<std::uint8_t, 16> kGpMemoryOpcodes{{
+                0x20u, 0x21u, 0x22u, 0x23u, 0x24u, 0x25u, 0x26u, 0x27u,
+                0x28u, 0x29u, 0x2Au, 0x2Bu, 0x2Cu, 0x2Du, 0x2Eu, 0x2Fu
+            }};
+            std::uint32_t gp_relative_accesses = 0u;
+            std::uint32_t first_gp_relative_pc = 0u;
+            for (const auto &section : elf.sections()) {
+                if ((section.flags & 0x4u) == 0u || section.size < 4u) continue;
+                for (std::uint32_t offset = 0u; offset + 4u <= section.size; offset += 4u) {
+                    std::uint32_t instruction = 0u;
+                    try { instruction = elf.read_word_at_vaddr(section.address + offset); }
+                    catch (const std::exception &) { break; }
+                    const std::uint8_t opcode = static_cast<std::uint8_t>(instruction >> 26u);
+                    const std::uint8_t base = static_cast<std::uint8_t>((instruction >> 21u) & 31u);
+                    if (base != 28u || std::find(kGpMemoryOpcodes.begin(), kGpMemoryOpcodes.end(), opcode) == kGpMemoryOpcodes.end())
+                        continue;
+                    if (gp_relative_accesses++ == 0u)
+                        first_gp_relative_pc = elf.is_psp_prx() ? kLoadBase + section.address + offset : section.address + offset;
+                }
             }
-            for (const auto &site : elf.relocation_sites(kLoadBase)) {
-                if (site.patch_address != module->address + 32u) continue;
-                ++gp_reloc_count;
-                gp_reloc_type = site.type;
-                gp_reloc_patch_segment = site.patch_segment;
-                gp_reloc_target_segment = site.target_segment;
+            if (gp_relative_accesses != 0u) {
+                char message[224]{};
+                std::snprintf(message, sizeof(message),
+                    "SceModuleInfo '%s' has GP=0 but executable code contains %lu GP-relative memory accesses "
+                    "(first at 0x%08lX). Cannot safely start without the original _gp value.",
+                    module->name.c_str(), static_cast<unsigned long>(gp_relative_accesses),
+                    static_cast<unsigned long>(first_gp_relative_pc));
+                throw std::runtime_error(message);
             }
-            char message[320]{};
-            std::snprintf(message, sizeof(message),
-                "SceModuleInfo '%s' at 0x%08lX has loaded GP=0. source_gp=0x%08lX "
-                "gp_file_offset=0x%08lX gp_reloc_count=%lu gp_reloc_type=0x%08lX "
-                "patch_segment=%lu target_segment=%lu load_base=0x%08lX. "
-                "No GP was guessed or rebased.",
-                module->name.c_str(), static_cast<unsigned long>(module->address),
-                static_cast<unsigned long>(raw_gp), static_cast<unsigned long>(gp_file_offset),
-                static_cast<unsigned long>(gp_reloc_count), static_cast<unsigned long>(gp_reloc_type),
-                static_cast<unsigned long>(gp_reloc_patch_segment),
-                static_cast<unsigned long>(gp_reloc_target_segment),
-                static_cast<unsigned long>(kLoadBase));
-            throw std::runtime_error(message);
+            write_boot_report("gp-validation",
+                "SceModuleInfo GP is zero; executable-section scan found no GP-relative load/store instructions. "
+                "Accepted zero GP as valid for this -G0-compatible image.");
         }
-        if ((module->gp & 3u) != 0u || !runtime.memory().contains(module->gp, 4u)) {
+        if (module_gp != 0u && ((module_gp & 3u) != 0u || !runtime.memory().contains(module_gp, 4u))) {
             char message[224]{};
             std::snprintf(message, sizeof(message),
                 "SceModuleInfo '%s' at 0x%08lX has GP=0x%08lX, which is unaligned or outside mapped PSP GuestMemory. "
@@ -492,7 +488,7 @@ int main() {
             throw std::runtime_error("PSP guest memory does not contain the configured root stack.");
         runtime.memory().zero(kStackBase, kStackSize);
         runtime.cpu().gpr[26] = kStackPointer;
-        runtime.cpu().gpr[28] = module->gp;
+        runtime.cpu().gpr[28] = module_gp;
         runtime.cpu().gpr[29] = kStackPointer;
         runtime.cpu().gpr[30] = kStackPointer;
         runtime.cpu().gpr[31] = kThreadReturn;
@@ -509,7 +505,7 @@ int main() {
         kernel.io().mount("ms0:", std::make_shared<p3p3ds::vfs::HostFileSystem>(std::string(kRoot) + "/ms0"), true);
         write_boot_report("ms0-mounted", "Writable PSP memory stick mounted under sdmc:/3ds/ben10/ms0.");
         kernel.savedata().root = std::string(kRoot) + "/ms0/PSP/SAVEDATA";
-        kernel.threads().init_root_thread("root", entry, kStackPointer, module->gp);
+        kernel.threads().init_root_thread("root", entry, kStackPointer, module_gp);
 
         std::set<std::uint32_t> stubs;
         std::vector<std::tuple<std::string, std::uint32_t, std::uint32_t>> imports;
@@ -517,7 +513,7 @@ int main() {
             stubs.insert(import.stub_address);
             imports.emplace_back(import.library, import.nid, import.stub_address);
         }
-        write_boot_import_report(iso_path, runtime_boot_sha256, entry, module->gp,
+        write_boot_import_report(iso_path, runtime_boot_sha256, entry, module_gp,
             relocation, runtime.function_count(), imports);
         kernel.modules().set_host_imports(std::move(imports));
         kernel.threads().set_import_stubs(std::move(stubs));
@@ -563,7 +559,7 @@ int main() {
         std::printf("BOOT.BIN SHA-256: %s\n", runtime_boot_sha256.c_str());
         std::printf("AOT functions: %lu\n", static_cast<unsigned long>(runtime.function_count()));
         std::printf("PSP entry: 0x%08lX  GP: 0x%08lX\n",
-            static_cast<unsigned long>(entry), static_cast<unsigned long>(module->gp));
+            static_cast<unsigned long>(entry), static_cast<unsigned long>(module_gp));
         std::printf("Imports: %lu\n", static_cast<unsigned long>(kernel.modules().host_imports().size()));
         std::printf("Renderer: GE HLE -> PICA200 (top screen)\n");
         std::printf("START+SELECT exits.\n\n");
