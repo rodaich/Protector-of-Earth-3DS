@@ -33,6 +33,10 @@ void apply_generated_patches(GuestMemory &memory);
 
 extern "C" {
 u32 __stacksize__ = 1024u * 1024u;
+// Homebrew Launcher applets cannot reliably reserve the entire remaining
+// commit budget as one contiguous application heap. Keep the PSP runtime
+// heap explicit and bounded; leave the linear heap for NDSP/Citro3D buffers.
+u32 __ctru_heap_size = 48u * 1024u * 1024u;
 u32 __ctru_linear_heap_size = 12u * 1024u * 1024u;
 }
 
