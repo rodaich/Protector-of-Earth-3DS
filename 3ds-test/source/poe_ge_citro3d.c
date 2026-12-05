@@ -3,10 +3,7 @@
 #include <string.h>
 #include <stdlib.h>
 
-/* Temporary hardware isolation build: render every GE vertex as opaque magenta,
- * bypassing texture sampling and PSP depth/alpha/blend state. This separates
- * geometry/VBO/shader failures from texture and fixed-function state failures. */
-#define POE_GE_DIAGNOSTIC_SOLID_MAGENTA 1
+/* Diagnostic switches are declared in poe_ge_citro3d.h. */
 
 static void update_float_range(float *lo,float *hi,float value) {
     if (value < *lo) *lo = value;
@@ -46,6 +43,13 @@ static void convert_vertex(PoeGeC3DRenderer *r, PoeGeC3DVertex *o,
      * depth-tested PSP geometry disappear against a cleared depth buffer. */
     if (r->has_depth_mapping) o->z = -v->transformed.screen[2] / 65535.0f;
     else o->z = -(v->transformed.ndc[2] + 1.0f) * 0.5f;
+#if POE_GE_DIAGNOSTIC_SOLID_MAGENTA
+    /* With depth disabled, keep diagnostic geometry away from the PICA clip
+     * boundary when the PSP through-mode path supplies a zero Z value. */
+    if (o->z == 0.0f) o->z = -0.5f;
+#endif
+    if (o->z > 0.0f) o->z = 0.0f;
+    else if (o->z < -1.0f) o->z = -1.0f;
 #if POE_GE_DIAGNOSTIC_SOLID_MAGENTA
     o->r = 1.0f; o->g = 0.0f; o->b = 1.0f; o->a = 1.0f;
 #else
@@ -286,25 +290,32 @@ void poe_ge_c3d_bind_texture(PoeGeC3DRenderer *r, C3D_Tex *t,
     }
 }
 
+static void poe_ge_c3d_set_diagnostic_tev(void) {
+    C3D_TexEnv *env0 = C3D_GetTexEnv(0);
+    C3D_TexEnvInit(env0);
+    C3D_TexEnvSrc(env0, C3D_Both, GPU_PRIMARY_COLOR, 0, 0);
+    C3D_TexEnvFunc(env0, C3D_Both, GPU_REPLACE);
+    for (int stage = 1; stage < 6; ++stage) {
+        C3D_TexEnvInit(C3D_GetTexEnv(stage));
+    }
+}
+
+static void poe_ge_c3d_apply_diagnostic_state(uint16_t w, uint16_t h) {
+    C3D_CullFace(GPU_CULL_NONE);
+    /* Isolation test: remove scissor as a possible source of total clipping. */
+    C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, w, h);
+    C3D_DepthMap(true, -1.0f, 0.0f);
+    C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_ALL);
+    C3D_AlphaTest(false, GPU_ALWAYS, 0);
+    C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_ONE, GPU_ZERO, GPU_ONE, GPU_ZERO);
+    poe_ge_c3d_set_diagnostic_tev();
+}
+
 void poe_ge_c3d_apply_state(const PoeGeState *s, uint16_t w, uint16_t h,
                             int depth) {
 #if POE_GE_DIAGNOSTIC_SOLID_MAGENTA
     (void)s; (void)depth;
-    C3D_SetScissor(GPU_SCISSOR_NORMAL, 0, 0, w, h);
-    C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_ALL);
-    C3D_AlphaTest(false, GPU_ALWAYS, 0);
-    C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_ONE, GPU_ZERO, GPU_ONE, GPU_ZERO);
-    return;
-#endif
-#if POE_GE_DIAGNOSTIC_SOLID_MAGENTA
-    /* Geometry-only isolation: ignore PSP depth/alpha/blend/texture state so
-     * a missing image can be attributed to vertex transform or frame submit.
-     * This is intentionally temporary and must be disabled for gameplay. */
-    (void)s; (void)depth;
-    C3D_SetScissor(GPU_SCISSOR_NORMAL, 0, 0, w, h);
-    C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_ALL);
-    C3D_AlphaTest(false, GPU_ALWAYS, 0);
-    C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_ONE, GPU_ZERO, GPU_ONE, GPU_ZERO);
+    poe_ge_c3d_apply_diagnostic_state(w, h);
     return;
 #endif
     if (s && s->scissor_valid && w && h) {
@@ -453,9 +464,6 @@ int poe_ge_c3d_flush(PoeGeC3DRenderer *r) {
     C3D_BufInfo *buf;
     size_t submitted_vertices;
     if (!r || !r->initialized || r->count == 0) return 0;
-    /* emit_triangle appends exactly three vertices. Never truncate a malformed
-     * batch: record it and drop the whole batch rather than submitting an
-     * incomplete GPU_TRIANGLES list or silently changing primitive topology. */
     if (r->count > r->capacity || (r->count % 3u) != 0u) {
         r->pica_invalid_triangle_batches++;
         r->count = 0;
@@ -466,19 +474,38 @@ int poe_ge_c3d_flush(PoeGeC3DRenderer *r) {
         r->count = 0;
         return 0;
     }
+#if POE_GE_DIAGNOSTIC_SYNTHETIC_TRIANGLE
+    /* Deterministic pipeline proof: replace only the first submitted batch
+     * of each frame. The normal GE path is restored by setting this flag to 0. */
+    if (!r->frame_has_draws && r->capacity >= 3u) {
+        PoeGeC3DVertex *v = (PoeGeC3DVertex *)r->vbo;
+        v[0] = (PoeGeC3DVertex){-0.75f,-0.75f,-0.5f,1.0f,0.0f,1.0f,1.0f,0.0f,0.0f};
+        v[1] = (PoeGeC3DVertex){ 0.75f,-0.75f,-0.5f,1.0f,0.0f,1.0f,1.0f,1.0f,0.0f};
+        v[2] = (PoeGeC3DVertex){ 0.00f, 0.75f,-0.5f,1.0f,0.0f,1.0f,1.0f,0.5f,1.0f};
+        r->count = 3u;
+    }
+#endif
     submitted_vertices = r->count;
     C3D_BindProgram(&r->program);
+    C3D_CullFace(GPU_CULL_NONE);
+#if POE_GE_DIAGNOSTIC_SOLID_MAGENTA
+    poe_ge_c3d_set_diagnostic_tev();
+    C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
+    C3D_DepthMap(true, -1.0f, 0.0f);
+    C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_ALL);
+    C3D_AlphaTest(false, GPU_ALWAYS, 0);
+    C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_ONE, GPU_ZERO, GPU_ONE, GPU_ZERO);
+#endif
     buf = C3D_GetBufInfo();
     BufInfo_Init(buf);
-    /* PoeGeC3DVertex is 9 floats: position(3), color(4), texcoord(2).
-     * The shader loaders and 0x210 attribute permutation match this layout. */
+    /* Keep the established 9-float / 36-byte layout and 0x210 permutation. */
     BufInfo_Add(buf, r->vbo, sizeof(PoeGeC3DVertex), 3, 0x210);
     GSPGPU_FlushDataCache(r->vbo, submitted_vertices * sizeof(PoeGeC3DVertex));
     C3D_DrawArrays(GPU_TRIANGLES, 0, (int)submitted_vertices);
     r->pica_draw_calls++;
     r->pica_vertices_submitted += submitted_vertices;
     r->frame_has_draws = 1;
-    r->count=0;
+    r->count = 0;
     return 1;
 }
 
