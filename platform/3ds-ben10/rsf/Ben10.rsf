@@ -26,7 +26,7 @@ AccessControlInfo:
   MemoryType: Application
   SystemMode: 64MB
   IdealProcessor: 0
-  AffinityMask: 1
+  AffinityMask: 5
   Priority: 16
   MaxCpu: 0x9E
   HandleTableSize: 0x200
@@ -42,7 +42,7 @@ AccessControlInfo:
   SystemModeExt: Legacy
   CpuSpeed: 268MHz
   EnableL2Cache: false
-  CanAccessCore2: false
+  CanAccessCore2: true
   IORegisterMapping:
     - 1ff00000-1ff7ffff
   MemoryMapping:
