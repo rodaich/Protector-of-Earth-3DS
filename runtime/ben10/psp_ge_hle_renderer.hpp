@@ -1,6 +1,7 @@
 #pragma once
 #include "poe_ge_pipeline.h"
 #include "p3p3ds/ge/renderer.hpp"
+#include "p3p3ds/ge/async_renderer.hpp"
 #include "p3p3ds/kernel_state.hpp"
 #include "psp_ge_hle_types.hpp"
 #include <cstdint>
@@ -14,5 +15,6 @@ void decode_psp_ge_hle_state(const p3p3ds::ge::GeRegisters &registers, PoeGeStat
 // drive this renderer through the existing P3P3DS GE queue and HLE imports.
 void install_psp_ge_hle_renderer(p3p3ds::KernelState &kernel,
     PoeGePipelineTriangleFn triangle_sink, void *triangle_user,
-    PspGeHleStateCallback state_callback = nullptr, void *state_user = nullptr);
+    PspGeHleStateCallback state_callback = nullptr, void *state_user = nullptr,
+    p3p3ds::ge::WorkerHooks worker_hooks = {});
 }
