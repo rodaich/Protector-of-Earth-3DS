@@ -125,6 +125,8 @@ public:
 
     void enqueue(unsigned channel, std::uint64_t, const std::vector<std::int16_t> &stereo) {
         if (!initialized_ || !samples_ || stereo.empty() || channel >= kChannelCount) return;
+        const std::uint64_t started = svcGetSystemTick();
+        ++enqueue_calls_;
         const std::size_t frames = stereo.size() / 2u;
         std::size_t cursor = 0u;
         while (cursor < frames) {
@@ -138,6 +140,7 @@ public:
                 }
             }
             if (slot == kBufferCount) {
+                ++queue_full_events_;
                 dropped_frames_ += frames - cursor;
                 break;
             }
@@ -153,12 +156,25 @@ public:
             buffer.status = NDSP_WBUF_FREE;
             buffer.next = nullptr;
             ndspChnWaveBufAdd(static_cast<int>(channel), &buffer);
+            submitted_frames_ += count;
             next_slot_[channel] = (slot + 1u) % kBufferCount;
             cursor += count;
         }
+        std::uint32_t busy = 0u;
+        for (std::size_t n = 0; n < kBufferCount; ++n) {
+            const auto status = wave_[channel][n].status;
+            if (status == NDSP_WBUF_QUEUED || status == NDSP_WBUF_PLAYING) ++busy;
+        }
+        peak_busy_buffers_ = std::max(peak_busy_buffers_, busy);
+        enqueue_ticks_ += svcGetSystemTick() - started;
     }
 
     std::uint64_t dropped_frames() const noexcept { return dropped_frames_; }
+    std::uint64_t submitted_frames() const noexcept { return submitted_frames_; }
+    std::uint64_t enqueue_calls() const noexcept { return enqueue_calls_; }
+    std::uint64_t queue_full_events() const noexcept { return queue_full_events_; }
+    std::uint64_t enqueue_ticks() const noexcept { return enqueue_ticks_; }
+    std::uint32_t peak_busy_buffers() const noexcept { return peak_busy_buffers_; }
 
     void shutdown() {
         if (initialized_) {
@@ -180,6 +196,11 @@ private:
     std::array<std::size_t, kChannelCount> next_slot_{};
     std::int16_t *samples_{};
     std::uint64_t dropped_frames_{};
+    std::uint64_t submitted_frames_{};
+    std::uint64_t enqueue_calls_{};
+    std::uint64_t queue_full_events_{};
+    std::uint64_t enqueue_ticks_{};
+    std::uint32_t peak_busy_buffers_{};
     bool initialized_{};
 };
 
@@ -656,16 +677,29 @@ int main() {
         std::printf("Renderer: GE HLE -> PICA200 (top screen)\n");
         std::printf("START+SELECT exits.\n\n");
         write_boot_report("runtime-starting", "AOT/HLE/GE initialized.", &ge_context);
+        const std::uint64_t runtime_started_ticks = svcGetSystemTick();
         try { runtime.run(entry, ~0ull); }
         catch (const psprecomp::FrontierHalt &) {}
+        const std::uint64_t runtime_elapsed_ticks = svcGetSystemTick() - runtime_started_ticks;
         if (frame_open) poe_ge_c3d_end_frame(&renderer);
         write_pica_submission_report(renderer);
         write_runtime_event_report(runtime);
         std::printf("\nRuntime stopped: %s\n", runtime.stop_reason().c_str());
         write_boot_report("runtime-stopped", runtime.stop_reason().c_str(), &ge_context);
+        const double tick_to_ms = 1000.0 / 268111856.0;
+        const std::string runtime_summary =
+            "elapsed_wall_ms=" + std::to_string(runtime_elapsed_ticks * tick_to_ms) +
+            " runtime_ticks=" + std::to_string(runtime_elapsed_ticks) +
+            " frames_presented=" + std::to_string(renderer.prof_frames);
+        write_boot_report("runtime-timing", runtime_summary.c_str(), &ge_context);
         const std::string audio_summary = std::string("ndsp_ready=") +
-            (audio_ready ? "true" : "false") + " dropped_pcm_frames=" +
-            std::to_string(audio_output.dropped_frames());
+            (audio_ready ? "true" : "false") +
+            " enqueue_calls=" + std::to_string(audio_output.enqueue_calls()) +
+            " submitted_pcm_frames=" + std::to_string(audio_output.submitted_frames()) +
+            " dropped_pcm_frames=" + std::to_string(audio_output.dropped_frames()) +
+            " queue_full_events=" + std::to_string(audio_output.queue_full_events()) +
+            " peak_busy_buffers_per_channel=" + std::to_string(audio_output.peak_busy_buffers()) +
+            " enqueue_wall_ms=" + std::to_string(audio_output.enqueue_ticks() * tick_to_ms);
         write_boot_report("audio-summary", audio_summary.c_str(), &ge_context);
     } catch (const std::exception &e) {
         write_boot_report("boot-error", e.what(), &ge_context);
