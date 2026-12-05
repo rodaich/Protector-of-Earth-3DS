@@ -115,6 +115,28 @@ int poe_ge_c3d_end_frame(PoeGeC3DRenderer *r) {
     return 1;
 }
 
+void poe_ge_c3d_draw_diagnostic_triangle(PoeGeC3DRenderer *r) {
+    PoeGeC3DVertex *v;
+    if (!r || !r->initialized || !r->vbo) return;
+    /* A known, screen-space PICA triangle isolates shader/VBO/presentation
+     * from the PSP GE transform and clipping path. Cyan is deliberately
+     * different from the magenta GE-vertex diagnostic color. */
+    poe_ge_c3d_flush(r);
+    C3D_BindProgram(&r->program);
+    C3D_CullFace(GPU_CULL_NONE);
+    C3D_SetScissor(GPU_SCISSOR_NORMAL, 0, 0, 400, 240);
+    C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_ALL);
+    C3D_AlphaTest(false, GPU_ALWAYS, 0);
+    C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_ONE, GPU_ZERO, GPU_ONE, GPU_ZERO);
+    poe_ge_c3d_bind_texture(r, NULL, 0, POE_GE_C3D_VERTEX);
+    v = (PoeGeC3DVertex *)r->vbo;
+    v[0] = (PoeGeC3DVertex){-0.72f, -0.62f, -0.5f, 0.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f};
+    v[1] = (PoeGeC3DVertex){ 0.00f,  0.72f, -0.5f, 0.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f};
+    v[2] = (PoeGeC3DVertex){ 0.72f, -0.62f, -0.5f, 0.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f};
+    r->count = 3u;
+    (void)poe_ge_c3d_flush(r);
+}
+
 void poe_ge_c3d_emit_triangle(void *user, const PoeGePipelineVertex *a,
                               const PoeGePipelineVertex *b,
                               const PoeGePipelineVertex *c) {
