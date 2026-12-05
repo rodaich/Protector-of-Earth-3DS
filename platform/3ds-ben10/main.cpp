@@ -80,7 +80,9 @@ public:
         if (held & KEY_X) pad.buttons |= Triangle;
         if (held & KEY_Y) pad.buttons |= Square;
         if (held & KEY_L) pad.buttons |= LTrigger;
+#if !POE_GE_DIAGNOSTIC_ORIENTATION
         if (held & KEY_R) pad.buttons |= RTrigger;
+#endif
         circlePosition pos{};
         hidCircleRead(&pos);
         // Circle Pad reports approximately -156..156. Expand that full
@@ -350,6 +352,17 @@ void write_pica_submission_report(const PoeGeC3DRenderer &renderer) {
             static_cast<unsigned long long>(renderer.pica_vertices_submitted),
             static_cast<unsigned long long>(renderer.pica_vertices_submitted / 3u),
             static_cast<unsigned long long>(renderer.pica_invalid_triangle_batches));
+        {
+            const double ms = 1000.0 / 268111856.0; /* ARM11 system tick frequency */
+            std::fprintf(file,
+                "[renderer-profile]\ntilt_mode=%d\nvbo_overflow_triangles=%llu\nframes_presented=%llu\n"
+                "convert_ms=%.1f\nstate_ms=%.1f\nflush_ms=%.1f\nend_frame_ms=%.1f\n",
+                renderer.tilt_mode,
+                static_cast<unsigned long long>(renderer.vbo_overflow_triangles),
+                static_cast<unsigned long long>(renderer.prof_frames),
+                renderer.prof_convert_ticks * ms, renderer.prof_state_ticks * ms,
+                renderer.prof_flush_ticks * ms, renderer.prof_end_frame_ticks * ms);
+        }
         std::fprintf(file,"[ge-vertex-ranges]\nvertices=%llu valid=%d\n",
             static_cast<unsigned long long>(renderer.ge_vertices_converted),renderer.ge_range_valid);
         if(renderer.ge_range_valid) {
@@ -612,6 +625,12 @@ int main() {
             previous_vblank_ms=now_ms;
             poe_ge_c3d_set_performance_mode(&renderer,ge_context.performance.performance_mode()?1:0);
             input->poll();
+#if POE_GE_DIAGNOSTIC_ORIENTATION
+            if (hidKeysDown() & KEY_R) {
+                poe_ge_c3d_set_tilt_mode(&renderer, renderer.tilt_mode + 1);
+                std::printf("tilt_mode=%d\\n", renderer.tilt_mode);
+            }
+#endif
             if (!aptMainLoop()) {
                 runtime.stop("Application closed by HOME menu.");
                 throw psprecomp::FrontierHalt{};
