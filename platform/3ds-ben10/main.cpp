@@ -2,6 +2,7 @@
 #include <citro3d.h>
 #include <3ds/ndsp/ndsp.h>
 #include <3ds/ndsp/channel.h>
+#include <3ds/services/apt.h>
 
 #include "psp_ge_c3d_startup.hpp"
 #include "ben10_sha256.hpp"
@@ -15,6 +16,8 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <mutex>
 #include <cstdio>
 #include <cstring>
 #include <cctype>
@@ -100,9 +103,10 @@ public:
 
 class NdspAudioOutput {
 public:
-    static constexpr std::size_t kChannelCount = 9u; // 8 sceAudio channels + SRC channel 8
+    static constexpr std::size_t kChannelCount = 9u;
     static constexpr std::size_t kBufferCount = 16u;
     static constexpr std::size_t kFramesPerBuffer = 4096u;
+    static constexpr std::size_t kPendingCount = 32u;
 
     bool initialize() {
         if (R_FAILED(ndspInit())) return false;
@@ -122,63 +126,67 @@ public:
             mix[0] = mix[1] = 1.0f;
             ndspChnSetMix(static_cast<int>(channel), mix);
         }
+        // Core 1 is available to an application after requesting an APT CPU
+        // time slice. If either operation fails, keep the proven direct path.
+        if (R_SUCCEEDED(APT_SetAppCpuTimeLimit(30u))) {
+            worker_ = threadCreate(&NdspAudioOutput::worker_entry,this,
+                64u*1024u,0x30,1,false);
+            worker_active_ = worker_ != nullptr;
+        }
         return true;
     }
 
-    void enqueue(unsigned channel, std::uint64_t, const std::vector<std::int16_t> &stereo) {
+    void enqueue(unsigned channel, std::uint64_t start_us,
+                 const std::vector<std::int16_t> &stereo) {
         if (!initialized_ || !samples_ || stereo.empty() || channel >= kChannelCount) return;
         const std::uint64_t started = svcGetSystemTick();
         ++enqueue_calls_;
-        const std::size_t frames = stereo.size() / 2u;
-        std::size_t cursor = 0u;
-        while (cursor < frames) {
-            std::size_t slot = kBufferCount;
-            for (std::size_t n = 0; n < kBufferCount; ++n) {
-                const std::size_t candidate = (next_slot_[channel] + n) % kBufferCount;
-                const auto status = wave_[channel][candidate].status;
-                if (status == NDSP_WBUF_FREE || status == NDSP_WBUF_DONE) {
-                    slot = candidate;
-                    break;
-                }
-            }
-            if (slot == kBufferCount) {
+        if (!worker_active_) {
+            submit(channel,stereo);
+            enqueue_ticks_ += svcGetSystemTick() - started;
+            return;
+        }
+        const std::size_t frames=stereo.size()/2u;
+        {
+            std::lock_guard<std::mutex> lock(queue_mutex_);
+            if(queue_count_==kPendingCount) {
                 ++queue_full_events_;
-                dropped_frames_ += frames - cursor;
-                break;
+                dropped_frames_+=frames;
+                enqueue_ticks_+=svcGetSystemTick()-started;
+                return;
             }
-            const std::size_t count = std::min(kFramesPerBuffer, frames - cursor);
-            const std::size_t channel_offset = channel * kBufferCount * kFramesPerBuffer * 2u;
-            auto *destination = samples_ + channel_offset + slot * kFramesPerBuffer * 2u;
-            std::memcpy(destination, stereo.data() + cursor * 2u,
-                        count * 2u * sizeof(std::int16_t));
-            auto &buffer = wave_[channel][slot];
-            buffer.data_pcm16 = destination;
-            buffer.nsamples = static_cast<u32>(count);
-            buffer.looping = false;
-            buffer.status = NDSP_WBUF_FREE;
-            buffer.next = nullptr;
-            ndspChnWaveBufAdd(static_cast<int>(channel), &buffer);
-            submitted_frames_ += count;
-            next_slot_[channel] = (slot + 1u) % kBufferCount;
-            cursor += count;
+            auto &slot=pending_[queue_tail_];
+            slot.channel=channel;
+            slot.start_us=start_us;
+            slot.stereo=stereo;
+            queue_tail_=(queue_tail_+1u)%kPendingCount;
+            ++queue_count_;
+            queue_high_water_=std::max<std::uint32_t>(queue_high_water_,queue_count_);
         }
-        std::uint32_t busy = 0u;
-        for (std::size_t n = 0; n < kBufferCount; ++n) {
-            const auto status = wave_[channel][n].status;
-            if (status == NDSP_WBUF_QUEUED || status == NDSP_WBUF_PLAYING) ++busy;
-        }
-        peak_busy_buffers_ = std::max(peak_busy_buffers_, busy);
         enqueue_ticks_ += svcGetSystemTick() - started;
     }
 
-    std::uint64_t dropped_frames() const noexcept { return dropped_frames_; }
-    std::uint64_t submitted_frames() const noexcept { return submitted_frames_; }
-    std::uint64_t enqueue_calls() const noexcept { return enqueue_calls_; }
-    std::uint64_t queue_full_events() const noexcept { return queue_full_events_; }
-    std::uint64_t enqueue_ticks() const noexcept { return enqueue_ticks_; }
+    std::uint64_t dropped_frames() const noexcept { return dropped_frames_.load(); }
+    std::uint64_t submitted_frames() const noexcept { return submitted_frames_.load(); }
+    std::uint64_t enqueue_calls() const noexcept { return enqueue_calls_.load(); }
+    std::uint64_t queue_full_events() const noexcept { return queue_full_events_.load(); }
+    std::uint64_t enqueue_ticks() const noexcept { return enqueue_ticks_.load(); }
     std::uint32_t peak_busy_buffers() const noexcept { return peak_busy_buffers_; }
+    std::uint32_t pcm_queue_high_water() const noexcept { return queue_high_water_; }
+    bool worker_active() const noexcept { return worker_active_; }
+    std::uint64_t worker_ticks() const noexcept { return worker_ticks_.load(); }
 
     void shutdown() {
+        if(worker_active_) {
+            {
+                std::lock_guard<std::mutex> lock(queue_mutex_);
+                stopping_=true;
+            }
+            threadJoin(worker_,U64_MAX);
+            threadFree(worker_);
+            worker_=nullptr;
+            worker_active_=false;
+        }
         if (initialized_) {
             for (std::size_t channel = 0; channel < kChannelCount; ++channel) {
                 ndspChnWaveBufClear(static_cast<int>(channel));
@@ -194,18 +202,92 @@ public:
     ~NdspAudioOutput() { shutdown(); }
 
 private:
-    std::array<std::array<ndspWaveBuf, kBufferCount>, kChannelCount> wave_{};
-    std::array<std::size_t, kChannelCount> next_slot_{};
-    std::int16_t *samples_{};
-    std::uint64_t dropped_frames_{};
-    std::uint64_t submitted_frames_{};
-    std::uint64_t enqueue_calls_{};
-    std::uint64_t queue_full_events_{};
-    std::uint64_t enqueue_ticks_{};
-    std::uint32_t peak_busy_buffers_{};
-    bool initialized_{};
-};
+    struct PcmChunk {
+        unsigned channel{};
+        std::uint64_t start_us{};
+        std::vector<std::int16_t> stereo;
+    };
+    static void worker_entry(void *self) {
+        static_cast<NdspAudioOutput *>(self)->worker_loop();
+    }
+    void worker_loop() {
+        for (;;) {
+            PcmChunk chunk;
+            bool have=false;
+            {
+                std::lock_guard<std::mutex> lock(queue_mutex_);
+                if(queue_count_) {
+                    chunk=std::move(pending_[queue_head_]);
+                    pending_[queue_head_]=PcmChunk{};
+                    queue_head_=(queue_head_+1u)%kPendingCount;
+                    --queue_count_;
+                    have=true;
+                } else if(stopping_) {
+                    break;
+                }
+            }
+            if(!have) { svcSleepThread(1000000); continue; }
+            const auto started=svcGetSystemTick();
+            submit(chunk.channel,chunk.stereo);
+            worker_ticks_+=svcGetSystemTick()-started;
+        }
+    }
+    void submit(unsigned channel,const std::vector<std::int16_t> &stereo) {
+        const std::size_t frames=stereo.size()/2u;
+        std::size_t cursor=0u;
+        while(cursor<frames) {
+            std::size_t slot=kBufferCount;
+            for(std::size_t n=0;n<kBufferCount;++n) {
+                const std::size_t candidate=(next_slot_[channel]+n)%kBufferCount;
+                const auto status=wave_[channel][candidate].status;
+                if(status==NDSP_WBUF_FREE||status==NDSP_WBUF_DONE){slot=candidate;break;}
+            }
+            if(slot==kBufferCount) {
+                ++queue_full_events_;
+                dropped_frames_+=frames-cursor;
+                break;
+            }
+            const std::size_t count=std::min(kFramesPerBuffer,frames-cursor);
+            const std::size_t channel_offset=channel*kBufferCount*kFramesPerBuffer*2u;
+            auto *destination=samples_+channel_offset+slot*kFramesPerBuffer*2u;
+            std::memcpy(destination,stereo.data()+cursor*2u,
+                count*2u*sizeof(std::int16_t));
+            auto &buffer=wave_[channel][slot];
+            buffer.data_pcm16=destination;
+            buffer.nsamples=static_cast<u32>(count);
+            buffer.looping=false;
+            buffer.status=NDSP_WBUF_FREE;
+            buffer.next=nullptr;
+            ndspChnWaveBufAdd(static_cast<int>(channel),&buffer);
+            submitted_frames_+=count;
+            next_slot_[channel]=(slot+1u)%kBufferCount;
+            cursor+=count;
+        }
+        std::uint32_t busy=0u;
+        for(std::size_t n=0;n<kBufferCount;++n) {
+            const auto status=wave_[channel][n].status;
+            if(status==NDSP_WBUF_QUEUED||status==NDSP_WBUF_PLAYING)++busy;
+        }
+        peak_busy_buffers_=std::max(peak_busy_buffers_,busy);
+    }
 
+    std::array<std::array<ndspWaveBuf,kBufferCount>,kChannelCount> wave_{};
+    std::array<std::size_t,kChannelCount> next_slot_{};
+    std::array<PcmChunk,kPendingCount> pending_{};
+    std::mutex queue_mutex_;
+    std::size_t queue_head_{},queue_tail_{},queue_count_{};
+    std::uint32_t queue_high_water_{};
+    Thread worker_{};
+    std::int16_t *samples_{};
+    std::atomic<std::uint64_t> dropped_frames_{};
+    std::atomic<std::uint64_t> submitted_frames_{};
+    std::atomic<std::uint64_t> enqueue_calls_{};
+    std::atomic<std::uint64_t> queue_full_events_{};
+    std::atomic<std::uint64_t> enqueue_ticks_{};
+    std::atomic<std::uint64_t> worker_ticks_{};
+    std::uint32_t peak_busy_buffers_{};
+    bool initialized_{},worker_active_{},stopping_{};
+};
 std::vector<std::uint8_t> read_source(const std::shared_ptr<const p3p3ds::vfs::Source> &source);
 
 std::string find_iso() {
