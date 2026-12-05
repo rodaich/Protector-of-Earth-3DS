@@ -26,6 +26,8 @@ typedef struct {
  int has_texgen,initialized,performance_mode; float texture_scale_u,texture_scale_v;
  float depth_near,depth_far,viewport_offset_z,viewport_scale_z;
  int has_depth_mapping,frame_has_draws;
+ size_t vbo_cursor;               /* vertices queued in this frame; each draw owns a slice */
+ uint64_t vbo_overflow_triangles; /* triangles discarded when the frame VBO is full */
  uint64_t pica_draw_calls,pica_vertices_submitted,pica_invalid_triangle_batches;
  uint64_t ge_vertices_converted;
  float ge_ndc_min[3],ge_ndc_max[3],ge_screen_min[3],ge_screen_max[3];
