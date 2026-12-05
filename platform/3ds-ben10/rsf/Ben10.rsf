@@ -26,7 +26,7 @@ AccessControlInfo:
   MemoryType: Application
   SystemMode: 64MB
   IdealProcessor: 0
-  AffinityMask: 5
+  AffinityMask: 7
   Priority: 16
   MaxCpu: 0x9E
   HandleTableSize: 0x200
