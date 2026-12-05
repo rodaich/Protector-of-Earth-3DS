@@ -6,7 +6,7 @@
 /* Temporary hardware isolation build: render every GE vertex as opaque magenta,
  * bypassing texture sampling and PSP depth/alpha/blend state. This separates
  * geometry/VBO/shader failures from texture and fixed-function state failures. */
-#define POE_GE_DIAGNOSTIC_SOLID_MAGENTA 0
+#define POE_GE_DIAGNOSTIC_SOLID_MAGENTA 1
 
 static void update_float_range(float *lo,float *hi,float value) {
     if (value < *lo) *lo = value;
@@ -289,6 +289,17 @@ void poe_ge_c3d_bind_texture(PoeGeC3DRenderer *r, C3D_Tex *t,
 void poe_ge_c3d_apply_state(const PoeGeState *s, uint16_t w, uint16_t h,
                             int depth) {
 #if POE_GE_DIAGNOSTIC_SOLID_MAGENTA
+    (void)s; (void)depth;
+    C3D_SetScissor(GPU_SCISSOR_NORMAL, 0, 0, w, h);
+    C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_ALL);
+    C3D_AlphaTest(false, GPU_ALWAYS, 0);
+    C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_ONE, GPU_ZERO, GPU_ONE, GPU_ZERO);
+    return;
+#endif
+#if POE_GE_DIAGNOSTIC_SOLID_MAGENTA
+    /* Geometry-only isolation: ignore PSP depth/alpha/blend/texture state so
+     * a missing image can be attributed to vertex transform or frame submit.
+     * This is intentionally temporary and must be disabled for gameplay. */
     (void)s; (void)depth;
     C3D_SetScissor(GPU_SCISSOR_NORMAL, 0, 0, w, h);
     C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_ALL);
