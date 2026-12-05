@@ -6,10 +6,13 @@
 #include <cstdio>
 #include <deque>
 #include <mutex>
+#include <vector>
+#include <utility>
 namespace ben10 {
 struct PspGeC3DStartupContext;
 void psp_ge_c3d_write_calibration_report(std::FILE *out,const PspGeC3DStartupContext &context);
 struct PspGePreparedBatch {
+    std::uint64_t sequence{};
     PoeGeState state{};
     std::vector<std::uint8_t> texture_rgba;
     std::uint16_t texture_width{}, texture_height{};
