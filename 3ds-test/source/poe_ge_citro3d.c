@@ -4,6 +4,27 @@
 #include <stdlib.h>
 
 /* Diagnostic switches are declared in poe_ge_citro3d.h. */
+#if POE_GE_PROFILE
+#define PROF_START() const uint64_t prof_t0_ = svcGetSystemTick()
+#define PROF_ADD(field) ((field) += svcGetSystemTick() - prof_t0_)
+#else
+#define PROF_START() (void)0
+#define PROF_ADD(field) (void)0
+#endif
+
+void poe_ge_c3d_ndc_to_target(int mode,float x,float y,float *ox,float *oy) {
+    const float a = (mode & 1) ? y : x, b = (mode & 1) ? x : y;
+    if (ox) *ox = (mode & 2) ? -a : a;
+    if (oy) *oy = (mode & 4) ? -b : b;
+}
+/* Keep PSP depth strictly inside PICA's reverse-Z clip interval (-1,0). */
+float poe_ge_c3d_depth_to_clip(float d) {
+    const float eps = 1.0f / 4096.0f;
+    float z = d / 65535.0f;
+    if (!(z > 0.0f)) z = 0.0f; else if (z > 1.0f) z = 1.0f;
+    return -(eps + z * (1.0f - 2.0f * eps));
+}
+void poe_ge_c3d_set_tilt_mode(PoeGeC3DRenderer *r,int mode) { if (r) r->tilt_mode = mode & 7; }
 
 static void update_float_range(float *lo,float *hi,float value) {
     if (value < *lo) *lo = value;
@@ -33,16 +54,17 @@ static void convert_vertex(PoeGeC3DRenderer *r, PoeGeC3DVertex *o,
     /* PSP GE rasterization uses its explicit viewport registers (screen
      * coordinates), not projection NDC directly. Rebase the resulting
      * 480x272 PSP viewport into the 400x240 PICA render target. */
-    o->x = (v->transformed.screen[0] / 240.0f) - 1.0f;
-    o->y = 1.0f - (v->transformed.screen[1] / 136.0f);
+    poe_ge_c3d_ndc_to_target(r->tilt_mode,
+        (v->transformed.screen[0] / 240.0f) - 1.0f,
+        1.0f - (v->transformed.screen[1] / 136.0f), &o->x, &o->y);
     /* PICA200 uses reverse-Z clip coordinates in [-w, 0]. */
     /* PSP GE depth is the post-viewport value, not clip-space NDC z.
      * Transform already calculated screen[2] = offset_z + scale_z * ndc_z.
      * Map that 0..65535 depth into PICA200's reverse-Z [-1,0] range.
      * Using ndc[2] here collapses nearly every depth to zero and can make
      * depth-tested PSP geometry disappear against a cleared depth buffer. */
-    if (r->has_depth_mapping) o->z = -v->transformed.screen[2] / 65535.0f;
-    else o->z = -(v->transformed.ndc[2] + 1.0f) * 0.5f;
+    if (r->has_depth_mapping) o->z = poe_ge_c3d_depth_to_clip(v->transformed.screen[2]);
+    else o->z = poe_ge_c3d_depth_to_clip((v->transformed.ndc[2] + 1.0f) * 0.5f * 65535.0f);
 #if POE_GE_DIAGNOSTIC_SOLID_MAGENTA
     /* With depth disabled, keep diagnostic geometry away from the PICA clip
      * boundary when the PSP through-mode path supplies a zero Z value. */
@@ -110,6 +132,7 @@ int poe_ge_c3d_init(PoeGeC3DRenderer *r, size_t max_vertices) {
     }
     r->capacity = max_vertices;
     r->texture_scale_u=r->texture_scale_v=1.0f;
+    r->tilt_mode = POE_GE_TILT_MODE & 7;
     r->initialized = 1;
     return 1;
 }
@@ -136,6 +159,7 @@ int poe_ge_c3d_begin_frame(PoeGeC3DRenderer *r,C3D_RenderTarget *target) {
     return 1;
 }
 int poe_ge_c3d_end_frame(PoeGeC3DRenderer *r) {
+    PROF_START();
     if(!r||!r->initialized)return 0;
     /* Do not present an empty GE frame: the PSP guest can issue VBlank waits
      * between display-list submissions. Ending and clearing those empty
@@ -146,8 +170,11 @@ int poe_ge_c3d_end_frame(PoeGeC3DRenderer *r) {
     if (!r->frame_has_draws) return 0;
     /* Publish all queued vertex slices once, immediately before submission. */
     GSPGPU_FlushDataCache(r->vbo, r->vbo_cursor * sizeof(PoeGeC3DVertex));
-    C3D_FrameEnd(0);
+    /* Vertices were flushed explicitly; flush only the command list, not the 12 MiB linear heap. */
+    C3D_FrameEnd(GX_CMDLIST_FLUSH);
     r->frame_has_draws = 0;
+    r->prof_frames++;
+    PROF_ADD(r->prof_end_frame_ticks);
     return 1;
 }
 
@@ -179,6 +206,7 @@ void poe_ge_c3d_emit_triangle(void *user, const PoeGePipelineVertex *a,
                               const PoeGePipelineVertex *c) {
     PoeGeC3DRenderer *r = (PoeGeC3DRenderer *)user;
     PoeGeC3DVertex *d;
+    PROF_START();
     if (!r || !r->initialized || !a || !b || !c || r->capacity < 3u) return;
     /* Flush full batches instead of silently dropping later scene geometry.
      * The caller flushes before changing texture/state, so this preserves the
@@ -198,6 +226,7 @@ void poe_ge_c3d_emit_triangle(void *user, const PoeGePipelineVertex *a,
     convert_vertex(r, &d[r->count++], a);
     convert_vertex(r, &d[r->count++], b);
     convert_vertex(r, &d[r->count++], c);
+    PROF_ADD(r->prof_convert_ticks);
 }
 
 static uint32_t pica_tiled_index(uint32_t x,uint32_t y,uint32_t width) {
@@ -465,6 +494,7 @@ int poe_ge_c3d_apply_psp_texture_function(const PoeGeState *s) {
 }
 
 void poe_ge_c3d_set_psp_state(PoeGeC3DRenderer *r,const PoeGeState *s,uint16_t w,uint16_t h,int depth) {
+    PROF_START();
     if (r && s) {
         r->has_depth_mapping = s->viewport_valid;
         if (r->has_depth_mapping) {
@@ -473,11 +503,13 @@ void poe_ge_c3d_set_psp_state(PoeGeC3DRenderer *r,const PoeGeState *s,uint16_t w
         }
     }
     poe_ge_c3d_apply_state(s,w,h,depth);
+    if (r) PROF_ADD(r->prof_state_ticks);
 }
 
 int poe_ge_c3d_flush(PoeGeC3DRenderer *r) {
     C3D_BufInfo *buf;
     size_t submitted_vertices;
+    PROF_START();
     if (!r || !r->initialized || r->count == 0) return 0;
     if (r->vbo_cursor > r->capacity || r->count > r->capacity - r->vbo_cursor || (r->count % 3u) != 0u) {
         r->pica_invalid_triangle_batches++;
@@ -498,6 +530,26 @@ int poe_ge_c3d_flush(PoeGeC3DRenderer *r) {
         v[1] = (PoeGeC3DVertex){ 0.75f,-0.75f,-0.5f,1.0f,0.0f,1.0f,1.0f,1.0f,0.0f};
         v[2] = (PoeGeC3DVertex){ 0.00f, 0.75f,-0.5f,1.0f,0.0f,1.0f,1.0f,0.5f,1.0f};
         r->count = 3u;
+    }
+#endif
+#if POE_GE_DIAGNOSTIC_ORIENTATION
+    /* Override the synthetic triangle with four independently coloured corner markers. */
+    if (!r->frame_has_draws && r->capacity - r->vbo_cursor >= 12u) {
+        static const float corner[4][2] = {{-1.0f, 1.0f},{1.0f, 1.0f},{-1.0f,-1.0f},{1.0f,-1.0f}};
+        static const float rgb[4][3] = {{1,0,0},{0,1,0},{0,0,1},{1,1,0}};
+        PoeGeC3DVertex *v = (PoeGeC3DVertex *)r->vbo + r->vbo_cursor;
+        for (unsigned k = 0; k < 4u; ++k) {
+            const float sx = -corner[k][0], sy = -corner[k][1];
+            const float p[3][2] = {{corner[k][0], corner[k][1]},
+                                   {corner[k][0] + sx * 0.5f, corner[k][1]},
+                                   {corner[k][0], corner[k][1] + sy * 0.5f}};
+            for (unsigned j = 0; j < 3u; ++j) {
+                PoeGeC3DVertex *o = &v[k * 3u + j];
+                o->z = -0.5f; o->r = rgb[k][0]; o->g = rgb[k][1]; o->b = rgb[k][2]; o->a = 1.0f; o->u = o->v = 0.0f;
+                poe_ge_c3d_ndc_to_target(r->tilt_mode, p[j][0], p[j][1], &o->x, &o->y);
+            }
+        }
+        r->count = 12u;
     }
 #endif
     submitted_vertices = r->count;
@@ -521,6 +573,7 @@ int poe_ge_c3d_flush(PoeGeC3DRenderer *r) {
     r->pica_vertices_submitted += submitted_vertices;
     r->frame_has_draws = 1;
     r->count = 0;
+    PROF_ADD(r->prof_flush_ticks);
     return 1;
 }
 
