@@ -42,6 +42,8 @@ u32 __ctru_linear_heap_size = 0u;
 }
 
 namespace {
+Thread g_ge_worker_thread = nullptr;
+bool g_ge_worker_started = false;
 constexpr const char *kRoot = "sdmc:/3ds/ben10";
 constexpr std::uint32_t kStackBase = 0x09FF0000u;
 constexpr std::uint32_t kStackSize = 0x10000u;
@@ -445,6 +447,23 @@ int main() {
     ge_context.target_width = 400;
     ge_context.target_height = 240;
     ge_context.depth_test = 1;
+    ge_context.ge_worker_hooks.start = [](void (*entry)(void *), void *arg) {
+        // Core 2 is enabled in the CIA RSF. Homebrew/older firmware may still
+        // reject it; AsyncRenderer then keeps its synchronous fallback.
+        g_ge_worker_thread = threadCreate(entry,arg,96u*1024u,0x2Cu,2,false);
+        g_ge_worker_started = g_ge_worker_thread != nullptr;
+        return g_ge_worker_started;
+    };
+    ge_context.ge_worker_hooks.join = [] {
+        if(g_ge_worker_thread) {
+            threadJoin(g_ge_worker_thread,U64_MAX);
+            threadFree(g_ge_worker_thread);
+            g_ge_worker_thread=nullptr;
+            g_ge_worker_started=false;
+        }
+    };
+    ge_context.ge_worker_hooks.pause = [] { svcSleepThread(1000); };
+    ge_context.ge_worker_hooks.clock = [] { return svcGetSystemTick(); };
 
     try {
         write_boot_report("sd-scan", "Searching sdmc:/3ds/ben10/ for a .iso whose BOOT.BIN SHA-256 matches this build.");
@@ -634,6 +653,11 @@ int main() {
                 /* GE diagnostic overlay removed; render guest scene only. */
 
         kernel.display().on_vblank = [&](const p3p3ds::hle::DisplayFramebufInfo &) {
+            // Fence the GE worker at the presentation boundary. Only complete
+            // CPU-prepared batches cross into Citro3D on the main thread.
+            kernel.ge().renderer().sync();
+            kernel.ge().renderer().drain();
+            ben10::psp_ge_c3d_present_prepared_batches(ge_context);
             if (frame_open) {
                 /* Keep the current Citro3D frame alive across guest VBlanks
                  * that contain no GE batches. Present only after real geometry
@@ -681,6 +705,9 @@ int main() {
         try { runtime.run(entry, ~0ull); }
         catch (const psprecomp::FrontierHalt &) {}
         const std::uint64_t runtime_elapsed_ticks = svcGetSystemTick() - runtime_started_ticks;
+        kernel.ge().renderer().sync();
+        kernel.ge().renderer().drain();
+        ben10::psp_ge_c3d_present_prepared_batches(ge_context);
         if (frame_open) poe_ge_c3d_end_frame(&renderer);
         write_pica_submission_report(renderer);
         write_runtime_event_report(runtime);
@@ -692,6 +719,12 @@ int main() {
             " runtime_ticks=" + std::to_string(runtime_elapsed_ticks) +
             " frames_presented=" + std::to_string(renderer.prof_frames);
         write_boot_report("runtime-timing", runtime_summary.c_str(), &ge_context);
+        const std::string ge_worker_summary =
+            std::string("active=") + (g_ge_worker_started ? "true" : "false") +
+            " batches_published=" + std::to_string(ge_context.batches_published) +
+            " batches_presented=" + std::to_string(ge_context.batches_presented) +
+            " batch_queue_high_water=" + std::to_string(ge_context.batch_queue_high_water);
+        write_boot_report("ge-worker-summary", ge_worker_summary.c_str(), &ge_context);
         const std::string audio_summary = std::string("ndsp_ready=") +
             (audio_ready ? "true" : "false") +
             " enqueue_calls=" + std::to_string(audio_output.enqueue_calls()) +
