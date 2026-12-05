@@ -4,6 +4,15 @@
 #include <stdint.h>
 #include <3ds.h>
 #include <citro3d.h>
+
+/* Hardware isolation switches. Keep the real PSP renderer available by
+ * setting both switches to 0 after the pipeline proof. */
+#ifndef POE_GE_DIAGNOSTIC_SOLID_MAGENTA
+#define POE_GE_DIAGNOSTIC_SOLID_MAGENTA 1
+#endif
+#ifndef POE_GE_DIAGNOSTIC_SYNTHETIC_TRIANGLE
+#define POE_GE_DIAGNOSTIC_SYNTHETIC_TRIANGLE 1
+#endif
 #include "poe_ge_pipeline.h"
 #include "poe_ge_state.h"
 #ifdef __cplusplus
