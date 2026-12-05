@@ -13,7 +13,8 @@ inline bool register_psp_hle_modules_citro3d(psprecomp::Runtime &runtime,
     p3p3ds::KernelState &kernel,PspGeC3DStartupContext &context) {
     if(!context.renderer || !context.renderer->initialized)return false;
     register_psp_hle_modules(runtime,kernel,&psp_ge_c3d_triangle_sink,
-        &context,&psp_ge_c3d_hle_state_callback,&context);
+        &context,&psp_ge_c3d_hle_state_callback,&context,
+        context.ge_worker_hooks);
     return true;
 }
 }
