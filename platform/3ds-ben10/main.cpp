@@ -344,8 +344,8 @@ void write_runtime_event_report(const psprecomp::Runtime &runtime) {
 void write_pica_submission_report(const PoeGeC3DRenderer &renderer) {
     if (FILE *file = std::fopen("sdmc:/3ds/ben10/boot-report.txt", "a")) {
         std::fprintf(file,
-            "\\n[pica200-submission]\\ndraw_calls=%llu\\nvertices_submitted=%llu\\n"
-            "triangles_submitted=%llu\\ninvalid_triangle_batches=%llu\\n",
+            "\n[pica200-submission]\ndraw_calls=%llu\nvertices_submitted=%llu\n"
+            "triangles_submitted=%llu\ninvalid_triangle_batches=%llu\n",
             static_cast<unsigned long long>(renderer.pica_draw_calls),
             static_cast<unsigned long long>(renderer.pica_vertices_submitted),
             static_cast<unsigned long long>(renderer.pica_vertices_submitted / 3u),
