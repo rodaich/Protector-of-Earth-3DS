@@ -1,5 +1,6 @@
 #include "psp_ge_c3d_startup.hpp"
 #include "poe_ge_citro3d.h"
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 namespace ben10 {
@@ -18,6 +19,7 @@ void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
     if(!context)return;
     auto &building=context->building_batch;
     if(!building.vertices.empty()) {
+        building.sequence=context->next_batch_sequence++;
         std::lock_guard<std::mutex> lock(context->batch_mutex);
         context->ready_batches.push_back(std::move(building));
         ++context->batches_published;
@@ -67,6 +69,7 @@ void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
 void psp_ge_c3d_present_prepared_batches(PspGeC3DStartupContext &context) {
     auto &building=context.building_batch;
     if(!building.vertices.empty()) {
+        building.sequence=context.next_batch_sequence++;
         std::lock_guard<std::mutex> lock(context.batch_mutex);
         context.ready_batches.push_back(std::move(building));
         ++context.batches_published;
