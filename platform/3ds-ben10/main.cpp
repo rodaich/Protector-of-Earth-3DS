@@ -725,6 +725,7 @@ int main() {
         kernel.input().source = input;
         if (!ben10::register_psp_hle_modules_citro3d(runtime, kernel, ge_context))
             throw std::runtime_error("Could not register the Ben 10 GE-to-PICA200 HLE renderer.");
+        ge_context.ge_worker_active = g_ge_worker_started;
         static p3p3ds::Interpreter interpreter;
         p3p3ds::install_interpreter_fallback(&interpreter);
 
@@ -801,8 +802,17 @@ int main() {
             " runtime_ticks=" + std::to_string(runtime_elapsed_ticks) +
             " frames_presented=" + std::to_string(renderer.prof_frames);
         write_boot_report("runtime-timing", runtime_summary.c_str(), &ge_context);
+        const auto *async_ge = dynamic_cast<const p3p3ds::ge::AsyncRenderer *>(
+            &kernel.ge().renderer());
+        const auto &ge_stats = async_ge ? async_ge->async_stats() : p3p3ds::ge::AsyncStats{};
         const std::string ge_worker_summary =
-            std::string("active=") + (g_ge_worker_started ? "true" : "false") +
+            std::string("active=") + (async_ge && async_ge->threaded() ? "true" : "false") +
+            " records=" + std::to_string(ge_stats.records) +
+            " draws=" + std::to_string(ge_stats.draws) +
+            " drains=" + std::to_string(ge_stats.drains) +
+            " drain_wait_ticks=" + std::to_string(ge_stats.drain_wait) +
+            " queue_full_wait_ticks=" + std::to_string(ge_stats.full_wait) +
+            " worker_busy_ticks=" + std::to_string(ge_stats.busy.load()) +
             " batches_published=" + std::to_string(ge_context.batches_published) +
             " batches_presented=" + std::to_string(ge_context.batches_presented) +
             " batch_queue_high_water=" + std::to_string(ge_context.batch_queue_high_water);
