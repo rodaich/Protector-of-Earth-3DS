@@ -572,8 +572,11 @@ int main() {
 
         kernel.display().on_vblank = [&](const p3p3ds::hle::DisplayFramebufInfo &) {
             if (frame_open) {
-                poe_ge_c3d_end_frame(&renderer);
-                frame_open = false;
+                /* Keep the current Citro3D frame alive across guest VBlanks
+                 * that contain no GE batches. Present only after real geometry
+                 * has been submitted, otherwise an empty frame clears the
+                 * previous image and causes visible black/magenta flicker. */
+                if (poe_ge_c3d_end_frame(&renderer)) frame_open = false;
             }
             const std::uint64_t now_ms=osGetTime();
             if(now_ms>=previous_vblank_ms) ge_context.performance.record_frame_interval(static_cast<double>(now_ms-previous_vblank_ms));
@@ -589,7 +592,7 @@ int main() {
                 throw psprecomp::FrontierHalt{};
             }
             gspWaitForVBlank();
-            if (aptMainLoop()) {
+            if (aptMainLoop() && !frame_open) {
                 frame_open = poe_ge_c3d_begin_frame(&renderer, target) != 0;
                 if (frame_open) C3D_RenderTargetClear(target, C3D_CLEAR_ALL, kGeOutputClearColor, 0);
             }
