@@ -11,6 +11,7 @@ namespace ben10 {
 // Every matching NID still requires per-title ABI/behaviour validation.
 void register_psp_hle_modules(psprecomp::Runtime &runtime, p3p3ds::KernelState &kernel,
     PoeGePipelineTriangleFn ge_triangle_sink = nullptr, void *ge_triangle_user = nullptr,
-    PspGeHleStateCallback ge_state_callback = nullptr, void *ge_state_user = nullptr);
+    PspGeHleStateCallback ge_state_callback = nullptr, void *ge_state_user = nullptr,
+    p3p3ds::ge::WorkerHooks ge_worker_hooks = {});
 
 } // namespace ben10
