@@ -12,7 +12,7 @@ namespace ben10 {
 struct PspGeC3DStartupContext;
 void psp_ge_c3d_write_calibration_report(std::FILE *out,const PspGeC3DStartupContext &context);
 struct PspGePreparedBatch {
-    std::uint64_t sequence{};
+    std::uint64_t sequence{}, presentation_frame{};
     PoeGeState state{};
     std::vector<std::uint8_t> texture_rgba;
     std::uint16_t texture_width{}, texture_height{};
@@ -25,7 +25,9 @@ struct PspGeC3DStartupContext {
     PspGePreparedBatch building_batch{};
     std::deque<PspGePreparedBatch> ready_batches;
     std::mutex batch_mutex;
-    std::uint64_t next_batch_sequence{};
+    std::uint64_t next_batch_sequence{}, presentation_frame_id{}, last_presented_sequence{};
+    std::uint64_t batch_sequence_gaps{};
+    bool has_presented_sequence{};
     std::uint64_t batches_published{}, batches_presented{}, batch_queue_high_water{};
     std::uint64_t ge_worker_busy_ticks{}, ge_worker_queue_wait_ticks{};
     bool ge_worker_active{};
