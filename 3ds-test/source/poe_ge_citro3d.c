@@ -392,14 +392,32 @@ void poe_ge_c3d_set_psp_state(PoeGeC3DRenderer *r,const PoeGeState *s,uint16_t w
 
 int poe_ge_c3d_flush(PoeGeC3DRenderer *r) {
     C3D_BufInfo *buf;
+    size_t submitted_vertices;
     if (!r || !r->initialized || r->count == 0) return 0;
-    if (r->count > 0x7FFFFFFFu) return 0;
+    /* emit_triangle appends exactly three vertices. Never truncate a malformed
+     * batch: record it and drop the whole batch rather than submitting an
+     * incomplete GPU_TRIANGLES list or silently changing primitive topology. */
+    if (r->count > r->capacity || (r->count % 3u) != 0u) {
+        r->pica_invalid_triangle_batches++;
+        r->count = 0;
+        return 0;
+    }
+    if (r->count > 0x7FFFFFFFu || !r->vbo) {
+        r->pica_invalid_triangle_batches++;
+        r->count = 0;
+        return 0;
+    }
+    submitted_vertices = r->count;
     C3D_BindProgram(&r->program);
     buf = C3D_GetBufInfo();
     BufInfo_Init(buf);
+    /* PoeGeC3DVertex is 9 floats: position(3), color(4), texcoord(2).
+     * The shader loaders and 0x210 attribute permutation match this layout. */
     BufInfo_Add(buf, r->vbo, sizeof(PoeGeC3DVertex), 3, 0x210);
-    GSPGPU_FlushDataCache(r->vbo, r->count * sizeof(PoeGeC3DVertex));
-    C3D_DrawArrays(GPU_TRIANGLES, 0, (int)r->count);
+    GSPGPU_FlushDataCache(r->vbo, submitted_vertices * sizeof(PoeGeC3DVertex));
+    C3D_DrawArrays(GPU_TRIANGLES, 0, (int)submitted_vertices);
+    r->pica_draw_calls++;
+    r->pica_vertices_submitted += submitted_vertices;
     r->frame_has_draws = 1;
     r->count=0;
     return 1;
