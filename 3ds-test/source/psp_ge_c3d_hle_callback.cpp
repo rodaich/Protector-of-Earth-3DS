@@ -5,20 +5,33 @@
 namespace ben10 {
 void psp_ge_c3d_triangle_sink(void *user,const PoeGePipelineVertex *a,const PoeGePipelineVertex *b,const PoeGePipelineVertex *c) {
     auto *context=static_cast<PspGeC3DStartupContext *>(user);
-    if(!context || !context->renderer || !context->renderer->initialized || !a || !b || !c)return;
+    if(!context || !a || !b || !c)return;
+    auto &vertices=context->building_batch.vertices;
+    vertices.push_back(*a); vertices.push_back(*b); vertices.push_back(*c);
     ++context->triangles_emitted;
     context->vertices_submitted+=3u;
-    poe_ge_c3d_emit_triangle(context->renderer,a,b,c);
 }
 void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
     const p3p3ds::ge::GeRegisters &, const PoeGeState &state,
     const PspGeHleTextureView &texture) {
     auto *context=static_cast<PspGeC3DStartupContext *>(user);
-    if(!context || !context->renderer)return;
-    poe_ge_c3d_set_performance_mode(context->renderer,context->performance.performance_mode()?1:0);
-    poe_ge_c3d_bind_psp_texture(context->renderer,texture.valid?texture.rgba:nullptr,
-        texture.valid?texture.width:0,texture.valid?texture.height:0,
-        texture.valid?texture.hash:0,&state,context->target_width,context->target_height,context->depth_test);
+    if(!context)return;
+    auto &building=context->building_batch;
+    if(!building.vertices.empty()) {
+        std::lock_guard<std::mutex> lock(context->batch_mutex);
+        context->ready_batches.push_back(std::move(building));
+        ++context->batches_published;
+        context->batch_queue_high_water=std::max<std::uint64_t>(
+            context->batch_queue_high_water,context->ready_batches.size());
+        building=PspGePreparedBatch{};
+    }
+    building.state=state;
+    if(texture.valid && texture.rgba && texture.size) {
+        building.texture_rgba.assign(texture.rgba,texture.rgba+texture.size);
+        building.texture_width=texture.width;
+        building.texture_height=texture.height;
+        building.texture_hash=texture.hash;
+    }
     ++context->draws;
     if(texture.valid) {
         ++context->textured_draws;
@@ -49,6 +62,34 @@ void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
             if(state.near_z<context->min_near_z)context->min_near_z=state.near_z;
             if(state.far_z>context->max_far_z)context->max_far_z=state.far_z;
         }
+    }
+}
+void psp_ge_c3d_present_prepared_batches(PspGeC3DStartupContext &context) {
+    auto &building=context.building_batch;
+    if(!building.vertices.empty()) {
+        std::lock_guard<std::mutex> lock(context.batch_mutex);
+        context.ready_batches.push_back(std::move(building));
+        ++context.batches_published;
+        context.batch_queue_high_water=std::max<std::uint64_t>(
+            context.batch_queue_high_water,context.ready_batches.size());
+        building=PspGePreparedBatch{};
+    }
+    std::deque<PspGePreparedBatch> ready;
+    {
+        std::lock_guard<std::mutex> lock(context.batch_mutex);
+        ready.swap(context.ready_batches);
+    }
+    for(auto &batch:ready) {
+        poe_ge_c3d_set_performance_mode(context.renderer,
+            context.performance.performance_mode()?1:0);
+        poe_ge_c3d_bind_psp_texture(context.renderer,
+            batch.texture_rgba.empty()?nullptr:batch.texture_rgba.data(),
+            batch.texture_width,batch.texture_height,batch.texture_hash,
+            &batch.state,context.target_width,context.target_height,context.depth_test);
+        for(std::size_t i=0;i+2u<batch.vertices.size();i+=3u)
+            poe_ge_c3d_emit_triangle(context.renderer,&batch.vertices[i],
+                &batch.vertices[i+1u],&batch.vertices[i+2u]);
+        ++context.batches_presented;
     }
 }
 void psp_ge_c3d_write_calibration_report(std::FILE *out,const PspGeC3DStartupContext &c) {
