@@ -123,11 +123,14 @@ void poe_ge_c3d_begin(PoeGeC3DRenderer *r) {
 }
 int poe_ge_c3d_begin_frame(PoeGeC3DRenderer *r,C3D_RenderTarget *target) {
     if(!r||!r->initialized||!target)return 0;
-    C3D_FrameBegin(0);
+    /* Draw commands are queued; the GPU reads VBO data later. Wait for the
+     * previous frame before reusing this single frame-owned allocation. */
+    if(!C3D_FrameBegin(C3D_FRAME_SYNCDRAW))return 0;
     for(size_t i=0;i<r->retired_count;++i)C3D_TexDelete(&r->retired_textures[i]);
     r->retired_count=0;
     C3D_FrameDrawOn(target);
     poe_ge_c3d_begin(r);
+    r->vbo_cursor = 0;
     r->frame_has_draws = 0;
     return 1;
 }
@@ -140,6 +143,8 @@ int poe_ge_c3d_end_frame(PoeGeC3DRenderer *r) {
     if (r->count == 0u && !r->frame_has_draws) return 0;
     poe_ge_c3d_flush(r);
     if (!r->frame_has_draws) return 0;
+    /* Publish all queued vertex slices once, immediately before submission. */
+    GSPGPU_FlushDataCache(r->vbo, r->vbo_cursor * sizeof(PoeGeC3DVertex));
     C3D_FrameEnd(0);
     r->frame_has_draws = 0;
     return 1;
@@ -159,7 +164,8 @@ void poe_ge_c3d_draw_diagnostic_triangle(PoeGeC3DRenderer *r) {
     C3D_AlphaTest(false, GPU_ALWAYS, 0);
     C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_ONE, GPU_ZERO, GPU_ONE, GPU_ZERO);
     poe_ge_c3d_bind_texture(r, NULL, 0, POE_GE_C3D_VERTEX);
-    v = (PoeGeC3DVertex *)r->vbo;
+    if (r->vbo_cursor + 3u > r->capacity) return;
+    v = (PoeGeC3DVertex *)r->vbo + r->vbo_cursor;
     v[0] = (PoeGeC3DVertex){-0.72f, -0.62f, -0.5f, 0.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f};
     v[1] = (PoeGeC3DVertex){ 0.00f,  0.72f, -0.5f, 0.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f};
     v[2] = (PoeGeC3DVertex){ 0.72f, -0.62f, -0.5f, 0.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f};
@@ -176,10 +182,18 @@ void poe_ge_c3d_emit_triangle(void *user, const PoeGePipelineVertex *a,
     /* Flush full batches instead of silently dropping later scene geometry.
      * The caller flushes before changing texture/state, so this preserves the
      * currently-bound PICA200 state and draw ordering. */
-    if (r->count > r->capacity || r->capacity - r->count < 3u) {
-        if (!poe_ge_c3d_flush(r)) return;
+    {
+        size_t used = r->vbo_cursor + r->count;
+        if (used > r->capacity || r->capacity - used < 3u) {
+            (void)poe_ge_c3d_flush(r);
+            used = r->vbo_cursor + r->count;
+            if (used > r->capacity || r->capacity - used < 3u) {
+                r->vbo_overflow_triangles++;
+                return;
+            }
+        }
     }
-    d = (PoeGeC3DVertex *)r->vbo;
+    d = (PoeGeC3DVertex *)r->vbo + r->vbo_cursor;
     convert_vertex(r, &d[r->count++], a);
     convert_vertex(r, &d[r->count++], b);
     convert_vertex(r, &d[r->count++], c);
@@ -464,7 +478,7 @@ int poe_ge_c3d_flush(PoeGeC3DRenderer *r) {
     C3D_BufInfo *buf;
     size_t submitted_vertices;
     if (!r || !r->initialized || r->count == 0) return 0;
-    if (r->count > r->capacity || (r->count % 3u) != 0u) {
+    if (r->vbo_cursor > r->capacity || r->count > r->capacity - r->vbo_cursor || (r->count % 3u) != 0u) {
         r->pica_invalid_triangle_batches++;
         r->count = 0;
         return 0;
@@ -477,8 +491,8 @@ int poe_ge_c3d_flush(PoeGeC3DRenderer *r) {
 #if POE_GE_DIAGNOSTIC_SYNTHETIC_TRIANGLE
     /* Deterministic pipeline proof: replace only the first submitted batch
      * of each frame. The normal GE path is restored by setting this flag to 0. */
-    if (!r->frame_has_draws && r->capacity >= 3u) {
-        PoeGeC3DVertex *v = (PoeGeC3DVertex *)r->vbo;
+    if (!r->frame_has_draws && r->capacity - r->vbo_cursor >= 3u) {
+        PoeGeC3DVertex *v = (PoeGeC3DVertex *)r->vbo + r->vbo_cursor;
         v[0] = (PoeGeC3DVertex){-0.75f,-0.75f,-0.5f,1.0f,0.0f,1.0f,1.0f,0.0f,0.0f};
         v[1] = (PoeGeC3DVertex){ 0.75f,-0.75f,-0.5f,1.0f,0.0f,1.0f,1.0f,1.0f,0.0f};
         v[2] = (PoeGeC3DVertex){ 0.00f, 0.75f,-0.5f,1.0f,0.0f,1.0f,1.0f,0.5f,1.0f};
@@ -499,9 +513,9 @@ int poe_ge_c3d_flush(PoeGeC3DRenderer *r) {
     buf = C3D_GetBufInfo();
     BufInfo_Init(buf);
     /* Keep the established 9-float / 36-byte layout and 0x210 permutation. */
-    BufInfo_Add(buf, r->vbo, sizeof(PoeGeC3DVertex), 3, 0x210);
-    GSPGPU_FlushDataCache(r->vbo, submitted_vertices * sizeof(PoeGeC3DVertex));
+    BufInfo_Add(buf, (PoeGeC3DVertex *)r->vbo + r->vbo_cursor, sizeof(PoeGeC3DVertex), 3, 0x210);
     C3D_DrawArrays(GPU_TRIANGLES, 0, (int)submitted_vertices);
+    r->vbo_cursor += submitted_vertices;
     r->pica_draw_calls++;
     r->pica_vertices_submitted += submitted_vertices;
     r->frame_has_draws = 1;
