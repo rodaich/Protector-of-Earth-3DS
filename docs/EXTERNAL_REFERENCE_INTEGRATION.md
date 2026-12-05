@@ -130,3 +130,54 @@ O psprecomp externo **não apresentou correspondência exata** para os NIDs rest
 - `sceGeBreak` e `sceGeContinue` continuam pendentes. O exemplo externo não pausa nem retoma uma display list; apenas retorna zero. A implementação correta exige estado de pausa/continuação no gerenciador GE.
 - `sceIoRename` é um candidato de baixo custo, mas não deve escrever diretamente no host sem respeitar o mapeamento PSP, os limites do diretório de save e os dispositivos montados.
 - Os três imports ModuleMgr encontrados externamente já aparecem no backlog como registros simplificados. Não os contar como compatibilidade completa enquanto o carregamento/relocação/encerramento de PRX dinâmicos não estiver modelado.
+
+
+## 5. Vídeo enviado: demonstração PSP → New 3DS e thread GBAtemp
+
+Arquivo de vídeo recebido em 2026-12-05: demonstração de `GTA LCS 3DS` em um New Nintendo 3DS. A tela superior mostra gameplay real; a inferior mantém um painel técnico do runtime. O material corresponde à linha de trabalho discutida no tópico GBAtemp **“Working on a PSP → 3DS converter (full speed on New 3DS so far)”**, iniciado em 25/11/2026 pelo usuário `zzcx88`.
+
+Fonte pública de acompanhamento: https://gbatemp.net/threads/working-on-a-psp-3ds-converter-full-speed-on-new-3ds-so-far.686906/
+
+### O que o autor confirmou no tópico
+
+- Usa **PSPRecomp do projeto lcs-recomp** para traduzir o código MIPS do PSP para C antecipadamente, e depois compila para ARM no 3DS. Não executa o CPU PSP por interpretação/JIT no caminho principal.
+- Mantém o código do jogo sem alterações específicas; as otimizações ficam nas camadas compartilhadas: runtime/compatibilidade PSP, tradução gráfica e áudio.
+- Implementa uma camada de compatibilidade PSP para arquivos, threads, áudio e GPU.
+- No New 3DS, distribui o trabalho pelos três núcleos disponíveis ao homebrew: core 0 para o jogo, core 1 para a thread de som e core 2 para renderização e mixagem de áudio. O autor esclarece que o aparelho tem quatro cores, mas uma fica reservada ao sistema.
+- O autor relata LCS em torno de 30 FPS na maior parte do tempo; DJMAX em 60 FPS; Gran Turismo, que roda a 60 FPS no PSP, fica na faixa baixa/média dos 30 FPS no New 3DS em cenas de teste e continua limitado pelo lado CPU do renderer.
+- A atualização também relata uma diferença importante entre emulador e console real: um crash no boot apareceu no hardware físico, embora a mesma build funcionasse no Azahar.
+
+Esses resultados são declarações do autor no tópico e não foram medidos independentemente por este projeto. O vídeo recebido mostra gameplay, mas não fornece um benchmark legível o bastante para extrair FPS exato.
+
+### O que isso muda no plano Ben 10
+
+Esta é a referência externa mais diretamente aplicável encontrada até agora. O projeto Ben 10 já usa recompilação estática MIPS→C/ARM e uma camada PSP HLE; portanto, a principal oportunidade não é trocar de recompiler, mas aproximar a arquitetura de execução e as camadas compartilhadas desse modelo.
+
+**Arquitetura-alvo experimental para New 3DS:**
+
+| Núcleo | Responsabilidade proposta | Regra de segurança |
+|---|---|---|
+| Core 0 | CPU recompilada do jogo + scheduler PSP | Único proprietário do estado guest e dos imports HLE não thread-safe |
+| Core 1 | worker de áudio PSP: comandos, mixagem e preparação de PCM | Entregar buffers imutáveis ao NDSP; não acessar estruturas guest sem snapshot/lock |
+| Core 2 | worker de GE: processar display lists, transformar/decodificar vértices, estado e preparar batches | Não chamar Citro3D nem alterar o framebuffer diretamente na primeira fase; produzir batches imutáveis e ordenados |
+| Core 3 | Reservado ao sistema operacional | Não usar |
+
+A divisão acima é um desenho de implementação, não algo já ativado. O New 3DS e o runtime devem ser consultados em tempo de execução para disponibilidade/prioridade; não presumir que todo modelo ou modo oferece os mesmos recursos.
+
+### Fases obrigatórias antes de ativar multicore
+
+1. **Instrumentar a linha de base:** tempo CPU guest, tempo de processamento GE, conversão de vértices, flush, Citro3D, espera de VBlank, mixagem de áudio e ocupação/underruns NDSP.
+2. **Definir propriedade:** GE registers, GuestMemory, VRAM/EDRAM, texture cache e display-list queue não podem ser lidos/escritos simultaneamente sem snapshot, ownership ou sincronização explícita.
+3. **Fila GE determinística:** produtor guest envia pacotes com sequência monotônica, estado GE copiado, ranges de memória validados e dados de vértice/índice possuídos pelo pacote; worker não guarda ponteiros temporários do guest.
+4. **Barreira de frame:** o thread de apresentação só consome batches completos até um fence de frame; nunca apresenta metade de uma display list nem deixa o worker reutilizar VBO ainda em uso.
+5. **Áudio independente:** comandos de áudio são convertidos em blocos PCM em buffers duplos/ring buffer; NDSP continua como consumidor. Medir latência e underruns antes/depois.
+6. **Ativação gradual:** primeiro worker GE CPU-only; depois áudio worker; por último avaliar se a submissão GPU pode migrar de thread. Não mover contexto Citro3D até comprovar que a API/driver aceita ownership e sincronização nesse thread.
+7. **Teste físico obrigatório:** repetir boot, gameplay, transições, streaming e áudio no New 3DS XL. Azahar não substitui validação em hardware.
+
+### Decisão imediata
+
+- Manter o PSPRecomp/P3P3DS integrado como base AOT; a demonstração externa confirma a estratégia, não justifica trocar de codegen.
+- Manter o renderizador Ben 10 atual como referência visual até produzir pixels corretos em hardware.
+- Priorizar a separação de trabalho CPU do GE e áudio, mas só depois de uma linha de base mensurável.
+- Usar a meta de 30 FPS sustentados como primeiro gate de gameplay; 60 FPS continua sendo objetivo para cenas leves e margem futura. O tópico externo mostra que 30 FPS é um alvo realista para LCS/GT no New 3DS, mas não prova que Ben 10 alcançará esse valor.
+- O código do conversor de `zzcx88` ainda não estava público no tópico consultado; não há implementação externa disponível para copiar ou integrar diretamente.
