@@ -98,12 +98,20 @@ int poe_ge_c3d_begin_frame(PoeGeC3DRenderer *r,C3D_RenderTarget *target) {
     r->retired_count=0;
     C3D_FrameDrawOn(target);
     poe_ge_c3d_begin(r);
+    r->frame_has_draws = 0;
     return 1;
 }
 int poe_ge_c3d_end_frame(PoeGeC3DRenderer *r) {
     if(!r||!r->initialized)return 0;
+    /* Do not present an empty GE frame: the PSP guest can issue VBlank waits
+     * between display-list submissions. Ending and clearing those empty
+     * frames makes valid geometry appear as intermittent flashes. Keep the
+     * current Citro3D frame open until at least one batch has been submitted. */
+    if (r->count == 0u && !r->frame_has_draws) return 0;
     poe_ge_c3d_flush(r);
+    if (!r->frame_has_draws) return 0;
     C3D_FrameEnd(0);
+    r->frame_has_draws = 0;
     return 1;
 }
 
@@ -392,6 +400,7 @@ int poe_ge_c3d_flush(PoeGeC3DRenderer *r) {
     BufInfo_Add(buf, r->vbo, sizeof(PoeGeC3DVertex), 3, 0x210);
     GSPGPU_FlushDataCache(r->vbo, r->count * sizeof(PoeGeC3DVertex));
     C3D_DrawArrays(GPU_TRIANGLES, 0, (int)r->count);
+    r->frame_has_draws = 1;
     r->count=0;
     return 1;
 }
