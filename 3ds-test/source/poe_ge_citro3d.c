@@ -8,9 +8,12 @@ static void convert_vertex(PoeGeC3DRenderer *r, PoeGeC3DVertex *o,
     o->x = v->transformed.ndc[0];
     o->y = v->transformed.ndc[1];
     /* PICA200 uses reverse-Z clip coordinates in [-w, 0]. */
-    /* PSP GE emits post-viewport depth in 0..65535. PICA200's depth range
-     * is [-1,0]; this is the same mapping as P3P3DS' screen_projection(). */
-    if (r->has_depth_mapping) o->z = -v->transformed.ndc[2] / 65535.0f;
+    /* PSP GE depth is the post-viewport value, not clip-space NDC z.
+     * Transform already calculated screen[2] = offset_z + scale_z * ndc_z.
+     * Map that 0..65535 depth into PICA200's reverse-Z [-1,0] range.
+     * Using ndc[2] here collapses nearly every depth to zero and can make
+     * depth-tested PSP geometry disappear against a cleared depth buffer. */
+    if (r->has_depth_mapping) o->z = -v->transformed.screen[2] / 65535.0f;
     else o->z = -(v->transformed.ndc[2] + 1.0f) * 0.5f;
     o->r = (float)v->color.r / 255.0f;
     o->g = (float)v->color.g / 255.0f;
