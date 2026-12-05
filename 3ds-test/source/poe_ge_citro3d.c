@@ -130,6 +130,7 @@ int poe_ge_c3d_begin_frame(PoeGeC3DRenderer *r,C3D_RenderTarget *target) {
     r->retired_count=0;
     C3D_FrameDrawOn(target);
     poe_ge_c3d_begin(r);
+    /* Reset only after SYNCDRAW has retired every queued read from the prior frame. */
     r->vbo_cursor = 0;
     r->frame_has_draws = 0;
     return 1;
