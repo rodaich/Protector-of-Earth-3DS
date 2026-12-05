@@ -597,7 +597,7 @@ int main() {
         bool frame_open = poe_ge_c3d_begin_frame(&renderer, target) != 0;
         if (!frame_open) throw std::runtime_error("Could not begin the first PICA200 frame.");
         C3D_RenderTargetClear(target, C3D_CLEAR_ALL, kGeOutputClearColor, 0);
-                poe_ge_c3d_draw_diagnostic_triangle(&renderer);
+                /* GE diagnostic overlay removed; render guest scene only. */
 
         kernel.display().on_vblank = [&](const p3p3ds::hle::DisplayFramebufInfo &) {
             if (frame_open) {
@@ -624,7 +624,7 @@ int main() {
             if (aptMainLoop() && !frame_open) {
                 frame_open = poe_ge_c3d_begin_frame(&renderer, target) != 0;
                 if (frame_open) C3D_RenderTargetClear(target, C3D_CLEAR_ALL, kGeOutputClearColor, 0);
-                poe_ge_c3d_draw_diagnostic_triangle(&renderer);
+                /* GE diagnostic overlay removed; render guest scene only. */
             }
         };
 
