@@ -6,6 +6,9 @@ on:
       - builder/ben10-native-builder
     paths:
       - .github/workflows/export-ge-source-bundle.yml
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
