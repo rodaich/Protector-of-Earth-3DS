@@ -18,6 +18,11 @@ typedef struct {
  float depth_near,depth_far,viewport_offset_z,viewport_scale_z;
  int has_depth_mapping,frame_has_draws;
  uint64_t pica_draw_calls,pica_vertices_submitted,pica_invalid_triangle_batches;
+ uint64_t ge_vertices_converted;
+ float ge_ndc_min[3],ge_ndc_max[3],ge_screen_min[3],ge_screen_max[3];
+ float ge_uv_min[2],ge_uv_max[2];
+ uint8_t ge_color_min[4],ge_color_max[4];
+ int ge_range_valid;
 } PoeGeC3DRenderer;
 int poe_ge_c3d_init(PoeGeC3DRenderer *renderer,size_t max_vertices);
 void poe_ge_c3d_set_performance_mode(PoeGeC3DRenderer *renderer,int enabled);
