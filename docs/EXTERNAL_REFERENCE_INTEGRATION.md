@@ -104,3 +104,29 @@ O vídeo não pôde ser aberto nem identificado por busca nesta revisão. Nenhum
 - Não tratar host tests, Azahar ou FPS de outro emulador como validação no New 3DS XL.
 - Só marcar o renderer como funcional após capturar pixels de uma cena real do Ben 10.
 - Manter a meta do projeto: 60 FPS desejados e mínimo de 30 FPS sustentados em hardware, sem sacrificar a lógica do jogo.
+
+
+## Cross-check adicional: imports HLE do Ben 10
+
+Foi feito um cruzamento por **par biblioteca + NID** entre os imports ainda listados em `docs/ben10-hle-gap-backlog.md` e os registros HLE de `sp00nznet/psprecomp@v0.6.0`. Isso é mais útil do que comparar apenas nomes globais.
+
+| Biblioteca / NID | Resultado no psprecomp externo | Decisão para Ben 10 |
+|---|---|---|
+| `InterruptManager / CA04A2B9` | `sceKernelRegisterSubIntrHandler` | Já existe handler Ben 10 com validação e despacho de callback VBlank; reconciliar a contagem antiga do backlog |
+| `InterruptManager / D61E6961` | `sceKernelReleaseSubIntrHandler` | Já existe handler Ben 10; reconciliar a contagem antiga do backlog |
+| `InterruptManager / FB8E22EC` | `sceKernelEnableSubIntr` | Já existe handler Ben 10; reconciliar a contagem antiga do backlog |
+| `sceGe_user / B448EC0D` | `sceGeBreak` | O psprecomp externo apenas retorna sucesso; não adotar como implementação funcional |
+| `sceGe_user / 4C06E472` | `sceGeContinue` | O psprecomp externo apenas retorna sucesso; não adotar como implementação funcional |
+| `IoFileMgrForUser / 779103A0` | `sceIoRename` | Existe exemplo com `map_path()` + `rename()`; adaptar somente após definir semântica de `ms0:` e proteção do VFS |
+| `ModuleMgrForUser / 2E0911AA` | `sceKernelUnloadModule` | Registro externo encontrado; a implementação Ben 10 atual é simplificada e não substitui unload real |
+| `ModuleMgrForUser / F0A26395` | `sceKernelGetModuleId` | Registro externo encontrado; conferir a semântica do ID retornado no runtime Ben 10 |
+| `ModuleMgrForUser / D1FF982A` | `sceKernelStopModule` | Registro externo encontrado; não confundir handler de sucesso simplificado com ciclo de vida de módulo |
+
+O psprecomp externo **não apresentou correspondência exata** para os NIDs restantes da lista consultada: os 11 imports ATRAC3+, os sete ThreadMan listados, `sceIoDevctl`, `sceIoWriteAsync`, os dois imports UMD, o NID ModuleMgr desconhecido e os imports Utility/Suspend. Portanto, não é uma solução para o maior bloqueio de áudio nem para as lacunas restantes de ThreadMan.
+
+### Correção de prioridade
+
+- As três entradas InterruptManager não devem continuar sendo tratadas como ausentes: `runtime/ben10/ben10_hle_services.cpp` já as registra e liga o despacho à espera de VBlank. A cobertura ainda precisa ser verificada no fluxo real do jogo.
+- `sceGeBreak` e `sceGeContinue` continuam pendentes. O exemplo externo não pausa nem retoma uma display list; apenas retorna zero. A implementação correta exige estado de pausa/continuação no gerenciador GE.
+- `sceIoRename` é um candidato de baixo custo, mas não deve escrever diretamente no host sem respeitar o mapeamento PSP, os limites do diretório de save e os dispositivos montados.
+- Os três imports ModuleMgr encontrados externamente já aparecem no backlog como registros simplificados. Não os contar como compatibilidade completa enquanto o carregamento/relocação/encerramento de PRX dinâmicos não estiver modelado.
