@@ -304,9 +304,15 @@ void decode_psp_ge_hle_state(const p3p3ds::ge::GeRegisters &g, PoeGeState &s) {
 
 void install_psp_ge_hle_renderer(p3p3ds::KernelState &kernel,
     PoeGePipelineTriangleFn sink, void *sink_user,
-    PspGeHleStateCallback state_callback, void *state_user) {
+    PspGeHleStateCallback state_callback, void *state_user,
+    p3p3ds::ge::WorkerHooks worker_hooks) {
     if (!sink) return;
-    kernel.ge().set_renderer(std::make_unique<PspGeHleRenderer>(
-        sink, sink_user, state_callback, state_user));
+    auto cpu_renderer=std::make_unique<PspGeHleRenderer>(
+        sink, sink_user, state_callback, state_user);
+    // The worker only executes the CPU GE backend. Ben10's sink now records
+    // immutable draw batches; all Citro3D calls happen on the main thread.
+    auto async_renderer=std::make_unique<p3p3ds::ge::AsyncRenderer>(
+        std::move(cpu_renderer),2u<<20u,std::move(worker_hooks),false);
+    kernel.ge().set_renderer(std::move(async_renderer));
 }
 }
