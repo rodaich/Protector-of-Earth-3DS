@@ -804,15 +804,22 @@ int main() {
         write_boot_report("runtime-timing", runtime_summary.c_str(), &ge_context);
         const auto *async_ge = dynamic_cast<const p3p3ds::ge::AsyncRenderer *>(
             &kernel.ge().renderer());
-        const auto &ge_stats = async_ge ? async_ge->async_stats() : p3p3ds::ge::AsyncStats{};
+        std::uint64_t ge_records=0,ge_draws=0,ge_drains=0,ge_drain_wait=0,
+                      ge_queue_wait=0,ge_busy=0;
+        if(async_ge) {
+            const auto &stats=async_ge->async_stats();
+            ge_records=stats.records; ge_draws=stats.draws; ge_drains=stats.drains;
+            ge_drain_wait=stats.drain_wait; ge_queue_wait=stats.full_wait;
+            ge_busy=stats.busy.load();
+        }
         const std::string ge_worker_summary =
             std::string("active=") + (async_ge && async_ge->threaded() ? "true" : "false") +
-            " records=" + std::to_string(ge_stats.records) +
-            " draws=" + std::to_string(ge_stats.draws) +
-            " drains=" + std::to_string(ge_stats.drains) +
-            " drain_wait_ticks=" + std::to_string(ge_stats.drain_wait) +
-            " queue_full_wait_ticks=" + std::to_string(ge_stats.full_wait) +
-            " worker_busy_ticks=" + std::to_string(ge_stats.busy.load()) +
+            " records=" + std::to_string(ge_records) +
+            " draws=" + std::to_string(ge_draws) +
+            " drains=" + std::to_string(ge_drains) +
+            " drain_wait_ticks=" + std::to_string(ge_drain_wait) +
+            " queue_full_wait_ticks=" + std::to_string(ge_queue_wait) +
+            " worker_busy_ticks=" + std::to_string(ge_busy) +
             " batches_published=" + std::to_string(ge_context.batches_published) +
             " batches_presented=" + std::to_string(ge_context.batches_presented) +
             " batch_queue_high_water=" + std::to_string(ge_context.batch_queue_high_water);
