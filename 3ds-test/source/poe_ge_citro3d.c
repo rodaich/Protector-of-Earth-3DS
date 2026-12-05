@@ -48,6 +48,13 @@ int poe_ge_c3d_init(PoeGeC3DRenderer *r, size_t max_vertices) {
         return 0;
     }
     C3D_BindProgram(&r->program);
+    /* PSP GE culling is not decoded into PoeGeState yet. Citro3D's default
+     * face-culling mode can therefore discard every PSP sprite/quad when its
+     * winding differs from PICA's front-face convention. Until PSP CULL is
+     * faithfully mapped, disable PICA face culling so submitted GE geometry
+     * remains visible; this is a correctness fallback, not a performance
+     * optimization. */
+    C3D_CullFace(GPU_CULL_NONE);
     attrs = C3D_GetAttrInfo();
     AttrInfo_Init(attrs);
     if (AttrInfo_AddLoader(attrs, 0, GPU_FLOAT, 3) < 0 ||
