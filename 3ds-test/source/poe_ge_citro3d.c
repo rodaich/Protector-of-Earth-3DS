@@ -159,7 +159,6 @@ int poe_ge_c3d_begin_frame(PoeGeC3DRenderer *r,C3D_RenderTarget *target) {
     return 1;
 }
 int poe_ge_c3d_end_frame(PoeGeC3DRenderer *r) {
-    PROF_START();
     if(!r||!r->initialized)return 0;
     /* Do not present an empty GE frame: the PSP guest can issue VBlank waits
      * between display-list submissions. Ending and clearing those empty
@@ -171,6 +170,7 @@ int poe_ge_c3d_end_frame(PoeGeC3DRenderer *r) {
     /* Publish all queued vertex slices once, immediately before submission. */
     GSPGPU_FlushDataCache(r->vbo, r->vbo_cursor * sizeof(PoeGeC3DVertex));
     /* Vertices were flushed explicitly; flush only the command list, not the 12 MiB linear heap. */
+    PROF_START();
     C3D_FrameEnd(GX_CMDLIST_FLUSH);
     r->frame_has_draws = 0;
     r->prof_frames++;
@@ -206,7 +206,6 @@ void poe_ge_c3d_emit_triangle(void *user, const PoeGePipelineVertex *a,
                               const PoeGePipelineVertex *c) {
     PoeGeC3DRenderer *r = (PoeGeC3DRenderer *)user;
     PoeGeC3DVertex *d;
-    PROF_START();
     if (!r || !r->initialized || !a || !b || !c || r->capacity < 3u) return;
     /* Flush full batches instead of silently dropping later scene geometry.
      * The caller flushes before changing texture/state, so this preserves the
@@ -223,6 +222,7 @@ void poe_ge_c3d_emit_triangle(void *user, const PoeGePipelineVertex *a,
         }
     }
     d = (PoeGeC3DVertex *)r->vbo + r->vbo_cursor;
+    PROF_START();
     convert_vertex(r, &d[r->count++], a);
     convert_vertex(r, &d[r->count++], b);
     convert_vertex(r, &d[r->count++], c);
