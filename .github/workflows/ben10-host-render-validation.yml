@@ -35,6 +35,10 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Run deferred-GPU VBO regression tests
+        run: |
+          python3 -m unittest discover -s tests -p 'test_poe_ge_citro3d_vbo.py' -v
+
       - name: Configure host runtime and regression suite
         run: |
           cmake -S . -B build/host-validation \
