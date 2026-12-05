@@ -17,6 +17,7 @@ typedef struct {
  int has_texgen,initialized,performance_mode; float texture_scale_u,texture_scale_v;
  float depth_near,depth_far,viewport_offset_z,viewport_scale_z;
  int has_depth_mapping,frame_has_draws;
+ uint64_t pica_draw_calls,pica_vertices_submitted,pica_invalid_triangle_batches;
 } PoeGeC3DRenderer;
 int poe_ge_c3d_init(PoeGeC3DRenderer *renderer,size_t max_vertices);
 void poe_ge_c3d_set_performance_mode(PoeGeC3DRenderer *renderer,int enabled);
