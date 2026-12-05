@@ -1,0 +1,106 @@
+# Auditoria de referências externas — Ben10 PSP2CTR
+
+Data da revisão: 2026-12-05  
+Branch de destino: `builder/ben10-native-builder`
+
+## Decisão resumida
+
+As quatro referências não são quatro peças que devam ser copiadas para dentro do runtime. Elas têm papéis diferentes:
+
+1. **sp00nznet/psprecomp**: melhor referência para validação independente do Allegrex/VFPU, análise AOT, execução GE por software e descoberta de código fora de `.text`. É um toolkit separado, MIT, e não é o PSPRecomp já usado pelo projeto.
+2. **ratherDashing/armGBA**: referência de engenharia para New 3DS — orçamento de memória, profiling de filas, divisão de trabalho por cores e áudio NDSP. Não é um recompiler PSP e o código não deve ser copiado sem auditoria de licença.
+3. **rodaich/psp3ds**: protótipo de pesquisa do próprio usuário, útil como comparação de parser/relocations e como registro de experimentos. O README declara expressamente que não executa jogos PSP comerciais.
+4. **Vídeo YouTube**: o conteúdo não pôde ser inspecionado nesta revisão; não foi usado para justificar mudanças. É necessário título/transcrição ou um link acessível para avaliar suas afirmações.
+
+## 1. sp00nznet/psprecomp
+
+Referência: https://github.com/sp00nznet/psprecomp  
+Versão consultada: v0.6.0, licença MIT.
+
+### O que vale aproveitar
+
+- **Um único decoder como fonte de verdade** para disassembler, analyzer, emitter e interpreter-oracle. Isso reduz divergências entre o que o AOT gera e o que os testes consideram correto.
+- **Interpreter-oracle e instrumentos de bring-up**: function-entry trace, label reachability, loop back-edge, memory write watch, stack-balance e watchdog. São especialmente úteis para falhas que produzem valores plausíveis, mas errados.
+- **VFPU**: casos de prefixos S/T/D, aliasing de registradores, operações de packing e instruções Sony que costumam causar falhas silenciosas.
+- **GE por software como oráculo de pixels**: a implementação documenta triângulos, strips, fans, sprites, DXT1/3/5, texturas swizzled, CLUT, blending, alpha/depth test, scissor e iluminação. Os testes verificam posição e cor dos pixels.
+- **Código executável fora de `.text`**: o bring-up encontrou construtores em região normalmente tratada como `.data`, apontados por arrays de inicialização. O lesson learned é procurar seeds de construtores/relocations, não simplesmente decodificar todo `.data`.
+- **Threading com semântica PSP**: o modelo descrito entrega o CPU virtual a uma thread por vez e salva/restaura o estado do guest nos pontos de espera. É uma referência conceitual para scheduler, não um código a ser transplantado sem adaptação.
+
+### O que não fazer
+
+Não substituir agora o pipeline AOT atual por esse segundo recompiler. O projeto já usa o framework PSPRecomp genérico vindo do submódulo P3P3DS, com patches locais e integração HLE. O repositório sp00nznet/psprecomp é uma codebase independente, em C11, com outro runtime, ABI e modelo de integração. Manter dois codegens ativos aumentaria a superfície de bugs e tornaria mais difícil identificar qual gerou o comportamento incorreto.
+
+### Aplicação ao Ben 10
+
+1. Criar testes diferenciais para a saída de `poe_ge_texture_decode_ex` cobrindo formatos PSP, swizzle, CLUT e DXT. O renderer de software do PSPRecomp pode ser usado como oráculo independente quando os formatos e estados equivalentes estiverem mapeados.
+2. Auditar o AOT para seeds de `.init_array`, `.fini_array`, `.ctors` e ponteiros de inicialização relocados. Se houver código fora das ranges executáveis atuais, gerar relatório de candidatos e testes antes de permitir emissão AOT dessas regiões.
+3. Selecionar casos de VFPU e branch-delay do psprecomp como corpus de comparação, sem copiar resultados de um jogo diferente como prova de compatibilidade do Ben 10.
+4. Preservar o decoder/runtime atualmente integrado como caminho principal; usar o segundo projeto como oráculo e fonte de casos de teste.
+
+## 2. ratherDashing/armGBA
+
+Referência: https://github.com/ratherDashing/armGBA  
+Port New 3DS: https://github.com/ratherDashing/armGBA/releases  
+Versão de release consultada: `3ds-v1.0.1`.
+
+### O que vale aproveitar como arquitetura
+
+- **Orçamento de memória baseado no Resource Limit**: o port mede o commit disponível e divide heap/linear heap dinamicamente. A documentação explica por que reservas fixas podem falhar antes de `main()` e por que o heap do libctru tem limites de endereço. O nosso runner já usa o split adaptativo do libctru; manter essa decisão e registrar heap/linear heap efetivamente disponíveis.
+- **Profiling separado por fase**: medir trabalho de renderização e tempo de espera do thread principal. Para o Ben 10, acrescentar/usar métricas separadas de GE decode, conversão de vértices, upload/cache flush, submissão Citro3D e espera de VBlank.
+- **Worker CPU em New 3DS**: o armGBA registra operações de render e mudanças de memória para workers consumirem em ordem, com cópias de estado. A ideia transferível é desacoplar trabalho CPU previsível, não mover chamadas Citro3D arbitrariamente para outra thread.
+- **Áudio em fila/ring buffer**: monitorar ocupação e underrun/drop. O nosso backend NDSP já possui buffers por canal e contador de frames descartados; aproveitar a métrica de ocupação para detectar se áudio ou sincronização está bloqueando a gameplay.
+
+### Limites de transferência
+
+armGBA recompila GBA para ARM e usa um renderer de GBA. Isso não resolve Allegrex, VFPU, PSP GE nem PICA200. O mecanismo de render thread dele depende de cópias/snapshots e log ordenado de VRAM/OAM; não é equivalente ao nosso produtor PSP GE e ao consumidor Citro3D.
+
+A metadata do repositório declara GPL-2.0, enquanto arquivos do port 3DS exibem cabeçalho MPL-2.0 e há dependências com licenças próprias. Portanto, **não copiar arquivos ou funções** para o runtime do Ben 10 sem auditoria por arquivo, dependência e obrigação de distribuição. Nesta etapa, usar somente os princípios de arquitetura e profiling.
+
+### Aplicação ao Ben 10
+
+1. Manter Citro3D e apresentação no thread proprietário atual.
+2. Só experimentar core 2/core 3 depois de obter pixels reais e perfis de hardware. O primeiro candidato é decodificação/transformação CPU de GE em buffers imutáveis; o worker não deve tocar o contexto Citro3D.
+3. Antes de criar workers, definir propriedade dos buffers, barreiras, ordenação de display lists, cancelamento no fim do frame e sincronização de memória.
+4. Registrar memória livre, pico de heap, linear heap, VBO usado, cache flush e ocupação NDSP no relatório de diagnóstico.
+5. Não usar os 59,7 FPS reportados para jogos GBA como estimativa do Ben 10.
+
+## 3. rodaich/psp3ds
+
+Referência: https://github.com/rodaich/psp3ds  
+Repositório pai: https://github.com/abudndle/psp3ds
+
+O README do fork o classifica como protótipo de pesquisa e afirma que não executa jogos PSP comerciais. O loader atual aceita ELF32/MIPS simples, não executáveis retail criptografados nem carregamento completo de PRX. O próprio README lista HLE de kernel, threads, VFPU/FPU, GPU e áudio como incompletos.
+
+### Partes úteis
+
+- Os testes de relocations são úteis como corpus independente para comparar `R_MIPS_32`, `R_MIPS_26`, `HI16/LO16` e modos limitados de `PT_SCE_PSPREL2`.
+- O princípio de rejeitar batches inválidos sem escrita parcial é relevante para o loader e para patches de relocations.
+- O scheduler portátil é um exemplo simples de estados RUNNABLE/WAITING/STOPPED, prioridade, round-robin e relógio virtual. Serve como referência de teste, mas não substitui o ThreadManager já conectado ao PSPRecomp.
+- O decoder GE documentado é deliberadamente restrito a sprites sem textura, em through-mode, 5551 e área 256×192. Seus fixtures podem ser úteis para testes pequenos de parsing, não para o renderer do jogo.
+
+### O que não integrar
+
+Não substituir o ThreadManager, o GE renderer ou o PRX loader do projeto por esse protótipo: os componentes atuais do Ben 10 já cobrem caminhos mais amplos. Em especial, o decoder GE de sprites não é um renderer geral e não deve ser confundido com execução de display lists comerciais.
+
+## 4. Vídeo
+
+URL fornecida: https://youtu.be/pNKXRZmHlcw
+
+O vídeo não pôde ser aberto nem identificado por busca nesta revisão. Nenhuma conclusão técnica foi atribuída a ele. Quando o título, descrição ou transcrição estiverem disponíveis, comparar as afirmações com o código e os testes antes de adotar qualquer técnica.
+
+## Ordem de trabalho recomendada
+
+1. **Imagem real primeiro**: fechar a validação de pixels do GE no New 3DS XL; manter a cena sintética apenas como teste de regressão.
+2. **Oráculo de textura**: comparar os formatos/swizzle/CLUT/DXT do decoder Ben 10 com um renderer PSP independente e adicionar vetores dourados.
+3. **Seeds AOT**: verificar construtores e código apontado por tabelas de inicialização fora de `.text`; reportar candidatos antes de ampliar ranges.
+4. **Profiling em hardware**: coletar tempo de CPU GE, VBO, flush, Citro3D, VBlank e NDSP; identificar o gargalo dominante.
+5. **Multicore experimental**: somente se a medição mostrar que o trabalho CPU GE domina. Citro3D continua serializado no thread principal.
+6. **Áudio**: avançar ATRAC/SAS e a fila NDSP sem introduzir concorrência até o framing e o mixer PSP estarem validados.
+
+## Critérios de aceite
+
+- Não importar uma segunda cadeia AOT para produção.
+- Não copiar código GPL/MPL sem revisão de licença e obrigações.
+- Não tratar host tests, Azahar ou FPS de outro emulador como validação no New 3DS XL.
+- Só marcar o renderer como funcional após capturar pixels de uma cena real do Ben 10.
+- Manter a meta do projeto: 60 FPS desejados e mínimo de 30 FPS sustentados em hardware, sem sacrificar a lógica do jogo.
