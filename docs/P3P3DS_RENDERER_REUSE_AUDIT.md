@@ -94,3 +94,19 @@ The current NDSP callback submits PCM directly from the PSP runtime thread. A bo
 - Hardware acceptance: boot and gameplay on physical New Nintendo 3DS XL, first stable 30 FPS; pursue 60 FPS only after the 30 FPS floor is stable. Host mocks and CI builds are not hardware evidence.
 
 This architecture uses the public P3P3DS worker design as the reference; it does not rely on unavailable private converter source.
+
+
+## 2026-12-05 — First implementation landed
+
+The following implementation slice is now committed on `builder/ben10-native-builder`:
+
+- Ben 10 installs the pinned P3P3DS `AsyncRenderer` around its CPU GE renderer. The New 3DS worker is requested on processor 2; failed worker creation retains P3P3DS' synchronous fallback.
+- GE state callbacks and triangle conversion now build CPU-side draw batches. Texture bytes, state and triangle vertices are copied into batch-owned storage; Citro3D is no longer called by those GE worker callbacks.
+- The VBlank/presentation path enqueues a GE sync, drains the worker, then applies complete batches on the main thread before ending the Citro3D frame.
+- The CIA RSF now grants Core 2 access and allows processors 0 and 2. This is required for the requested New 3DS worker and should be reviewed if packaging for a different target.
+- Audio PCM now enters a bounded 32-chunk handoff. When APT grants the system-core CPU time slice, a worker on processor 1 owns NDSP submission; if worker creation fails, the previous synchronous submission path is retained.
+- Runtime report now records GE worker records/draws, drain and queue wait ticks, worker busy ticks, published/presented batch counts, audio queue occupancy, PCM drops and worker/enqueue time.
+
+### Known validation boundary
+
+These commits implement the first asynchronous pipeline, but they are not yet a hardware-validated release. CI must compile the ARM11 runner and packaging, and the New Nintendo 3DS XL must confirm the Core 1/Core 2 thread creation permissions, Citro3D presentation, audio continuity, queue pressure, and frame pacing. The GE batches are currently held in a CPU-side deque until the VBlank fence; profiling must confirm its memory/latency behavior under the actual title. If a worker cannot start, the renderer/audio path deliberately falls back to synchronous operation.
