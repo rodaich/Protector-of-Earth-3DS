@@ -1,7 +1,7 @@
 import pathlib, shutil, subprocess, tempfile, unittest
 
 class PoeGeCitro3dVboTests(unittest.TestCase):
-    """Host-side deferred-read GPU mock; does not validate actual New 3DS hardware."""
+    """Host-side deferred-read GPU mock; does not validate actual New 3DS hardware.\n    Also checks that FrameEnd flushes only the command list after explicit VBO cache publication."""
     def _run(self, synthetic, orientation):
         root = pathlib.Path(__file__).resolve().parents[1]
         src, mock = root / "3ds-test" / "source", root / "tests" / "mock3ds"
