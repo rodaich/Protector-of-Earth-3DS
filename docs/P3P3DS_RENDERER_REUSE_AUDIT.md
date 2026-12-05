@@ -59,3 +59,38 @@ Também foram adicionados:
 - **fuc-recomp:** o repositório informa que o código original é MIT e que PPSSPP não está bundled; nesta auditoria não foi localizado/validado um componente ATRAC/PMF standalone específico para portar. Tratar a referência de mídia como lead pendente, não como decoder pronto.
 
 Nenhuma implementação de ATRAC, SAS ou worker gráfico de segundo núcleo foi copiada nesta etapa. A prioridade é validar pixels no New 3DS XL antes de ampliar a arquitetura.
+
+
+## 2026-12-05 — Architecture decision: asynchronous GE worker, main-thread PICA presentation
+
+The pinned P3P3DS submodule already contains a reusable implementation that should be preferred over a second custom GE queue:
+
+- `core/src/ge/async_renderer.cpp` and `core/include/p3p3ds/ge/async_renderer.hpp` implement a bounded single-producer/single-consumer byte ring with acquire/release publication, snapshots of GE registers and CLUT, ordered draw/transfer/sync records, queue-full wait accounting, worker busy accounting, and a synchronous fallback when the worker hook cannot start.
+- `GeManager::pump()` preserves GE ordering and invokes `sync()`; the explicit PSP GE wait path invokes `drain()`. This is the intended overlap model: GE work can progress while the guest CPU runs, and guest-visible GE waits fence the worker.
+- The current Ben 10 runtime does **not** instantiate `AsyncRenderer`. It installs `PspGeHleRenderer` directly. Therefore the existing reusable worker is available in the pinned source but is not yet active in the game.
+
+### Required integration boundary
+
+Do not simply wrap the current `PspGeHleRenderer` in `AsyncRenderer` and move it to another core. Its current state callback (`psp_ge_c3d_hle_state_callback`) calls Citro3D texture/state functions, so invoking it from the worker would violate the intended presentation ownership and risk unsafe Citro3D/GSP access.
+
+The safe integration is:
+
+1. Instantiate P3P3DS `AsyncRenderer` around a CPU-only GE preparation backend, with a New 3DS native worker hook and a synchronous fallback.
+2. In the worker, snapshot the decoded `PoeGeState`, decoded texture RGBA bytes/hash, and converted triangle vertices into immutable per-draw batches. The worker must not call Citro3D or write the live Citro3D VBO.
+3. Publish complete batches through a bounded SPSC handoff with monotonically increasing sequence/frame IDs. Preserve GE list order; a queue overflow must apply back-pressure or use the synchronous fallback, never silently drop game geometry.
+4. On the main/presentation thread, consume only complete batches, bind/upload textures and apply state, append vertices to the frame VBO, and present only after the frame fence confirms all batches for that frame are complete.
+5. Keep the GE worker's existing guest-memory lifetime contract: GE wait/drain fences must complete before the guest can reuse vertex/index/texture memory. Do not copy raw guest pointers into a second queue that outlives the GE worker fence.
+6. Add deterministic host tests for ordering, state/CLUT snapshots, queue wrap/full behavior, frame fences, shutdown, fallback, and no partial-batch presentation.
+
+### Audio separation
+
+The current NDSP callback submits PCM directly from the PSP runtime thread. A bounded PCM handoff should be added before moving audio work to its own worker. The worker may prepare/resample/mix PCM; NDSP buffer submission must have one serialized owner. Track submitted/dropped frames, queue-full events, peak occupancy, worker time, and NDSP enqueue time. Never share the current `ndspWaveBuf` ring unsafely between producer and consumer.
+
+### Measurement gates
+
+- Baseline: current synchronous GE and audio path with wall-time, renderer phase, VBO overflow, NDSP enqueue and queue occupancy metrics.
+- GE worker: compare CPU-side GE preparation time, worker busy time, queue wait/back-pressure, and frame pacing against baseline.
+- Audio worker: compare PCM preparation cost and dropped/underrun frames.
+- Hardware acceptance: boot and gameplay on physical New Nintendo 3DS XL, first stable 30 FPS; pursue 60 FPS only after the 30 FPS floor is stable. Host mocks and CI builds are not hardware evidence.
+
+This architecture uses the public P3P3DS worker design as the reference; it does not rely on unavailable private converter source.
