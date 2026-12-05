@@ -6,11 +6,33 @@
 /* Temporary hardware isolation build: render every GE vertex as opaque magenta,
  * bypassing texture sampling and PSP depth/alpha/blend state. This separates
  * geometry/VBO/shader failures from texture and fixed-function state failures. */
-#define POE_GE_DIAGNOSTIC_SOLID_MAGENTA 1
+#define POE_GE_DIAGNOSTIC_SOLID_MAGENTA 0
 
+static void update_float_range(float *lo,float *hi,float value) {
+    if (value < *lo) *lo = value;
+    if (value > *hi) *hi = value;
+}
+static void record_ge_vertex(PoeGeC3DRenderer *r,const PoeGePipelineVertex *v) {
+    const float ndc[3]={v->transformed.ndc[0],v->transformed.ndc[1],v->transformed.ndc[2]};
+    const float screen[3]={v->transformed.screen[0],v->transformed.screen[1],v->transformed.screen[2]};
+    const float uv[2]={v->texcoord.u,v->texcoord.v};
+    const uint8_t color[4]={v->color.r,v->color.g,v->color.b,v->color.a};
+    unsigned i;
+    if (!r->ge_range_valid) {
+        for(i=0;i<3;i++){r->ge_ndc_min[i]=r->ge_ndc_max[i]=ndc[i];r->ge_screen_min[i]=r->ge_screen_max[i]=screen[i];}
+        for(i=0;i<2;i++)r->ge_uv_min[i]=r->ge_uv_max[i]=uv[i];
+        for(i=0;i<4;i++)r->ge_color_min[i]=r->ge_color_max[i]=color[i];
+        r->ge_range_valid=1;
+    } else {
+        for(i=0;i<3;i++){update_float_range(&r->ge_ndc_min[i],&r->ge_ndc_max[i],ndc[i]);update_float_range(&r->ge_screen_min[i],&r->ge_screen_max[i],screen[i]);}
+        for(i=0;i<2;i++)update_float_range(&r->ge_uv_min[i],&r->ge_uv_max[i],uv[i]);
+        for(i=0;i<4;i++){if(color[i]<r->ge_color_min[i])r->ge_color_min[i]=color[i];if(color[i]>r->ge_color_max[i])r->ge_color_max[i]=color[i];}
+    }
+    r->ge_vertices_converted++;
+}
 static void convert_vertex(PoeGeC3DRenderer *r, PoeGeC3DVertex *o,
                            const PoeGePipelineVertex *v) {
-    o->x = v->transformed.ndc[0];
+    record_ge_vertex(r,v);\n    o->x = v->transformed.ndc[0];
     o->y = v->transformed.ndc[1];
     /* PICA200 uses reverse-Z clip coordinates in [-w, 0]. */
     /* PSP GE depth is the post-viewport value, not clip-space NDC z.
