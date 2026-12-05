@@ -12,6 +12,7 @@ on:
       - tools/prepare_ben10_banner.py
       - tools/validate_ben10_cia.py
       - platform/3ds-ben10/main.cpp
+      - 3ds-test/source/poe_ge_citro3d.c
       - cmake/apply_psprecomp_module_info_gp_patch.cmake
       - platform/3ds-ben10/CMakeLists.txt
       - platform/3ds-ben10/rsf/Ben10.rsf
