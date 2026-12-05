@@ -5,7 +5,8 @@ namespace p3p3ds { class KernelState; }
 namespace ben10 {
 void register_psp_hle_modules(psprecomp::Runtime &runtime,p3p3ds::KernelState &kernel,
     PoeGePipelineTriangleFn triangle_sink,void *triangle_user,
-    PspGeHleStateCallback state_callback,void *state_user);
+    PspGeHleStateCallback state_callback,void *state_user,
+    p3p3ds::ge::WorkerHooks ge_worker_hooks = {});
 // Call after C3D_Init and poe_ge_c3d_init, during game-runtime HLE startup.
 // Installs poe_ge_c3d_emit_triangle and automatic guest texture/state binding.
 void psp_ge_c3d_triangle_sink(void *user,const PoeGePipelineVertex *a,const PoeGePipelineVertex *b,const PoeGePipelineVertex *c);
