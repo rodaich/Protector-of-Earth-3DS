@@ -3,6 +3,11 @@
 #include <string.h>
 #include <stdlib.h>
 
+/* Temporary hardware isolation build: render every GE vertex as opaque magenta,
+ * bypassing texture sampling and PSP depth/alpha/blend state. This separates
+ * geometry/VBO/shader failures from texture and fixed-function state failures. */
+#define POE_GE_DIAGNOSTIC_SOLID_MAGENTA 1
+
 static void convert_vertex(PoeGeC3DRenderer *r, PoeGeC3DVertex *o,
                            const PoeGePipelineVertex *v) {
     o->x = v->transformed.ndc[0];
@@ -15,10 +20,14 @@ static void convert_vertex(PoeGeC3DRenderer *r, PoeGeC3DVertex *o,
      * depth-tested PSP geometry disappear against a cleared depth buffer. */
     if (r->has_depth_mapping) o->z = -v->transformed.screen[2] / 65535.0f;
     else o->z = -(v->transformed.ndc[2] + 1.0f) * 0.5f;
+#if POE_GE_DIAGNOSTIC_SOLID_MAGENTA
+    o->r = 1.0f; o->g = 0.0f; o->b = 1.0f; o->a = 1.0f;
+#else
     o->r = (float)v->color.r / 255.0f;
     o->g = (float)v->color.g / 255.0f;
     o->b = (float)v->color.b / 255.0f;
     o->a = (float)v->color.a / 255.0f;
+#endif
     o->u = v->texcoord.u;
     o->v = v->texcoord.v;
     if (r->has_texgen) {
@@ -144,6 +153,15 @@ int poe_ge_c3d_bind_psp_texture(PoeGeC3DRenderer *r,const uint8_t *rgba,
     if(!r||!r->initialized||!s)return 0;
     /* Preserve ordering: submit prior vertices with their previous texture/state. */
     poe_ge_c3d_flush(r);
+#if POE_GE_DIAGNOSTIC_SOLID_MAGENTA
+    (void)rgba; (void)w; (void)h; (void)hash;
+    r->texture = NULL;
+    r->texture_scale_u = r->texture_scale_v = 1.0f;
+    poe_ge_c3d_set_texgen(r, NULL);
+    poe_ge_c3d_set_psp_state(r, s, target_w, target_h, depth_test);
+    poe_ge_c3d_bind_texture(r, NULL, 0, POE_GE_C3D_VERTEX);
+    return 1;
+#endif
     if(rgba&&w&&h) {
         if(!r->owns_texture||r->texture_hash!=hash||r->texture_width!=w||r->texture_height!=h) {
             if(r->owns_texture) {
@@ -214,6 +232,14 @@ void poe_ge_c3d_bind_texture(PoeGeC3DRenderer *r, C3D_Tex *t,
 
 void poe_ge_c3d_apply_state(const PoeGeState *s, uint16_t w, uint16_t h,
                             int depth) {
+#if POE_GE_DIAGNOSTIC_SOLID_MAGENTA
+    (void)s; (void)depth;
+    C3D_SetScissor(GPU_SCISSOR_NORMAL, 0, 0, w, h);
+    C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_ALL);
+    C3D_AlphaTest(false, GPU_ALWAYS, 0);
+    C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_ONE, GPU_ZERO, GPU_ONE, GPU_ZERO);
+    return;
+#endif
     if (s && s->scissor_valid && w && h) {
         uint32_t x1 = (uint32_t)s->scissor_x1 * w / 480u;
         uint32_t y1 = (uint32_t)s->scissor_y1 * h / 272u;
