@@ -38,7 +38,6 @@ static void convert_vertex(PoeGeC3DRenderer *r, PoeGeC3DVertex *o,
      * 480x272 PSP viewport into the 400x240 PICA render target. */
     o->x = (v->transformed.screen[0] / 240.0f) - 1.0f;
     o->y = 1.0f - (v->transformed.screen[1] / 136.0f);
-    o->y = v->transformed.ndc[1];
     /* PICA200 uses reverse-Z clip coordinates in [-w, 0]. */
     /* PSP GE depth is the post-viewport value, not clip-space NDC z.
      * Transform already calculated screen[2] = offset_z + scale_z * ndc_z.
