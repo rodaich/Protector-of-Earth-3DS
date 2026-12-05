@@ -1,8 +1,8 @@
 import pathlib, shutil, subprocess, tempfile, unittest
 
 class PoeGeCitro3dVboTests(unittest.TestCase):
-    """Compile the renderer against a deferred-read GPU mock; this is not 3DS hardware validation."""
-    def _run(self, synthetic):
+    """Host-side deferred-read GPU mock; does not validate actual New 3DS hardware."""
+    def _run(self, synthetic, orientation):
         root = pathlib.Path(__file__).resolve().parents[1]
         src, mock = root / "3ds-test" / "source", root / "tests" / "mock3ds"
         with tempfile.TemporaryDirectory() as tmp:
@@ -15,13 +15,15 @@ class PoeGeCitro3dVboTests(unittest.TestCase):
             exe = tmp / "t"
             subprocess.run(["gcc", "-std=c11", "-Wall", "-Wextra", "-Wno-unused-function",
                             "-DPOE_GE_DIAGNOSTIC_SOLID_MAGENTA=0",
-                            f"-DPOE_GE_DIAGNOSTIC_SYNTHETIC_TRIANGLE={synthetic}", "-I", str(tmp),
+                            f"-DPOE_GE_DIAGNOSTIC_SYNTHETIC_TRIANGLE={synthetic}",
+                            f"-DPOE_GE_DIAGNOSTIC_ORIENTATION={orientation}", "-I", str(tmp),
                             str(tmp / "vbo_test.c"), str(tmp / "poe_ge_citro3d.c"),
                             str(tmp / "mock_citro3d.c"), str(tmp / "poe_psp_gum.c"),
                             str(tmp / "poe_ge_float.c"), "-lm", "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
-    def test_vbo_slices_without_synthetic_triangle(self): self._run(0)
-    def test_vbo_slices_with_synthetic_triangle(self): self._run(1)
+    def test_plain(self): self._run(0, 0)
+    def test_synthetic_triangle(self): self._run(1, 0)
+    def test_orientation_pattern(self): self._run(0, 1)
 
 if __name__ == "__main__":
     unittest.main()
