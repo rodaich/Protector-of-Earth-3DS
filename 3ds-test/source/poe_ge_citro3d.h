@@ -24,6 +24,7 @@ void poe_ge_c3d_set_performance_mode(PoeGeC3DRenderer *renderer,int enabled);
 void poe_ge_c3d_begin(PoeGeC3DRenderer *renderer);
 int poe_ge_c3d_begin_frame(PoeGeC3DRenderer *renderer,C3D_RenderTarget *target);
 int poe_ge_c3d_end_frame(PoeGeC3DRenderer *renderer);
+void poe_ge_c3d_draw_diagnostic_triangle(PoeGeC3DRenderer *renderer);
 void poe_ge_c3d_emit_triangle(void *user,const PoeGePipelineVertex *a,const PoeGePipelineVertex *b,const PoeGePipelineVertex *c);
 int poe_ge_c3d_upload_rgba_texture(C3D_Tex *texture,const uint8_t *rgba,uint16_t width,uint16_t height,GPU_TEXCOLOR format);
 int poe_ge_c3d_bind_psp_texture(PoeGeC3DRenderer *renderer,const uint8_t *rgba,
