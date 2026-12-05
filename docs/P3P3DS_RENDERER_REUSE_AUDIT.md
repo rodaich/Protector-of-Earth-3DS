@@ -13,6 +13,8 @@ O submódulo `third_party/P3P3DS` já aponta para `rodaich/p3pfork`, branch `ups
 
 O CMake raiz do Ben 10 importa seletivamente `P3P3DS_CORE_SOURCES` para os serviços HLE genéricos e exclui o agregador específico de Persona 3. Ele **não** compila `platform/3ds/gpu_renderer.cpp`; a renderização do Ben 10 continua no backend próprio `3ds-test/source/poe_ge_citro3d.c`. Portanto, ter o renderer upstream no submódulo não significa que suas otimizações já estejam ativas no jogo Ben 10.
 
+Há reaproveitamento parcial do front-end GE: `PspGeHleTextureCache` usa `p3p3ds::ge::vertex_layout`, `draw_is_textured` e `texture_info`, mas a expansão dos pixels é feita por `poe_ge_texture_decode_ex` do Ben 10, não pela rotina de decodificação do upstream. A lista `P3P3DS_CORE_SOURCES` também já compila `core/src/ge/async_renderer.cpp`; porém o runner Ben 10 não instancia `AsyncRenderer` nem cria o worker gráfico do P3P3DS.
+
 ## O que mudou no upstream entre 0.2.3 e 0.3.0
 
 - **0.2.3:** removeu flush de cache do heap linear inteiro (12 MiB) a cada frame, pulou apresentações de frames inalterados, corrigiu vazamento de display lists e passou a dividir o tempo por subsistema. O próprio release observou que o ganho no hardware ainda precisava ser medido.
