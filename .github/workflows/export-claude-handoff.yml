@@ -1,0 +1,40 @@
+name: Export Claude source handoff
+
+on:
+  push:
+    branches:
+      - builder/ben10-native-builder
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact branch revision
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create source-only handoff ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          git archive --format=zip --prefix=Ben10_PSP2CTR_Claude_Handoff/ HEAD -o dist/Ben10_PSP2CTR_Claude_Handoff.zip
+          sha256sum dist/Ben10_PSP2CTR_Claude_Handoff.zip | tee dist/SHA256SUMS.txt
+          printf 'Commit: %s\n' "$(git rev-parse HEAD)" > dist/BUILD_INFO.txt
+          printf 'This is a source handoff, not a playable game build.\n' >> dist/BUILD_INFO.txt
+
+      - name: Upload Claude handoff ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ben10_PSP2CTR_Claude_Handoff
+          path: |
+            dist/Ben10_PSP2CTR_Claude_Handoff.zip
+            dist/SHA256SUMS.txt
+            dist/BUILD_INFO.txt
+          if-no-files-found: error
+          retention-days: 30

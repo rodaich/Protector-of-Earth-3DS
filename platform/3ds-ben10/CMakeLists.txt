@@ -1,0 +1,197 @@
+cmake_minimum_required(VERSION 3.20)
+project(Ben10Native3DS LANGUAGES C CXX)
+
+if(NOT NINTENDO_3DS)
+  message(FATAL_ERROR "Configure with devkitPro's cmake/3DS.cmake toolchain")
+endif()
+
+get_filename_component(BEN10_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+include("${BEN10_ROOT}/cmake/apply_psprecomp_code_section_patch.cmake")
+include("${BEN10_ROOT}/cmake/apply_psprecomp_break_patch.cmake")
+include("${BEN10_ROOT}/cmake/apply_psprecomp_module_info_gp_patch.cmake")
+set(BEN10_AOT_DIR "" CACHE PATH "Directory containing PSPRecomp generated_registry.cpp and generated_unit_*.cpp")
+option(BEN10_ALLOW_EMPTY_AOT_FOR_CI "Compile-check the runner with an empty generated AOT registry (never a game build)" OFF)
+set(BEN10_ISO_PATH "" CACHE FILEPATH "User-owned ULUS10307 ISO (used only as build provenance)")
+set(BEN10_EXPECTED_BOOT_SHA256 "" CACHE STRING "SHA-256 of BOOT.BIN used to generate this AOT build")
+if(BEN10_EXPECTED_BOOT_SHA256)
+  string(LENGTH "${BEN10_EXPECTED_BOOT_SHA256}" BEN10_EXPECTED_BOOT_SHA256_LENGTH)
+  if(NOT BEN10_EXPECTED_BOOT_SHA256_LENGTH EQUAL 64 OR
+     NOT BEN10_EXPECTED_BOOT_SHA256 MATCHES "^[0-9a-fA-F]+$")
+    message(FATAL_ERROR "BEN10_EXPECTED_BOOT_SHA256 must be exactly 64 hexadecimal characters")
+  endif()
+elseif(NOT BEN10_ALLOW_EMPTY_AOT_FOR_CI)
+  message(FATAL_ERROR
+    "A game 3DSX requires BEN10_EXPECTED_BOOT_SHA256 from the exact BOOT.BIN used for AOT. "
+    "Only the explicitly empty CI compile-check may omit it.")
+endif()
+set(BEN10_LOAD_BASE "0x08804000" CACHE STRING "PSP PRX load base; must match PSPRecomp AOT generation")
+set(BEN10_AOT_OPT "-Os -fno-gcse -fno-schedule-insns -fno-schedule-insns2" CACHE STRING "AOT optimization flags")
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+if(NOT BEN10_AOT_DIR OR NOT EXISTS "${BEN10_AOT_DIR}/generated_registry.cpp" OR
+   NOT EXISTS "${BEN10_AOT_DIR}/generated_units.hpp")
+  message(FATAL_ERROR "Missing generated AOT. Run the Windows Builder first and set BEN10_AOT_DIR.")
+endif()
+file(GLOB BEN10_AOT_SOURCES CONFIGURE_DEPENDS "${BEN10_AOT_DIR}/generated_unit_*.cpp")
+if(NOT BEN10_AOT_SOURCES AND NOT BEN10_ALLOW_EMPTY_AOT_FOR_CI)
+  message(FATAL_ERROR "PSPRecomp emitted no generated_unit_*.cpp files.")
+endif()
+if(BEN10_ALLOW_EMPTY_AOT_FOR_CI AND NOT BEN10_AOT_SOURCES)
+  message(WARNING "Building a compile-only runner with no game AOT; this artifact cannot boot Ben 10.")
+endif()
+if(NOT BEN10_EXPECTED_BOOT_SHA256 AND BEN10_AOT_SOURCES)
+  message(FATAL_ERROR
+    "Generated game AOT is present but BEN10_EXPECTED_BOOT_SHA256 is empty. "
+    "Refusing to produce a 3DSX that can run against an unrelated ISO.")
+endif()
+list(APPEND BEN10_AOT_SOURCES "${BEN10_AOT_DIR}/generated_registry.cpp")
+
+set(BEN10_P3P3DS_ROOT "${BEN10_ROOT}/third_party/P3P3DS")
+if(NOT EXISTS "${BEN10_P3P3DS_ROOT}/cmake/p3p3ds_sources.cmake")
+  message(FATAL_ERROR "Pinned P3P3DS submodule is missing; initialize submodules recursively.")
+endif()
+include("${BEN10_P3P3DS_ROOT}/cmake/p3p3ds_sources.cmake")
+set(BEN10_CORE_SOURCES ${P3P3DS_CORE_SOURCES})
+list(REMOVE_ITEM BEN10_CORE_SOURCES
+  "core/src/hle/hle_modules.cpp"
+)
+list(TRANSFORM BEN10_CORE_SOURCES PREPEND "${BEN10_P3P3DS_ROOT}/")
+list(TRANSFORM PSPRECOMP_RUNTIME_SOURCES PREPEND "${BEN10_P3P3DS_ROOT}/")
+
+add_compile_definitions(
+  PSPRECOMP_AOT_PRODUCTION_FASTPATHS=1
+  PSPRECOMP_CHAIN_NOINLINE=1
+  PSPRECOMP_AOT_ASSUME_NO_WRITE_WATCH=1
+  BEN10_PSP_LOAD_BASE=${BEN10_LOAD_BASE}
+)
+
+add_library(psprecomp_runtime STATIC ${PSPRECOMP_RUNTIME_SOURCES})
+target_include_directories(psprecomp_runtime PUBLIC "${BEN10_ROOT}/third_party/P3P3DS/recomp/PSPRecomp/include")
+target_compile_definitions(psprecomp_runtime PRIVATE PSPRECOMP_DIRECT_WINDOW_MAX=0x400000u)
+
+add_library(ben10_psp_core STATIC ${BEN10_CORE_SOURCES})
+target_include_directories(ben10_psp_core PUBLIC
+  "${BEN10_ROOT}/third_party/P3P3DS/core/include"
+  "${BEN10_ROOT}/third_party/P3P3DS/recomp/PSPRecomp/include"
+  "${BEN10_ROOT}/runtime/ben10"
+)
+target_link_libraries(ben10_psp_core PUBLIC psprecomp_runtime)
+
+add_library(ben10_ge_cpu STATIC
+  "${BEN10_ROOT}/3ds-test/source/poe_ge_address.c"
+  "${BEN10_ROOT}/3ds-test/source/poe_ge_state.c"
+  "${BEN10_ROOT}/3ds-test/source/poe_ge_float.c"
+  "${BEN10_ROOT}/3ds-test/source/poe_ge_vertex.c"
+  "${BEN10_ROOT}/3ds-test/source/poe_ge_matrix.c"
+  "${BEN10_ROOT}/3ds-test/source/poe_ge_pipeline.c"
+  "${BEN10_ROOT}/3ds-test/source/poe_ge_primitive.c"
+  "${BEN10_ROOT}/3ds-test/source/poe_ge_transform.c"
+  "${BEN10_ROOT}/3ds-test/source/poe_ge_morph.c"
+  "${BEN10_ROOT}/3ds-test/source/poe_ge_texture.c"
+  "${BEN10_ROOT}/3ds-test/source/poe_psp_gum.c"
+)
+target_include_directories(ben10_ge_cpu PUBLIC "${BEN10_ROOT}/3ds-test/source")
+target_link_libraries(ben10_ge_cpu PUBLIC m)
+
+add_library(ben10_hle STATIC
+  "${BEN10_ROOT}/runtime/ben10/ben10_sha256.cpp"
+  "${BEN10_ROOT}/runtime/ben10/ben10_hle_modules.cpp"
+  "${BEN10_ROOT}/runtime/ben10/ben10_hle_services.cpp"
+  "${BEN10_ROOT}/runtime/ben10/psp_ge_hle_renderer.cpp"
+)
+target_include_directories(ben10_hle PUBLIC
+  "${BEN10_ROOT}/runtime/ben10"
+  "${BEN10_ROOT}/3ds-test/source"
+  "${BEN10_ROOT}/third_party/P3P3DS/core/include"
+  "${BEN10_ROOT}/third_party/P3P3DS/recomp/PSPRecomp/include"
+)
+target_link_libraries(ben10_hle PUBLIC ben10_psp_core ben10_ge_cpu)
+
+ctr_add_shader_library(ben10_ge_shader "${BEN10_ROOT}/3ds-test/source/poe_ge.v.pica"
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/poe_ge.shbin")
+dkp_add_embedded_binary_library(ben10_ge_shader_bin ben10_ge_shader)
+
+add_executable(ben10_native
+  main.cpp
+  "${BEN10_ROOT}/3ds-test/source/poe_ge_citro3d.c"
+  "${BEN10_ROOT}/3ds-test/source/psp_ge_c3d_hle_callback.cpp"
+  ${BEN10_AOT_SOURCES}
+)
+target_compile_definitions(ben10_native PRIVATE
+  BEN10_EXPECTED_BOOT_SHA256=\"${BEN10_EXPECTED_BOOT_SHA256}\"
+)
+target_include_directories(ben10_native PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}"
+  "${BEN10_ROOT}/runtime/ben10"
+  "${BEN10_ROOT}/3ds-test/source"
+  "${BEN10_ROOT}/third_party/P3P3DS/core/include"
+  "${BEN10_ROOT}/third_party/P3P3DS/recomp/PSPRecomp/include"
+  "${BEN10_AOT_DIR}"
+)
+target_link_libraries(ben10_native PRIVATE
+  ben10_hle ben10_psp_core ben10_ge_cpu ben10_ge_shader_bin citro3d ctru m
+)
+separate_arguments(_ben10_aot_opt NATIVE_COMMAND "${BEN10_AOT_OPT}")
+set_source_files_properties(${BEN10_AOT_SOURCES} PROPERTIES COMPILE_OPTIONS "${_ben10_aot_opt}")
+set_target_properties(ben10_native PROPERTIES OUTPUT_NAME "Ben10-Protector-of-Earth")
+
+# The ISO-derived ICON0.PNG is converted to SMDH by the user-ISO workflow.
+# Local builds may omit BEN10_SMDH_FILE and receive a generated fallback icon.
+set(BEN10_SMDH_FILE "" CACHE FILEPATH "SMDH generated from the selected ISO ICON0.PNG")
+if(BEN10_SMDH_FILE)
+  if(NOT EXISTS "${BEN10_SMDH_FILE}")
+    message(FATAL_ERROR "BEN10_SMDH_FILE does not exist: ${BEN10_SMDH_FILE}")
+  endif()
+  set(_ben10_smdh "${BEN10_SMDH_FILE}")
+else()
+  set(_ben10_smdh "${CMAKE_CURRENT_BINARY_DIR}/ben10.smdh")
+  ctr_generate_smdh(OUTPUT "${_ben10_smdh}"
+    NAME "Ben 10: Protector of Earth"
+    DESCRIPTION "Native PSP recompilation for New Nintendo 3DS"
+    AUTHOR "Ben10 PSP2CTR")
+endif()
+ctr_create_3dsx(ben10_native SMDH "${_ben10_smdh}" OUTPUT "Ben10-Protector-of-Earth.3dsx")
+
+# CIA packages the same ARM11 ELF as a native Home Menu application. It does
+# not forward to or search for an external 3DSX. The RSF grants only the
+# services/filesystem permissions used by this New 3DS XL port.
+set(BEN10_MAKEROM "" CACHE FILEPATH "Path to Project_CTR makerom executable")
+if(NOT BEN10_MAKEROM)
+  find_program(BEN10_MAKEROM_AUTO makerom
+    HINTS "$ENV{DEVKITPRO}/tools/bin" "$ENV{DEVKITPRO}/devkitARM/bin")
+  if(BEN10_MAKEROM_AUTO)
+    set(BEN10_MAKEROM "${BEN10_MAKEROM_AUTO}" CACHE FILEPATH "Path to Project_CTR makerom executable" FORCE)
+  endif()
+endif()
+set(BEN10_RSF_FILE "${CMAKE_CURRENT_SOURCE_DIR}/rsf/Ben10.rsf" CACHE FILEPATH "Reviewed makerom RSF for New Nintendo 3DS XL")
+set(BEN10_CIA_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/Ben10-Protector-of-Earth.cia" CACHE FILEPATH "CIA output path")
+set(BEN10_BANNER_FILE "" CACHE FILEPATH "3DS banner.bin generated from the selected ISO ICON0.PNG")
+if(BEN10_BANNER_FILE AND NOT EXISTS "${BEN10_BANNER_FILE}")
+  message(FATAL_ERROR "BEN10_BANNER_FILE does not exist: ${BEN10_BANNER_FILE}")
+endif()
+if(BEN10_MAKEROM AND EXISTS "${BEN10_RSF_FILE}")
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  # Build optional CLI arguments as a CMake list. Empty generator-expression
+  # arguments are still forwarded by VERBATIM and break argparse in Python.
+  set(_ben10_banner_args)
+  if(BEN10_BANNER_FILE)
+    list(APPEND _ben10_banner_args --banner "${BEN10_BANNER_FILE}")
+  endif()
+  add_custom_target(ben10_cia
+    COMMAND "${Python3_EXECUTABLE}" "${BEN10_ROOT}/tools/package_ben10_cia.py"
+      --elf "$<TARGET_FILE:ben10_native>"
+      --smdh "${_ben10_smdh}"
+      --rsf "${BEN10_RSF_FILE}"
+      --makerom "${BEN10_MAKEROM}"
+      --output "${BEN10_CIA_OUTPUT}"
+      ${_ben10_banner_args}
+    DEPENDS ben10_native
+    VERBATIM
+    COMMENT "Packaging native Ben 10 ARM11 executable as installable CIA"
+  )
+else()
+  message(STATUS "CIA target unavailable: Project_CTR makerom was not found. Install makerom and reconfigure.")
+endif()
+
+# Rebuild trigger: resolve SceModuleInfo from PRX PT_LOAD p_paddr and validate post-relocation GP.

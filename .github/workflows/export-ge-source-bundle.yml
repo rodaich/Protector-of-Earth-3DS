@@ -1,0 +1,59 @@
+name: Export GE renderer source bundle
+
+on:
+  push:
+    branches:
+      - builder/ben10-native-builder
+    paths:
+      - .github/workflows/export-ge-source-bundle.yml
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact branch revision
+        uses: actions/checkout@v4
+        with:
+          ref: builder/ben10-native-builder
+
+      - name: Assemble requested source files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p bundle/3ds-test/source bundle/platform/3ds-ben10
+          cp 3ds-test/source/poe_ge_citro3d.c bundle/3ds-test/source/
+          cp 3ds-test/source/poe_ge_citro3d.h bundle/3ds-test/source/
+          cp 3ds-test/source/poe_ge.v.pica bundle/3ds-test/source/
+          cp platform/3ds-ben10/main.cpp bundle/platform/3ds-ben10/
+          cat > bundle/README.txt <<'EOF'
+          Ben10 PSP2CTR - GE / Citro3D source bundle
+          Repository: rodaich/Protector-of-Earth-3DS
+          Branch: builder/ben10-native-builder
+
+          Included:
+          - 3ds-test/source/poe_ge_citro3d.c
+          - 3ds-test/source/poe_ge_citro3d.h
+          - 3ds-test/source/poe_ge.v.pica
+          - platform/3ds-ben10/main.cpp (real synchronous frame/VBlank caller)
+
+          These are repository source files copied from the checked-out branch revision.
+          EOF
+          git rev-parse HEAD > bundle/COMMIT.txt
+          cd bundle
+          zip -r ../Ben10_PSP2CTR_GE_Source_Bundle.zip .
+
+      - name: Upload source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ben10_PSP2CTR_GE_Source_Bundle
+          path: Ben10_PSP2CTR_GE_Source_Bundle.zip
+          if-no-files-found: error
+          retention-days: 14

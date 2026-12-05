@@ -1,0 +1,871 @@
+#include <3ds.h>
+#include <citro3d.h>
+#include <3ds/ndsp/ndsp.h>
+#include <3ds/ndsp/channel.h>
+#include <3ds/services/apt.h>
+
+#include "psp_ge_c3d_startup.hpp"
+#include "ben10_sha256.hpp"
+#include "psprecomp/elf32.hpp"
+#include "psprecomp/runtime.hpp"
+#include "p3p3ds/kernel_state.hpp"
+#include "p3p3ds/input.hpp"
+#include "p3p3ds/interpreter.hpp"
+#include "p3p3ds/vfs.hpp"
+#include "p3p3ds/hle/threadman.hpp"
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <mutex>
+#include <cstdio>
+#include <cstring>
+#include <cctype>
+#include <filesystem>
+#include <memory>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+namespace psprecomp {
+void register_generated_functions(Runtime &runtime);
+void apply_generated_patches(GuestMemory &memory);
+}
+
+extern "C" {
+u32 __stacksize__ = 1024u * 1024u;
+// Let libctru size both heaps from the process resource limit at runtime.
+// Fixed 48 MiB + 12 MiB reservations can exceed the Homebrew Launcher
+// commit budget and trigger USERBREAK_PANIC inside __system_allocateHeaps.
+// Zero selects libctru's adaptive split, including its 96 MiB app-heap cap.
+u32 __ctru_heap_size = 0u;
+u32 __ctru_linear_heap_size = 0u;
+}
+
+namespace {
+Thread g_ge_worker_thread = nullptr;
+bool g_ge_worker_started = false;
+constexpr const char *kRoot = "sdmc:/3ds/ben10";
+constexpr std::uint32_t kStackBase = 0x09FF0000u;
+constexpr std::uint32_t kStackSize = 0x10000u;
+constexpr std::uint32_t kStackTop = kStackBase + kStackSize;
+constexpr std::uint32_t kStackPointer = kStackTop - 0x100u;
+constexpr std::uint32_t kLoadBase = BEN10_PSP_LOAD_BASE;
+constexpr std::uint32_t kThreadReturn = p3p3ds::hle::ThreadManager::kThreadReturnSentinel;
+#ifndef BEN10_EXPECTED_BOOT_SHA256
+#define BEN10_EXPECTED_BOOT_SHA256 ""
+#endif
+constexpr const char *kExpectedBootSha256 = BEN10_EXPECTED_BOOT_SHA256;
+// Normal frame clear after confirming the Citro3D -> GFX_TOP presentation path.
+constexpr std::uint32_t kGeOutputClearColor = 0x000000FFu;
+constexpr std::uint32_t kTransferFlags =
+    GX_TRANSFER_FLIP_VERT(0) | GX_TRANSFER_OUT_TILED(0) |
+    GX_TRANSFER_RAW_COPY(0) | GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) |
+    GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGB8) |
+    GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO);
+
+class ConsoleInput final : public p3p3ds::input::InputSource {
+public:
+    p3p3ds::input::PadState sample(std::uint64_t) override { return pad; }
+    void poll() {
+        hidScanInput();
+        const u32 held = hidKeysHeld();
+        using namespace p3p3ds::input::button;
+        pad.buttons = 0;
+        if (held & KEY_DUP) pad.buttons |= Up;
+        if (held & KEY_DDOWN) pad.buttons |= Down;
+        if (held & KEY_DLEFT) pad.buttons |= Left;
+        if (held & KEY_DRIGHT) pad.buttons |= Right;
+        if (held & KEY_START) pad.buttons |= Start;
+        if (held & KEY_SELECT) pad.buttons |= Select;
+        if (held & KEY_A) pad.buttons |= Cross;
+        if (held & KEY_B) pad.buttons |= Circle;
+        if (held & KEY_X) pad.buttons |= Triangle;
+        if (held & KEY_Y) pad.buttons |= Square;
+        if (held & KEY_L) pad.buttons |= LTrigger;
+#if !POE_GE_DIAGNOSTIC_ORIENTATION
+        if (held & KEY_R) pad.buttons |= RTrigger;
+#endif
+        circlePosition pos{};
+        hidCircleRead(&pos);
+        // Circle Pad reports approximately -156..156. Expand that full
+        // physical range to PSP SceCtrlData's 0..255 range (128=center);
+        // preserve the native Y sign used by libctru's HID coordinates.
+        pad.analog_x = static_cast<std::uint8_t>(
+            std::clamp(128 + (static_cast<int>(pos.dx) * 127) / 156, 0, 255));
+        pad.analog_y = static_cast<std::uint8_t>(
+            std::clamp(128 + (static_cast<int>(pos.dy) * 127) / 156, 0, 255));
+    }
+    p3p3ds::input::PadState pad{};
+};
+
+class NdspAudioOutput {
+public:
+    static constexpr std::size_t kChannelCount = 9u;
+    static constexpr std::size_t kBufferCount = 16u;
+    static constexpr std::size_t kFramesPerBuffer = 4096u;
+    static constexpr std::size_t kPendingCount = 32u;
+
+    bool initialize() {
+        if (R_FAILED(ndspInit())) return false;
+        initialized_ = true;
+        const std::size_t sample_count = kChannelCount * kBufferCount *
+            kFramesPerBuffer * 2u;
+        samples_ = static_cast<std::int16_t *>(linearAlloc(sample_count * sizeof(std::int16_t)));
+        if (!samples_) { shutdown(); return false; }
+        ndspSetOutputMode(NDSP_OUTPUT_STEREO);
+        ndspSetMasterVol(1.0f);
+        for (std::size_t channel = 0; channel < kChannelCount; ++channel) {
+            ndspChnReset(static_cast<int>(channel));
+            ndspChnSetFormat(static_cast<int>(channel), NDSP_FORMAT_STEREO_PCM16);
+            ndspChnSetRate(static_cast<int>(channel), 44100.0f);
+            ndspChnSetInterp(static_cast<int>(channel), NDSP_INTERP_LINEAR);
+            float mix[12]{};
+            mix[0] = mix[1] = 1.0f;
+            ndspChnSetMix(static_cast<int>(channel), mix);
+        }
+        // Core 1 is available to an application after requesting an APT CPU
+        // time slice. If either operation fails, keep the proven direct path.
+        if (R_SUCCEEDED(APT_SetAppCpuTimeLimit(30u))) {
+            apt_cpu_slice_enabled_=true;
+            worker_ = threadCreate(&NdspAudioOutput::worker_entry,this,
+                64u*1024u,0x30,1,false);
+            worker_active_ = worker_ != nullptr;
+            worker_started_ = worker_active_;
+            if(!worker_active_) {
+                APT_SetAppCpuTimeLimit(0u);
+                apt_cpu_slice_enabled_=false;
+            }
+        }
+        return true;
+    }
+
+    void enqueue(unsigned channel, std::uint64_t start_us,
+                 const std::vector<std::int16_t> &stereo) {
+        if (!initialized_ || !samples_ || stereo.empty() || channel >= kChannelCount) return;
+        const std::uint64_t started = svcGetSystemTick();
+        ++enqueue_calls_;
+        if (!worker_active_) {
+            submit(channel,stereo);
+            enqueue_ticks_ += svcGetSystemTick() - started;
+            return;
+        }
+        const std::size_t frames=stereo.size()/2u;
+        {
+            std::lock_guard<std::mutex> lock(queue_mutex_);
+            if(queue_count_==kPendingCount) {
+                ++queue_full_events_;
+                dropped_frames_+=frames;
+                enqueue_ticks_+=svcGetSystemTick()-started;
+                return;
+            }
+            auto &slot=pending_[queue_tail_];
+            slot.channel=channel;
+            slot.start_us=start_us;
+            slot.stereo=stereo;
+            queue_tail_=(queue_tail_+1u)%kPendingCount;
+            ++queue_count_;
+            queue_high_water_=std::max<std::uint32_t>(queue_high_water_,queue_count_);
+        }
+        enqueue_ticks_ += svcGetSystemTick() - started;
+    }
+
+    std::uint64_t dropped_frames() const noexcept { return dropped_frames_.load(); }
+    std::uint64_t submitted_frames() const noexcept { return submitted_frames_.load(); }
+    std::uint64_t enqueue_calls() const noexcept { return enqueue_calls_.load(); }
+    std::uint64_t queue_full_events() const noexcept { return queue_full_events_.load(); }
+    std::uint64_t enqueue_ticks() const noexcept { return enqueue_ticks_.load(); }
+    std::uint32_t peak_busy_buffers() const noexcept { return peak_busy_buffers_; }
+    std::uint32_t pcm_queue_high_water() const noexcept { return queue_high_water_; }
+    bool worker_active() const noexcept { return worker_started_; }
+    std::uint64_t worker_ticks() const noexcept { return worker_ticks_.load(); }
+
+    void stop_worker() {
+        if(worker_active_) {
+            {
+                std::lock_guard<std::mutex> lock(queue_mutex_);
+                stopping_=true;
+            }
+            threadJoin(worker_,U64_MAX);
+            threadFree(worker_);
+            worker_=nullptr;
+            worker_active_=false;
+        }
+        if(apt_cpu_slice_enabled_) {
+            APT_SetAppCpuTimeLimit(0u);
+            apt_cpu_slice_enabled_=false;
+        }
+    }
+
+    void shutdown() {
+        stop_worker();
+        if (initialized_) {
+            for (std::size_t channel = 0; channel < kChannelCount; ++channel) {
+                ndspChnWaveBufClear(static_cast<int>(channel));
+                ndspChnReset(static_cast<int>(channel));
+            }
+        }
+        if (samples_) linearFree(samples_);
+        samples_ = nullptr;
+        if (initialized_) ndspExit();
+        initialized_ = false;
+    }
+
+    ~NdspAudioOutput() { shutdown(); }
+
+private:
+    struct PcmChunk {
+        unsigned channel{};
+        std::uint64_t start_us{};
+        std::vector<std::int16_t> stereo;
+    };
+    static void worker_entry(void *self) {
+        static_cast<NdspAudioOutput *>(self)->worker_loop();
+    }
+    void worker_loop() {
+        for (;;) {
+            PcmChunk chunk;
+            bool have=false;
+            {
+                std::lock_guard<std::mutex> lock(queue_mutex_);
+                if(queue_count_) {
+                    chunk=std::move(pending_[queue_head_]);
+                    pending_[queue_head_]=PcmChunk{};
+                    queue_head_=(queue_head_+1u)%kPendingCount;
+                    --queue_count_;
+                    have=true;
+                } else if(stopping_) {
+                    break;
+                }
+            }
+            if(!have) { svcSleepThread(1000000); continue; }
+            const auto started=svcGetSystemTick();
+            submit(chunk.channel,chunk.stereo);
+            worker_ticks_+=svcGetSystemTick()-started;
+        }
+    }
+    void submit(unsigned channel,const std::vector<std::int16_t> &stereo) {
+        const std::size_t frames=stereo.size()/2u;
+        std::size_t cursor=0u;
+        while(cursor<frames) {
+            std::size_t slot=kBufferCount;
+            for(std::size_t n=0;n<kBufferCount;++n) {
+                const std::size_t candidate=(next_slot_[channel]+n)%kBufferCount;
+                const auto status=wave_[channel][candidate].status;
+                if(status==NDSP_WBUF_FREE||status==NDSP_WBUF_DONE){slot=candidate;break;}
+            }
+            if(slot==kBufferCount) {
+                ++queue_full_events_;
+                dropped_frames_+=frames-cursor;
+                break;
+            }
+            const std::size_t count=std::min(kFramesPerBuffer,frames-cursor);
+            const std::size_t channel_offset=channel*kBufferCount*kFramesPerBuffer*2u;
+            auto *destination=samples_+channel_offset+slot*kFramesPerBuffer*2u;
+            std::memcpy(destination,stereo.data()+cursor*2u,
+                count*2u*sizeof(std::int16_t));
+            auto &buffer=wave_[channel][slot];
+            buffer.data_pcm16=destination;
+            buffer.nsamples=static_cast<u32>(count);
+            buffer.looping=false;
+            buffer.status=NDSP_WBUF_FREE;
+            buffer.next=nullptr;
+            ndspChnWaveBufAdd(static_cast<int>(channel),&buffer);
+            submitted_frames_+=count;
+            next_slot_[channel]=(slot+1u)%kBufferCount;
+            cursor+=count;
+        }
+        std::uint32_t busy=0u;
+        for(std::size_t n=0;n<kBufferCount;++n) {
+            const auto status=wave_[channel][n].status;
+            if(status==NDSP_WBUF_QUEUED||status==NDSP_WBUF_PLAYING)++busy;
+        }
+        peak_busy_buffers_=std::max(peak_busy_buffers_,busy);
+    }
+
+    std::array<std::array<ndspWaveBuf,kBufferCount>,kChannelCount> wave_{};
+    std::array<std::size_t,kChannelCount> next_slot_{};
+    std::array<PcmChunk,kPendingCount> pending_{};
+    std::mutex queue_mutex_;
+    std::size_t queue_head_{},queue_tail_{},queue_count_{};
+    std::uint32_t queue_high_water_{};
+    Thread worker_{};
+    std::int16_t *samples_{};
+    std::atomic<std::uint64_t> dropped_frames_{};
+    std::atomic<std::uint64_t> submitted_frames_{};
+    std::atomic<std::uint64_t> enqueue_calls_{};
+    std::atomic<std::uint64_t> queue_full_events_{};
+    std::atomic<std::uint64_t> enqueue_ticks_{};
+    std::atomic<std::uint64_t> worker_ticks_{};
+    std::uint32_t peak_busy_buffers_{};
+    bool initialized_{},worker_active_{},worker_started_{},stopping_{},apt_cpu_slice_enabled_{};
+};
+std::vector<std::uint8_t> read_source(const std::shared_ptr<const p3p3ds::vfs::Source> &source);
+
+std::string find_iso() {
+    std::error_code ec;
+    const std::filesystem::path root(kRoot);
+    if (!std::filesystem::exists(root, ec)) return {};
+    for (const auto &entry : std::filesystem::directory_iterator(root, ec)) {
+        if (!entry.is_regular_file(ec)) continue;
+        auto ext = entry.path().extension().string();
+        std::transform(ext.begin(), ext.end(), ext.begin(),
+            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (ext != ".iso") continue;
+        try {
+            auto candidate = std::make_shared<p3p3ds::vfs::IsoFileSystem>(entry.path().string());
+            const auto boot = read_source(candidate->open("PSP_GAME/SYSDIR/BOOT.BIN"));
+            if (kExpectedBootSha256[0] != '\0' &&
+                ben10::sha256_hex(boot) == kExpectedBootSha256) {
+                return entry.path().string();
+            }
+        } catch (const std::exception &) {
+            // Ignore unrelated, malformed or nonmatching ISO files and keep searching.
+        }
+    }
+    return {};
+}
+
+std::uint32_t read_le32(const std::vector<std::uint8_t> &data, std::size_t offset) {
+    if (offset > data.size() || data.size() - offset < 4u)
+        throw std::runtime_error("Truncated PARAM.SFO integer field.");
+    return static_cast<std::uint32_t>(data[offset]) |
+        (static_cast<std::uint32_t>(data[offset + 1u]) << 8u) |
+        (static_cast<std::uint32_t>(data[offset + 2u]) << 16u) |
+        (static_cast<std::uint32_t>(data[offset + 3u]) << 24u);
+}
+
+void validate_disc_id(const std::shared_ptr<p3p3ds::vfs::IsoFileSystem> &iso) {
+    const auto source = iso->open("PSP_GAME/PARAM.SFO");
+    const auto data = read_source(source);
+    if (data.size() < 20u || data[0] != 0u || data[1] != 'P' ||
+        data[2] != 'S' || data[3] != 'F')
+        throw std::runtime_error("PARAM.SFO is missing or malformed.");
+    const std::uint32_t key_table = read_le32(data, 8u);
+    const std::uint32_t value_table = read_le32(data, 12u);
+    const std::uint32_t count = read_le32(data, 16u);
+    if (count > 4096u || 20u + static_cast<std::uint64_t>(count) * 16u > data.size() ||
+        key_table >= data.size() || value_table > data.size())
+        throw std::runtime_error("PARAM.SFO table offsets are invalid.");
+    std::string disc_id;
+    for (std::uint32_t i = 0; i < count; ++i) {
+        const std::size_t entry = 20u + static_cast<std::size_t>(i) * 16u;
+        const std::uint16_t key_offset = static_cast<std::uint16_t>(data[entry]) |
+            static_cast<std::uint16_t>(data[entry + 1u] << 8u);
+        const std::uint32_t value_size = read_le32(data, entry + 4u);
+        const std::uint32_t value_offset = read_le32(data, entry + 12u);
+        const std::size_t key_at = static_cast<std::size_t>(key_table) + key_offset;
+        if (key_at >= data.size() || key_at >= value_table) continue;
+        std::size_t key_end = key_at;
+        while (key_end < value_table && data[key_end] != 0u) ++key_end;
+        if (key_end == value_table) continue;
+        const std::string key(reinterpret_cast<const char *>(data.data() + key_at), key_end - key_at);
+        if (key != "DISC_ID") continue;
+        const std::size_t value_at = static_cast<std::size_t>(value_table) + value_offset;
+        if (value_at > data.size() || value_size > data.size() - value_at)
+            throw std::runtime_error("PARAM.SFO DISC_ID value is out of bounds.");
+        const auto end = std::find(data.begin() + static_cast<std::ptrdiff_t>(value_at),
+                                   data.begin() + static_cast<std::ptrdiff_t>(value_at + value_size), 0u);
+        disc_id.assign(reinterpret_cast<const char *>(data.data() + value_at),
+                       static_cast<std::size_t>(end - (data.begin() + static_cast<std::ptrdiff_t>(value_at))));
+        break;
+    }
+    disc_id.erase(std::remove(disc_id.begin(), disc_id.end(), '-'), disc_id.end());
+    std::transform(disc_id.begin(), disc_id.end(), disc_id.begin(),
+        [](unsigned char ch) { return static_cast<char>(std::toupper(ch)); });
+    if (disc_id != "ULUS10307")
+        throw std::runtime_error("Wrong ISO: expected DISC_ID ULUS-10307, found " +
+                                 (disc_id.empty() ? std::string("<missing>") : disc_id) + ".");
+}
+
+std::vector<std::uint8_t> read_source(const std::shared_ptr<const p3p3ds::vfs::Source> &source) {
+    if (!source || source->size() == 0u || source->size() > 64u * 1024u * 1024u)
+        throw std::runtime_error("BOOT.BIN is missing or exceeds the 64 MiB safety limit.");
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(source->size()));
+    if (source->read(0, bytes.data(), bytes.size()) != bytes.size())
+        throw std::runtime_error("Could not read complete BOOT.BIN from the ISO.");
+    return bytes;
+}
+
+void write_boot_report(const char *stage, const char *detail,
+                       const ben10::PspGeC3DStartupContext *ge = nullptr) {
+    std::filesystem::create_directories(std::string(kRoot));
+    if (FILE *file = std::fopen("sdmc:/3ds/ben10/boot-report.txt", "a")) {
+        std::fprintf(file, "stage=%s\ndetail=%s\n", stage, detail ? detail : "");
+        if (ge) ben10::psp_ge_c3d_write_calibration_report(file, *ge);
+        std::fclose(file);
+    }
+}
+
+void reset_boot_report() {
+    std::filesystem::create_directories(std::string(kRoot));
+    if (FILE *file = std::fopen("sdmc:/3ds/ben10/boot-report.txt", "w")) {
+        std::fprintf(file, "BEN10 PSP2CTR BOOT DIAGNOSTICS\n");
+        std::fclose(file);
+    }
+}
+
+template <typename Relocation>
+void write_boot_import_report(
+    const std::string &iso_path, const std::string &boot_sha256,
+    std::uint32_t entry, std::uint32_t gp, const Relocation &relocation,
+    std::size_t aot_function_count,
+    const std::vector<std::tuple<std::string, std::uint32_t, std::uint32_t>> &imports) {
+    if (FILE *file = std::fopen("sdmc:/3ds/ben10/boot-report.txt", "a")) {
+        std::fprintf(file,
+            "\n[guest-image]\niso=%s\nboot_sha256=%s\nentry=0x%08lX\ngp=0x%08lX\n"
+            "relocations_total=%lu\nrelocations_r_mips_32=%lu\nrelocations_r_mips_26=%lu\n"
+            "relocations_r_mips_hi16=%lu\nrelocations_r_mips_lo16=%lu\n"
+            "relocations_unsupported=%lu\nrelocations_invalid=%lu\n"
+            "aot_function_count=%lu\nstatic_import_count=%lu\n",
+            iso_path.c_str(), boot_sha256.c_str(),
+            static_cast<unsigned long>(entry), static_cast<unsigned long>(gp),
+            static_cast<unsigned long>(relocation.total),
+            static_cast<unsigned long>(relocation.r_mips_32),
+            static_cast<unsigned long>(relocation.r_mips_26),
+            static_cast<unsigned long>(relocation.r_mips_hi16),
+            static_cast<unsigned long>(relocation.r_mips_lo16),
+            static_cast<unsigned long>(relocation.unsupported),
+            static_cast<unsigned long>(relocation.invalid),
+            static_cast<unsigned long>(aot_function_count),
+            static_cast<unsigned long>(imports.size()));
+        for (const auto &item : imports) {
+            std::fprintf(file, "import=%s nid=0x%08lX stub=0x%08lX\n",
+                std::get<0>(item).c_str(),
+                static_cast<unsigned long>(std::get<1>(item)),
+                static_cast<unsigned long>(std::get<2>(item)));
+        }
+        std::fclose(file);
+    }
+}
+
+void write_runtime_event_report(const psprecomp::Runtime &runtime) {
+    if (FILE *file = std::fopen("sdmc:/3ds/ben10/boot-report.txt", "a")) {
+        std::fprintf(file, "\n[runtime-events] count=%lu\n",
+            static_cast<unsigned long>(runtime.events.size()));
+        for (const auto &event : runtime.events) {
+            if (event.type != "hle_hit" && event.type != "missing_hle" &&
+                event.type != "allegrex_break" && event.type != "unsupported_instruction" &&
+                event.type != "stop")
+                continue;
+            std::fprintf(file, "event=%s pc=0x%08lX thread=%ld detail=%s",
+                event.type.c_str(), static_cast<unsigned long>(event.pc),
+                static_cast<long>(event.thread), event.detail.c_str());
+            for (const auto &[key, value] : event.fields)
+                std::fprintf(file, " %s=0x%llX", key.c_str(),
+                    static_cast<unsigned long long>(value));
+            std::fputc('\n', file);
+        }
+        std::fclose(file);
+    }
+}
+
+void write_pica_submission_report(const PoeGeC3DRenderer &renderer) {
+    if (FILE *file = std::fopen("sdmc:/3ds/ben10/boot-report.txt", "a")) {
+        std::fprintf(file,
+            "\n[pica200-submission]\ndraw_calls=%llu\nvertices_submitted=%llu\n"
+            "triangles_submitted=%llu\ninvalid_triangle_batches=%llu\n",
+            static_cast<unsigned long long>(renderer.pica_draw_calls),
+            static_cast<unsigned long long>(renderer.pica_vertices_submitted),
+            static_cast<unsigned long long>(renderer.pica_vertices_submitted / 3u),
+            static_cast<unsigned long long>(renderer.pica_invalid_triangle_batches));
+        {
+            const double ms = 1000.0 / 268111856.0; /* ARM11 system tick frequency */
+            std::fprintf(file,
+                "[renderer-profile]\ntilt_mode=%d\nvbo_overflow_triangles=%llu\nframes_presented=%llu\n"
+                "convert_ms=%.1f\nstate_ms=%.1f\nflush_ms=%.1f\nend_frame_ms=%.1f\n",
+                renderer.tilt_mode,
+                static_cast<unsigned long long>(renderer.vbo_overflow_triangles),
+                static_cast<unsigned long long>(renderer.prof_frames),
+                renderer.prof_convert_ticks * ms, renderer.prof_state_ticks * ms,
+                renderer.prof_flush_ticks * ms, renderer.prof_end_frame_ticks * ms);
+        }
+        std::fprintf(file,"[ge-vertex-ranges]\nvertices=%llu valid=%d\n",
+            static_cast<unsigned long long>(renderer.ge_vertices_converted),renderer.ge_range_valid);
+        if(renderer.ge_range_valid) {
+            std::fprintf(file,"ndc_min=%.6f,%.6f,%.6f\nndc_max=%.6f,%.6f,%.6f\n",
+                renderer.ge_ndc_min[0],renderer.ge_ndc_min[1],renderer.ge_ndc_min[2],
+                renderer.ge_ndc_max[0],renderer.ge_ndc_max[1],renderer.ge_ndc_max[2]);
+            std::fprintf(file,"screen_min=%.3f,%.3f,%.3f\nscreen_max=%.3f,%.3f,%.3f\n",
+                renderer.ge_screen_min[0],renderer.ge_screen_min[1],renderer.ge_screen_min[2],
+                renderer.ge_screen_max[0],renderer.ge_screen_max[1],renderer.ge_screen_max[2]);
+            std::fprintf(file,"uv_min=%.6f,%.6f\nuv_max=%.6f,%.6f\n",
+                renderer.ge_uv_min[0],renderer.ge_uv_min[1],renderer.ge_uv_max[0],renderer.ge_uv_max[1]);
+            std::fprintf(file,"color_min=%u,%u,%u,%u\ncolor_max=%u,%u,%u,%u\n",
+                renderer.ge_color_min[0],renderer.ge_color_min[1],renderer.ge_color_min[2],renderer.ge_color_min[3],
+                renderer.ge_color_max[0],renderer.ge_color_max[1],renderer.ge_color_max[2],renderer.ge_color_max[3]);
+        }
+        std::fclose(file);
+    }
+}
+
+void wait_for_exit(const char *message) {
+    std::printf("\n%s\n\nPress START to exit.\n", message);
+    while (aptMainLoop()) {
+        hidScanInput();
+        if (hidKeysDown() & KEY_START) break;
+        gspWaitForVBlank();
+    }
+}
+}
+
+int main() {
+    osSetSpeedupEnable(true);
+    gfxInitDefault();
+    consoleInit(GFX_BOTTOM, nullptr);
+    reset_boot_report();
+    write_boot_report("native-build", "Runner compiled with the PSPRecomp module-info discovery/GP-zero compatibility patch enabled.");
+    write_boot_report("startup", "CIA/3DSX process entered main(); initializing native services.");
+    std::printf("BEN 10 PSP2CTR — native runtime\n");
+    std::printf("Place your ULUS10307 ISO in %s\n\n", kRoot);
+
+    if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE)) {
+        wait_for_exit("Citro3D initialization failed.");
+        gfxExit();
+        return 1;
+    }
+    C3D_RenderTarget *target = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
+    if (!target) {
+        wait_for_exit("Could not create the top-screen render target.");
+        C3D_Fini(); gfxExit(); return 1;
+    }
+    C3D_RenderTargetSetOutput(target, GFX_TOP, GFX_LEFT, kTransferFlags);
+
+    PoeGeC3DRenderer renderer{};
+    if (!poe_ge_c3d_init(&renderer, 65536u)) {
+        wait_for_exit("Could not initialize the Ben 10 PICA200 renderer.");
+        C3D_RenderTargetDelete(target); C3D_Fini(); gfxExit(); return 1;
+    }
+    ben10::PspGeC3DStartupContext ge_context{};
+    ge_context.renderer = &renderer;
+    ge_context.target_width = 400;
+    ge_context.target_height = 240;
+    ge_context.depth_test = 1;
+    ge_context.ge_worker_hooks.start = [](void (*entry)(void *), void *arg) {
+        // Core 2 is enabled in the CIA RSF. Homebrew/older firmware may still
+        // reject it; AsyncRenderer then keeps its synchronous fallback.
+        g_ge_worker_thread = threadCreate(entry,arg,96u*1024u,0x2Cu,2,false);
+        g_ge_worker_started = g_ge_worker_thread != nullptr;
+        return g_ge_worker_started;
+    };
+    ge_context.ge_worker_hooks.join = [] {
+        if(g_ge_worker_thread) {
+            threadJoin(g_ge_worker_thread,U64_MAX);
+            threadFree(g_ge_worker_thread);
+            g_ge_worker_thread=nullptr;
+            g_ge_worker_started=false;
+        }
+    };
+    ge_context.ge_worker_hooks.pause = [] { svcSleepThread(1000); };
+    ge_context.ge_worker_hooks.clock = [] { return svcGetSystemTick(); };
+
+    try {
+        write_boot_report("sd-scan", "Searching sdmc:/3ds/ben10/ for a .iso whose BOOT.BIN SHA-256 matches this build.");
+        const std::string iso_path = find_iso();
+        if (iso_path.empty()) throw std::runtime_error(
+            "No matching ISO found. Copy the exact ULUS10307 ISO used by the Builder into "
+            "sdmc:/3ds/ben10/. The runner searches all .iso files there and matches BOOT.BIN SHA-256.");
+        write_boot_report("iso-found", iso_path.c_str());
+        auto iso = std::make_shared<p3p3ds::vfs::IsoFileSystem>(iso_path);
+        validate_disc_id(iso);
+        write_boot_report("disc-id-valid", "PARAM.SFO DISC_ID is ULUS10307.");
+        const auto boot_source = iso->open("PSP_GAME/SYSDIR/BOOT.BIN");
+        const auto boot_bytes = read_source(boot_source);
+        const std::string runtime_boot_sha256 = ben10::sha256_hex(boot_bytes);
+        write_boot_report("boot-hash-read", runtime_boot_sha256.c_str());
+        if (runtime_boot_sha256 != kExpectedBootSha256) {
+            throw std::runtime_error(
+                "BOOT.BIN SHA-256 mismatch: this 3DSX was recompiled from a different ISO. "
+                "Expected " + std::string(kExpectedBootSha256) + ", found " + runtime_boot_sha256 + ".");
+        }
+        write_boot_report("boot-hash-valid", "Runtime ISO matches the BOOT.BIN used to generate AOT.");
+        auto elf = psprecomp::Elf32Image::from_bytes(boot_bytes, "PSP_GAME/SYSDIR/BOOT.BIN");
+        if (!elf.is_psp_prx()) throw std::runtime_error("BOOT.BIN is not an ELF32 PSP PRX (type 0xFFA0).");
+        const std::uint32_t entry = elf.runtime_entry(kLoadBase);
+
+        psprecomp::Runtime runtime;
+        // Bounded hardware telemetry: resolved HLE calls, unresolved imports,
+        // and exact Allegrex BREAK sites are persisted after guest execution.
+        runtime.frontier_diagnostics = true;
+        runtime.event_budget = 768u;
+        runtime.event_type_limits["hle_hit"] = 256u;
+        runtime.event_type_limits["missing_hle"] = 128u;
+        runtime.event_type_limits["allegrex_break"] = 64u;
+        runtime.event_type_limits["unsupported_instruction"] = 64u;
+        runtime.event_type_limits["stop"] = 8u;
+        runtime.event_type_limits["guest_transfer"] = 0u;
+        p3p3ds::KernelState kernel;
+        NdspAudioOutput audio_output;
+        const bool audio_ready = audio_output.initialize();
+        if (audio_ready) {
+            kernel.audio().set_sink([&audio_output](unsigned channel, std::uint64_t start_us,
+                const std::vector<std::int16_t> &pcm) {
+                audio_output.enqueue(channel, start_us, pcm);
+            });
+        } else {
+            std::printf("WARNING: NDSP audio initialization failed; continuing without PCM output.\n");
+        }
+        const auto relocation = elf.load_and_relocate(runtime.memory(), kLoadBase);
+        if (relocation.total == 0u || relocation.unsupported != 0u || relocation.invalid != 0u)
+            throw std::runtime_error("BOOT.BIN relocation validation failed; refusing to start guest code.");
+        const auto module = elf.find_module_info(runtime.memory(), kLoadBase);
+        if (!module) {
+            throw std::runtime_error(
+                "Could not locate a valid 52-byte SceModuleInfo in any loaded PT_LOAD or named section. "
+                "Relocations completed, but PRX module metadata discovery failed.");
+        }
+        // SceModuleInfo.gp is normally an absolute PSP guest address after
+        // PRX relocation. Some dumps/builds retain a module-relative value;
+        // normalize that only when it is clearly below the PSP load window.
+        std::uint32_t module_gp = module->gp;
+        if (module_gp != 0u && module_gp < kLoadBase) {
+            const std::uint64_t rebased = static_cast<std::uint64_t>(module_gp) + kLoadBase;
+            if (rebased <= 0xFFFFFFFFull) module_gp = static_cast<std::uint32_t>(rebased);
+        }
+
+        constexpr std::array<std::uint8_t, 16> kGpMemoryOpcodes{{
+            0x20u, 0x21u, 0x22u, 0x23u, 0x24u, 0x25u, 0x26u, 0x27u,
+            0x28u, 0x29u, 0x2Au, 0x2Bu, 0x2Cu, 0x2Du, 0x2Eu, 0x2Fu
+        }};
+        std::uint32_t gp_relative_accesses = 0u;
+        std::uint32_t first_gp_relative_pc = 0u;
+        if (module_gp == 0u) {
+            for (const auto &section : elf.sections()) {
+                if ((section.flags & 0x4u) == 0u || section.size < 4u) continue;
+                for (std::uint32_t offset = 0u; offset + 4u <= section.size; offset += 4u) {
+                    std::uint32_t instruction = 0u;
+                    try { instruction = elf.read_word_at_vaddr(section.address + offset); }
+                    catch (const std::exception &) { break; }
+                    const std::uint8_t opcode = static_cast<std::uint8_t>(instruction >> 26u);
+                    const std::uint8_t base = static_cast<std::uint8_t>((instruction >> 21u) & 31u);
+                    if (base != 28u || std::find(kGpMemoryOpcodes.begin(), kGpMemoryOpcodes.end(), opcode) == kGpMemoryOpcodes.end())
+                        continue;
+                    if (gp_relative_accesses++ == 0u)
+                        first_gp_relative_pc = elf.is_psp_prx() ? kLoadBase + section.address + offset : section.address + offset;
+                }
+            }
+
+            if (gp_relative_accesses != 0u) {
+                // MIPS O32 convention: _gp is commonly 0x7ff0 bytes above
+                // the start of the small-data/GOT window. Prefer a writable,
+                // allocated data section as the base. This is a guarded
+                // fallback, not an unconditional guess: the resulting GP
+                // must be aligned and mapped in the relocated PSP image.
+                std::uint32_t fallback_gp_base = 0u;
+                for (const auto &section : elf.sections()) {
+                    if ((section.flags & 0x3u) != 0x3u || section.size == 0u) continue;
+                    const std::uint64_t guest_base = static_cast<std::uint64_t>(section.address) +
+                        (elf.is_psp_prx() ? kLoadBase : 0u);
+                    if (guest_base > 0xFFFFFFFFull) continue;
+                    const auto candidate_base = static_cast<std::uint32_t>(guest_base);
+                    if (fallback_gp_base == 0u || candidate_base < fallback_gp_base)
+                        fallback_gp_base = candidate_base;
+                }
+                if (fallback_gp_base != 0u) {
+                    const std::uint64_t candidate_gp =
+                        static_cast<std::uint64_t>(fallback_gp_base) + 0x7FF0u;
+                    if (candidate_gp <= 0xFFFFFFFFull)
+                        module_gp = static_cast<std::uint32_t>(candidate_gp);
+                }
+                if (module_gp == 0u || (module_gp & 3u) != 0u ||
+                    !runtime.memory().contains(module_gp, 4u)) {
+                    char message[256]{};
+                    std::snprintf(message, sizeof(message),
+                        "SceModuleInfo '%s' has GP=0 and %lu GP-relative memory accesses (first PC 0x%08lX); "
+                        "no validated _gp or writable-data+0x7FF0 fallback exists.",
+                        module->name.c_str(), static_cast<unsigned long>(gp_relative_accesses),
+                        static_cast<unsigned long>(first_gp_relative_pc));
+                    throw std::runtime_error(message);
+                }
+                char detail[192]{};
+                std::snprintf(detail, sizeof(detail),
+                    "SceModuleInfo GP was zero; resolved fallback GP=0x%08lX from writable allocated data base + 0x7FF0 after detecting %lu GP-relative accesses.",
+                    static_cast<unsigned long>(module_gp),
+                    static_cast<unsigned long>(gp_relative_accesses));
+                write_boot_report("gp-validation", detail);
+            } else {
+                write_boot_report("gp-validation",
+                    "SceModuleInfo GP is zero; executable-section scan found no GP-relative load/store instructions. "
+                    "Accepted zero GP as valid for this -G0-compatible image.");
+            }
+        }
+
+        if (module_gp != 0u && ((module_gp & 3u) != 0u || !runtime.memory().contains(module_gp, 4u))) {
+            char message[224]{};
+            std::snprintf(message, sizeof(message),
+                "SceModuleInfo '%s' at 0x%08lX has raw GP=0x%08lX, resolved GP=0x%08lX, "
+                "which is unaligned or outside mapped PSP GuestMemory.",
+                module->name.c_str(), static_cast<unsigned long>(module->address),
+                static_cast<unsigned long>(module->gp), static_cast<unsigned long>(module_gp));
+            throw std::runtime_error(message);
+        }
+        if (!runtime.memory().contains(kStackBase, kStackSize))
+            throw std::runtime_error("PSP guest memory does not contain the configured root stack.");
+        runtime.memory().zero(kStackBase, kStackSize);
+        runtime.cpu().gpr[26] = kStackPointer;
+        runtime.cpu().gpr[28] = module_gp;
+        runtime.cpu().gpr[29] = kStackPointer;
+        runtime.cpu().gpr[30] = kStackPointer;
+        runtime.cpu().gpr[31] = kThreadReturn;
+
+        psprecomp::apply_generated_patches(runtime.memory());
+        psprecomp::register_generated_functions(runtime);
+        if (runtime.function_count() == 0u)
+            throw std::runtime_error("No AOT functions were linked into the 3DS executable.");
+
+        kernel.umd().set_medium_present(true);
+        kernel.io().mount("disc0:", iso);
+        write_boot_report("disc0-mounted", "PSP UMD filesystem mounted as disc0:.");
+        std::filesystem::create_directories(std::string(kRoot) + "/ms0/PSP/SAVEDATA");
+        kernel.io().mount("ms0:", std::make_shared<p3p3ds::vfs::HostFileSystem>(std::string(kRoot) + "/ms0"), true);
+        write_boot_report("ms0-mounted", "Writable PSP memory stick mounted under sdmc:/3ds/ben10/ms0.");
+        kernel.savedata().root = std::string(kRoot) + "/ms0/PSP/SAVEDATA";
+        kernel.threads().init_root_thread("root", entry, kStackPointer, module_gp);
+
+        std::set<std::uint32_t> stubs;
+        std::vector<std::tuple<std::string, std::uint32_t, std::uint32_t>> imports;
+        for (const auto &import : elf.scan_imports(runtime.memory(), *module)) {
+            stubs.insert(import.stub_address);
+            imports.emplace_back(import.library, import.nid, import.stub_address);
+        }
+        write_boot_import_report(iso_path, runtime_boot_sha256, entry, module_gp,
+            relocation, runtime.function_count(), imports);
+        kernel.modules().set_host_imports(std::move(imports));
+        kernel.threads().set_import_stubs(std::move(stubs));
+
+        auto input = std::make_shared<ConsoleInput>();
+        kernel.input().source = input;
+        if (!ben10::register_psp_hle_modules_citro3d(runtime, kernel, ge_context))
+            throw std::runtime_error("Could not register the Ben 10 GE-to-PICA200 HLE renderer.");
+        ge_context.ge_worker_active = g_ge_worker_started;
+        static p3p3ds::Interpreter interpreter;
+        p3p3ds::install_interpreter_fallback(&interpreter);
+
+        std::uint64_t previous_vblank_ms = osGetTime();
+        bool frame_open = poe_ge_c3d_begin_frame(&renderer, target) != 0;
+        if (!frame_open) throw std::runtime_error("Could not begin the first PICA200 frame.");
+        C3D_RenderTargetClear(target, C3D_CLEAR_ALL, kGeOutputClearColor, 0);
+                /* GE diagnostic overlay removed; render guest scene only. */
+
+        kernel.display().on_vblank = [&](const p3p3ds::hle::DisplayFramebufInfo &) {
+            // Fence the GE worker at the presentation boundary. Only complete
+            // CPU-prepared batches cross into Citro3D on the main thread.
+            kernel.ge().renderer().sync();
+            kernel.ge().renderer().drain();
+            ben10::psp_ge_c3d_present_prepared_batches(ge_context);
+            if (frame_open) {
+                /* Keep the current Citro3D frame alive across guest VBlanks
+                 * that contain no GE batches. Present only after real geometry
+                 * has been submitted, otherwise an empty frame clears the
+                 * previous image and causes visible black/magenta flicker. */
+                if (poe_ge_c3d_end_frame(&renderer)) frame_open = false;
+            }
+            const std::uint64_t now_ms=osGetTime();
+            if(now_ms>=previous_vblank_ms) ge_context.performance.record_frame_interval(static_cast<double>(now_ms-previous_vblank_ms));
+            previous_vblank_ms=now_ms;
+            poe_ge_c3d_set_performance_mode(&renderer,ge_context.performance.performance_mode()?1:0);
+            input->poll();
+#if POE_GE_DIAGNOSTIC_ORIENTATION
+            if (hidKeysDown() & KEY_R) {
+                poe_ge_c3d_set_tilt_mode(&renderer, renderer.tilt_mode + 1);
+                std::printf("tilt_mode=%d\\n", renderer.tilt_mode);
+            }
+#endif
+            if (!aptMainLoop()) {
+                runtime.stop("Application closed by HOME menu.");
+                throw psprecomp::FrontierHalt{};
+            }
+            if ((hidKeysHeld() & (KEY_START | KEY_SELECT)) == (KEY_START | KEY_SELECT)) {
+                runtime.stop("Quit by START+SELECT.");
+                throw psprecomp::FrontierHalt{};
+            }
+            gspWaitForVBlank();
+            if (aptMainLoop() && !frame_open) {
+                frame_open = poe_ge_c3d_begin_frame(&renderer, target) != 0;
+                if (frame_open) C3D_RenderTargetClear(target, C3D_CLEAR_ALL, kGeOutputClearColor, 0);
+                /* GE diagnostic overlay removed; render guest scene only. */
+            }
+        };
+
+        std::printf("ISO: %s\n", iso_path.c_str());
+        std::printf("BOOT.BIN SHA-256: %s\n", runtime_boot_sha256.c_str());
+        std::printf("AOT functions: %lu\n", static_cast<unsigned long>(runtime.function_count()));
+        std::printf("PSP entry: 0x%08lX  GP: 0x%08lX\n",
+            static_cast<unsigned long>(entry), static_cast<unsigned long>(module_gp));
+        std::printf("Imports: %lu\n", static_cast<unsigned long>(kernel.modules().host_imports().size()));
+        std::printf("Renderer: GE HLE -> PICA200 (top screen)\n");
+        std::printf("START+SELECT exits.\n\n");
+        write_boot_report("runtime-starting", "AOT/HLE/GE initialized.", &ge_context);
+        const std::uint64_t runtime_started_ticks = svcGetSystemTick();
+        try { runtime.run(entry, ~0ull); }
+        catch (const psprecomp::FrontierHalt &) {}
+        const std::uint64_t runtime_elapsed_ticks = svcGetSystemTick() - runtime_started_ticks;
+        audio_output.stop_worker(); // drain queued PCM before reading final worker metrics
+        kernel.ge().renderer().sync();
+        kernel.ge().renderer().drain();
+        ben10::psp_ge_c3d_present_prepared_batches(ge_context);
+        if (frame_open) poe_ge_c3d_end_frame(&renderer);
+        write_pica_submission_report(renderer);
+        write_runtime_event_report(runtime);
+        std::printf("\nRuntime stopped: %s\n", runtime.stop_reason().c_str());
+        write_boot_report("runtime-stopped", runtime.stop_reason().c_str(), &ge_context);
+        const double tick_to_ms = 1000.0 / 268111856.0;
+        const std::string runtime_summary =
+            "elapsed_wall_ms=" + std::to_string(runtime_elapsed_ticks * tick_to_ms) +
+            " runtime_ticks=" + std::to_string(runtime_elapsed_ticks) +
+            " frames_presented=" + std::to_string(renderer.prof_frames);
+        write_boot_report("runtime-timing", runtime_summary.c_str(), &ge_context);
+        const auto *async_ge = dynamic_cast<const p3p3ds::ge::AsyncRenderer *>(
+            &kernel.ge().renderer());
+        std::uint64_t ge_records=0,ge_draws=0,ge_drains=0,ge_drain_wait=0,
+                      ge_queue_wait=0,ge_busy=0;
+        if(async_ge) {
+            const auto &stats=async_ge->async_stats();
+            ge_records=stats.records; ge_draws=stats.draws; ge_drains=stats.drains;
+            ge_drain_wait=stats.drain_wait; ge_queue_wait=stats.full_wait;
+            ge_busy=stats.busy.load();
+        }
+        const std::string ge_worker_summary =
+            std::string("active=") + (async_ge && async_ge->threaded() ? "true" : "false") +
+            " records=" + std::to_string(ge_records) +
+            " draws=" + std::to_string(ge_draws) +
+            " drains=" + std::to_string(ge_drains) +
+            " drain_wait_ticks=" + std::to_string(ge_drain_wait) +
+            " queue_full_wait_ticks=" + std::to_string(ge_queue_wait) +
+            " worker_busy_ticks=" + std::to_string(ge_busy) +
+            " batches_published=" + std::to_string(ge_context.batches_published) +
+            " batches_presented=" + std::to_string(ge_context.batches_presented) +
+            " batch_queue_high_water=" + std::to_string(ge_context.batch_queue_high_water);
+        write_boot_report("ge-worker-summary", ge_worker_summary.c_str(), &ge_context);
+        const std::string audio_summary = std::string("ndsp_ready=") +
+            (audio_ready ? "true" : "false") +
+            " enqueue_calls=" + std::to_string(audio_output.enqueue_calls()) +
+            " submitted_pcm_frames=" + std::to_string(audio_output.submitted_frames()) +
+            " dropped_pcm_frames=" + std::to_string(audio_output.dropped_frames()) +
+            " queue_full_events=" + std::to_string(audio_output.queue_full_events()) +
+            " peak_busy_buffers_per_channel=" + std::to_string(audio_output.peak_busy_buffers()) +
+            " pcm_queue_high_water=" + std::to_string(audio_output.pcm_queue_high_water()) +
+            " worker_active=" + std::string(audio_output.worker_active() ? "true" : "false") +
+            " worker_wall_ms=" + std::to_string(audio_output.worker_ticks() * tick_to_ms) +
+            " enqueue_wall_ms=" + std::to_string(audio_output.enqueue_ticks() * tick_to_ms);
+        write_boot_report("audio-summary", audio_summary.c_str(), &ge_context);
+    } catch (const std::exception &e) {
+        write_boot_report("boot-error", e.what(), &ge_context);
+        std::printf("\nBOOT ERROR: %s\n", e.what());
+        wait_for_exit("The game did not reach the guest runtime.");
+    }
+
+    std::filesystem::create_directories(kRoot);
+    if (std::FILE *report = std::fopen("sdmc:/3ds/ben10/ge-calibration-report.txt", "w")) {
+        ben10::psp_ge_c3d_write_calibration_report(report, ge_context);
+        std::fclose(report);
+    }
+    poe_ge_c3d_destroy(&renderer);
+    C3D_RenderTargetDelete(target);
+    C3D_Fini();
+    gfxExit();
+    return 0;
+}

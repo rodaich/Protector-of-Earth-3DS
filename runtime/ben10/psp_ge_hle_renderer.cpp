@@ -1,0 +1,318 @@
+#include "psp_ge_hle_renderer.hpp"
+#include "p3p3ds/ge/geometry.hpp"
+#include "poe_ge_float.h"
+#include "poe_ge_texture.h"
+#include "psprecomp/guest_memory.hpp"
+#include <algorithm>
+#include <cstring>
+#include <span>
+#include <cmath>
+#include <memory>
+namespace ben10 {
+namespace {
+class PspGeHleTextureCache {
+public:
+    PspGeHleTextureView update(psprecomp::GuestMemory &memory,
+                               const p3p3ds::ge::GeRegisters &regs,
+                               const PoeGeState &state) {
+        PspGeHleTextureView view{};
+        const auto layout=p3p3ds::ge::vertex_layout(regs.reg[0x12]);
+        if (!p3p3ds::ge::draw_is_textured(regs,layout)) return view;
+        const auto info=p3p3ds::ge::texture_info(regs);
+        const std::uint32_t w=info.width,h=info.height,bw=info.stride?info.stride:info.width;
+        const std::uint8_t fmt=static_cast<std::uint8_t>(info.format);
+        if (!w || !h || w>1024u || h>1024u || bw<w || fmt>10u) { valid_=false; return view; }
+        const std::size_t blocks_y=(h+3u)/4u;
+        std::size_t source_size=0;
+        if (fmt>=8u) {
+            const std::size_t block_bytes=fmt==8u?8u:16u;
+            const std::size_t blocks_x=(bw+3u)/4u;
+            const std::size_t row=blocks_x*block_bytes;
+            source_size=info.swizzled?((row+15u)/16u)*((blocks_y+7u)/8u)*128u:row*blocks_y;
+        } else {
+            const std::size_t bpp=fmt<=2u?2u:(fmt==3u||fmt==7u?4u:(fmt==4u?0u:(fmt==5u?1u:2u)));
+            const std::size_t row=fmt==4u?(bw+1u)/2u:static_cast<std::size_t>(bw)*bpp;
+            source_size=info.swizzled?((row+15u)/16u)*((h+7u)/8u)*128u:row*h;
+        }
+        if (!source_size || source_size>(16u<<20) || !memory.contains(info.address,source_size)) {
+            valid_=false; return view;
+        }
+        std::vector<std::uint8_t> source_fallback;
+        const std::uint8_t *source=memory.raw_pointer(info.address,source_size);
+        if(!source) {
+            source_fallback.resize(source_size);
+            memory.copy_out(info.address,std::span<std::uint8_t>(source_fallback));
+            source=source_fallback.data();
+        }
+        const std::uint8_t clut_format=static_cast<std::uint8_t>(info.clut_format);
+        const std::size_t clut_bytes=fmt>=4u?std::min<std::size_t>(regs.clut_words*4u,sizeof(regs.clut)):0u;
+        if(fmt>=4u && (clut_format>3u || clut_bytes==0u)){valid_=false;return view;}
+        std::uint64_t key=1469598103934665603ull;
+        auto hash_bytes=[&](const std::uint8_t *p,std::size_t n) {
+            for(std::size_t i=0;i<n;++i){key^=p[i];key*=1099511628211ull;}
+        };
+        hash_bytes(source,source_size);
+        if(clut_bytes) hash_bytes(reinterpret_cast<const std::uint8_t*>(regs.clut.data()),clut_bytes);
+        const std::uint32_t meta[]={info.address,w,h,bw,fmt,clut_format,
+            state.clut_shift,state.clut_mask,state.clut_start,
+            static_cast<std::uint32_t>(info.swizzled)};
+        hash_bytes(reinterpret_cast<const std::uint8_t*>(meta),sizeof(meta));
+        if (valid_ && key==hash_ && width_==w && height_==h)
+            return {rgba_.data(),rgba_.size(),width_,height_,hash_,true};
+        std::vector<std::uint8_t> clut;
+        if(clut_bytes) {
+            clut.resize(clut_bytes);
+            for(std::size_t i=0;i<clut_bytes/4u;++i) {
+                const auto word=regs.clut[i];
+                clut[i*4u+0u]=static_cast<std::uint8_t>(word);
+                clut[i*4u+1u]=static_cast<std::uint8_t>(word>>8u);
+                clut[i*4u+2u]=static_cast<std::uint8_t>(word>>16u);
+                clut[i*4u+3u]=static_cast<std::uint8_t>(word>>24u);
+            }
+        }
+        rgba_.resize(static_cast<std::size_t>(w)*h*4u);
+        const std::uint32_t clut_entries=clut.empty()?0u:
+            static_cast<std::uint32_t>(clut.size()/(clut_format<=2u?2u:4u));
+        const auto result=poe_ge_texture_decode_ex(source,source_size,w,h,bw,fmt,
+            info.swizzled?1:0,clut.empty()?nullptr:clut.data(),clut.size(),clut_format,
+            clut_entries,state.clut_shift,state.clut_mask,state.clut_start,
+            rgba_.data(),rgba_.size());
+        if(result!=POE_GE_TEX_OK){rgba_.clear();valid_=false;return view;}
+        hash_=key;width_=static_cast<std::uint16_t>(w);height_=static_cast<std::uint16_t>(h);valid_=true;
+        return {rgba_.data(),rgba_.size(),width_,height_,hash_,true};
+    }
+private:
+    std::vector<std::uint8_t> rgba_;
+    std::uint64_t hash_{};
+    std::uint16_t width_{},height_{};
+    bool valid_{};
+};
+
+class PspGeHleRenderer final : public p3p3ds::ge::GeRenderer {
+public:
+    PspGeHleRenderer(PoeGePipelineTriangleFn sink, void *sink_user,
+                     PspGeHleStateCallback state_cb, void *state_user)
+        : sink_(sink), sink_user_(sink_user), state_callback_(state_cb),
+          state_user_(state_user) {}
+    void draw(psprecomp::GuestMemory &memory, const p3p3ds::ge::GeRegisters &regs,
+              p3p3ds::ge::Prim prim, std::uint32_t count,
+              std::uint32_t vertex_address, std::uint32_t index_address) override {
+        // Keep PSP-visible EDRAM correct for render-to-texture/readback while
+        // forwarding the same decoded scene to the 3DS PICA200 sink.
+        software_.draw(memory, regs, prim, count, vertex_address, index_address);
+        if (!sink_) return;
+        PoeGeState state{};
+        decode_psp_ge_hle_state(regs, state);
+        PspGeHleTextureView texture{};
+        if (state_callback_) {
+            texture=texture_cache_.update(memory,regs,state);
+            state_callback_(state_user_,memory,regs,state,texture);
+        }
+        if (count==0u) return;
+        p3p3ds::ge::decode_screen_vertices(memory, regs, count, vertex_address,
+                                            index_address, vertices_);
+        auto emit_triangle = [&](const PoeGePipelineVertex &a,const PoeGePipelineVertex &b,
+                                  const PoeGePipelineVertex &c) {
+            sink_(sink_user_,&a,&b,&c);
+        };
+        auto emit_quad = [&](const PoeGePipelineVertex &a,const PoeGePipelineVertex &b,
+                             const PoeGePipelineVertex &c,const PoeGePipelineVertex &d) {
+            emit_triangle(a,b,c);
+            emit_triangle(c,b,d);
+        };
+        auto emit = [&](std::uint32_t ia,std::uint32_t ib,std::uint32_t ic) {
+            if (ia>=vertices_.size() || ib>=vertices_.size() || ic>=vertices_.size()) return;
+            const auto &a=vertices_[ia]; const auto &b=vertices_[ib]; const auto &c=vertices_[ic];
+            if (a.clipped || b.clipped || c.clipped) return;
+            emit_triangle(convert(a,state),convert(b,state),convert(c,state));
+        };
+        auto offset = [](PoeGePipelineVertex &v,float dx,float dy) {
+            v.transformed.screen[0]+=dx; v.transformed.screen[1]+=dy;
+            v.transformed.ndc[0]+=dx/240.0f; v.transformed.ndc[1]-=dy/136.0f;
+        };
+        auto emit_point = [&](PoeGePipelineVertex p) {
+            auto a=p,b=p,c=p,d=p;
+            offset(a,-0.5f,-0.5f); offset(b,0.5f,-0.5f);
+            offset(c,-0.5f,0.5f); offset(d,0.5f,0.5f);
+            emit_quad(a,b,c,d);
+        };
+        auto emit_line = [&](PoeGePipelineVertex a,PoeGePipelineVertex b) {
+            const float dx=b.transformed.screen[0]-a.transformed.screen[0];
+            const float dy=b.transformed.screen[1]-a.transformed.screen[1];
+            const float length=std::sqrt(dx*dx+dy*dy);
+            if (length<0.0001f) { emit_point(a); return; }
+            const float nx=-dy/(2.0f*length),ny=dx/(2.0f*length);
+            auto a0=a,a1=a,b0=b,b1=b;
+            offset(a0,nx,ny); offset(a1,-nx,-ny);
+            offset(b0,nx,ny); offset(b1,-nx,-ny);
+            emit_quad(a0,b0,a1,b1);
+        };
+        switch (prim) {
+        case p3p3ds::ge::Prim::Triangles:
+            for (std::uint32_t i=0;i+2u<count;i+=3u) emit(i,i+1u,i+2u);
+            break;
+        case p3p3ds::ge::Prim::TriangleStrip:
+            for (std::uint32_t i=2;i<count;++i)
+                if (i&1u) emit(i-1u,i-2u,i); else emit(i-2u,i-1u,i);
+            break;
+        case p3p3ds::ge::Prim::TriangleFan:
+            for (std::uint32_t i=2;i<count;++i) emit(0,i-1u,i);
+            break;
+        case p3p3ds::ge::Prim::Sprites:
+            for (std::uint32_t i=0;i+1u<count;i+=2u) {
+                const auto &a=vertices_[i],&b=vertices_[i+1u];
+                if (a.clipped || b.clipped) continue;
+                auto tl=convert(a,state),br=convert(b,state),tr=br,bl=tl;
+                tr.transformed.screen[0]=b.x; tr.transformed.screen[1]=a.y;
+                tr.transformed.ndc[0]=b.x/240.0f-1.0f; tr.transformed.ndc[1]=1.0f-a.y/136.0f;
+                tr.texcoord.u=b.u; tr.texcoord.v=a.v;
+                bl.transformed.screen[0]=a.x; bl.transformed.screen[1]=b.y;
+                bl.transformed.ndc[0]=a.x/240.0f-1.0f; bl.transformed.ndc[1]=1.0f-b.y/136.0f;
+                bl.texcoord.u=a.u; bl.texcoord.v=b.v;
+                tl.color=tr.color=bl.color=br.color;
+                emit_quad(tl,tr,bl,br);
+            }
+            break;
+        case p3p3ds::ge::Prim::Points:
+            for (const auto &v:vertices_) if (!v.clipped) emit_point(convert(v,state));
+            break;
+        case p3p3ds::ge::Prim::Lines:
+            for (std::uint32_t i=0;i+1u<count;i+=2u)
+                if (!vertices_[i].clipped && !vertices_[i+1u].clipped)
+                    emit_line(convert(vertices_[i],state),convert(vertices_[i+1u],state));
+            break;
+        case p3p3ds::ge::Prim::LineStrip:
+            for (std::uint32_t i=0;i+1u<count;++i)
+                if (!vertices_[i].clipped && !vertices_[i+1u].clipped)
+                    emit_line(convert(vertices_[i],state),convert(vertices_[i+1u],state));
+            break;
+        default: break;
+        }
+    }
+    void transfer(psprecomp::GuestMemory &memory,
+                  const p3p3ds::ge::GeRegisters &regs) override {
+        software_.transfer(memory, regs);
+    }
+    void sync() override { software_.sync(); }
+    void drain() override { software_.drain(); }
+    const p3p3ds::ge::DrawStats &stats() const override { return software_.stats(); }
+private:
+    static PoeGePipelineVertex convert(const p3p3ds::ge::ScreenVertex &v,const PoeGeState &state) {
+        PoeGePipelineVertex out{};
+        out.transformed.screen[0]=v.x; out.transformed.screen[1]=v.y; out.transformed.screen[2]=v.z;
+        out.transformed.ndc[0]=v.x/240.0f-1.0f;
+        out.transformed.ndc[1]=1.0f-v.y/136.0f;
+        /* Preserve the GE post-viewport Z in 0..65535. The PICA projection
+         * maps it to [-1,0] in the same direction as P3P3DS' reference GPU
+         * renderer (screen_projection: z=-1/65535). */
+        out.transformed.ndc[2]=v.z;
+        out.transformed.clip[3]=v.w;
+        out.texcoord.u=v.u; out.texcoord.v=v.v;
+        out.color.r=v.color[0]; out.color.g=v.color[1];
+        out.color.b=v.color[2]; out.color.a=v.color[3];
+        return out;
+    }
+    p3p3ds::ge::SoftwareRenderer software_;
+    PoeGePipelineTriangleFn sink_{};
+    void *sink_user_{};
+    PspGeHleStateCallback state_callback_{};
+    void *state_user_{};
+    std::vector<p3p3ds::ge::ScreenVertex> vertices_;
+    PspGeHleTextureCache texture_cache_;
+};
+}
+void decode_psp_ge_hle_state(const p3p3ds::ge::GeRegisters &g, PoeGeState &s) {
+    poe_ge_state_reset(&s);
+    auto copy43=[](PoeGumMatrix &dst,const std::array<float,12> &src) {
+        for (unsigned col=0;col<4;++col) {
+            for (unsigned row=0;row<3;++row) dst.m[col*4u+row]=src[col*3u+row];
+            dst.m[col*4u+3u]=(col==3u)?1.0f:0.0f;
+        }
+    };
+    copy43(s.matrices.world,g.world);
+    copy43(s.matrices.view,g.view);
+    copy43(s.matrices.texgen,g.tgen);
+    std::copy(g.proj.begin(),g.proj.end(),s.matrices.proj.m);
+    for (unsigned b=0;b<8;++b) {
+        std::array<float,12> m{};
+        std::copy_n(g.bone.begin()+b*12u,12u,m.begin());
+        copy43(s.matrices.bones[b],m);
+    }
+    s.matrices.dirty=POE_GE_DIRTY_WORLD|POE_GE_DIRTY_VIEW|POE_GE_DIRTY_PROJ|
+                     POE_GE_DIRTY_TGEN|POE_GE_DIRTY_BONES;
+    s.primitive_type=(g.reg[0x04]>>16u)&7u;
+    s.primitive_count=g.reg[0x04]&0xFFFFu;
+    s.has_primitive=1;
+    s.vertex_type=g.reg[0x12]&0xFFFFFFu;
+    s.has_vertex_type=1;
+    s.vertex_layout_valid=poe_ge_vertex_layout(s.vertex_type,&s.vertex_layout)==POE_GE_VERTEX_OK;
+    s.viewport.scale_x=p3p3ds::ge::ge_float(g.reg[0x42]);
+    s.viewport.scale_y=p3p3ds::ge::ge_float(g.reg[0x43]);
+    s.viewport.scale_z=p3p3ds::ge::ge_float(g.reg[0x44]);
+    s.viewport.offset_x=p3p3ds::ge::ge_float(g.reg[0x45]);
+    s.viewport.offset_y=p3p3ds::ge::ge_float(g.reg[0x46]);
+    s.viewport.offset_z=p3p3ds::ge::ge_float(g.reg[0x47]);
+    s.viewport_valid_mask=0x3Fu; s.viewport_valid=1;
+    s.scissor_x1=static_cast<std::uint16_t>(g.reg[0xD4]&0x3FFu);
+    s.scissor_y1=static_cast<std::uint16_t>((g.reg[0xD4]>>10u)&0x3FFu);
+    s.scissor_x2=static_cast<std::uint16_t>(g.reg[0xD5]&0x3FFu);
+    s.scissor_y2=static_cast<std::uint16_t>((g.reg[0xD5]>>10u)&0x3FFu);
+    s.scissor_valid_mask=0x0Fu; s.scissor_valid=1;
+    s.near_z=static_cast<std::uint16_t>(g.reg[0xD6]&0xFFFFu);
+    s.far_z=static_cast<std::uint16_t>(g.reg[0xD7]&0xFFFFu);
+    s.depth_range_valid_mask=3u; s.depth_range_valid=1;
+    s.depth_test_enabled=static_cast<std::uint8_t>(g.reg[0x23]&1u);
+    s.depth_function=static_cast<std::uint8_t>(g.reg[0xDE]&7u);
+    s.depth_write_disabled=static_cast<std::uint8_t>(g.reg[0xE7]&1u);
+    s.alpha_test_enabled=static_cast<std::uint8_t>(g.reg[0x22]&1u);
+    s.alpha_test_function=static_cast<std::uint8_t>(g.reg[0xDB]&7u);
+    s.alpha_test_reference=static_cast<std::uint8_t>((g.reg[0xDB]>>8u)&0xFFu);
+    s.alpha_test_mask=static_cast<std::uint8_t>((g.reg[0xDB]>>16u)&0xFFu);
+    s.alpha_blend_enabled=static_cast<std::uint8_t>(g.reg[0x21]&1u);
+    s.blend_equation=static_cast<std::uint8_t>(g.reg[0xDF]&0xFu);
+    s.blend_source_factor=static_cast<std::uint8_t>((g.reg[0xDF]>>4u)&0xFu);
+    s.blend_destination_factor=static_cast<std::uint8_t>((g.reg[0xDF]>>8u)&0xFu);
+    for (unsigned i=0;i<8;++i) {
+        s.texture_base[i]=(g.reg[0xA0u+i]&0xFFFFF0u)|(((g.reg[0xA8u+i]>>16u)&0xFFu)<<24u);
+        s.texture_buffer_width[i]=g.reg[0xA8u+i]&0xFFFFu;
+        s.texture_size[i]=g.reg[0xB8u+i]&0xFFFFFFu;
+        s.morph_weights[i]=p3p3ds::ge::ge_float(g.reg[0x2Cu+i]);
+    }
+    s.texture_base_valid=0xFFu; s.texture_width_valid=0xFFu; s.texture_size_valid=0xFFu;
+    bool any_morph_weight=false;
+    for (float weight:s.morph_weights) if (weight!=0.0f) any_morph_weight=true;
+    if (!any_morph_weight) s.morph_weights[0]=1.0f;
+    s.morph_weight_valid_mask=0xFFu;
+    s.clut_base=(g.reg[0xB0]&0xFFFFF0u)|((g.reg[0xB1]&0x000F0000u)<<8u);
+    s.clut_buffer_width=g.reg[0xB1]&0xFFFFFFu;
+    s.clut_load=g.reg[0xC4]&0xFFFFFFu; s.clut_format=g.reg[0xC5]&0xFFFFFFu;
+    s.clut_shift=static_cast<std::uint8_t>((s.clut_format>>2u)&31u);
+    s.clut_csm=static_cast<std::uint8_t>((s.clut_format>>7u)&1u);
+    s.clut_mask=static_cast<std::uint8_t>((s.clut_format>>8u)&0xFFu);
+    if (s.clut_format==0u) s.clut_mask=0xFFu;
+    s.clut_start=static_cast<std::uint8_t>((s.clut_format>>16u)&31u);
+    s.texture_map_mode=g.reg[0xC0]&0xFFFFFFu;
+    s.texture_pixel_format=g.reg[0xC3]&0xFFFFFFu;
+    s.texture_filter=g.reg[0xC6]&0xFFFFFFu;
+    s.texture_wrap=g.reg[0xC7]&0xFFFFFFu;
+    s.texture_env_color=g.reg[0xC8]&0xFFFFFFu;
+    s.texture_function=g.reg[0xC9]&0xFFFFFFu;
+    s.has_clut_base=s.has_clut_buffer_width=s.has_clut_load=s.has_clut_format=1;
+    s.has_texture_map_mode=s.has_texture_pixel_format=s.has_texture_filter=1;
+    s.has_texture_wrap=s.has_texture_function=s.has_texture_env_color=1;
+}
+
+void install_psp_ge_hle_renderer(p3p3ds::KernelState &kernel,
+    PoeGePipelineTriangleFn sink, void *sink_user,
+    PspGeHleStateCallback state_callback, void *state_user,
+    p3p3ds::ge::WorkerHooks worker_hooks) {
+    if (!sink) return;
+    auto cpu_renderer=std::make_unique<PspGeHleRenderer>(
+        sink, sink_user, state_callback, state_user);
+    // The worker only executes the CPU GE backend. Ben10's sink now records
+    // immutable draw batches; all Citro3D calls happen on the main thread.
+    auto async_renderer=std::make_unique<p3p3ds::ge::AsyncRenderer>(
+        std::move(cpu_renderer),2u<<20u,std::move(worker_hooks),false);
+    kernel.ge().set_renderer(std::move(async_renderer));
+}
+}

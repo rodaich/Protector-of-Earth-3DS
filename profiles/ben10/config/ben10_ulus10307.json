@@ -1,0 +1,50 @@
+{
+  "game": {
+    "title": "Ben 10: Protector of Earth",
+    "disc_id": "ULUS10307",
+    "platform": "PSP",
+    "target": "New Nintendo 3DS / New Nintendo 3DS XL"
+  },
+  "executable": {
+    "aot_candidate": "PSP_GAME/SYSDIR/BOOT.BIN",
+    "format": "ELF32 little-endian",
+    "machine": "EM_MIPS",
+    "elf_type": "ET_SCE_PRX",
+    "eboot_container": "~PSP",
+    "eboot_decryption": "not implemented"
+  },
+  "aot": {
+    "load_base": "0x08804000",
+    "load_base_status": "provisional",
+    "unit_span_bytes": 16384,
+    "patch_list": null
+  },
+  "display": {
+    "top_screen": "gameplay without HUD",
+    "bottom_screen": [
+      "health",
+      "energy/resources/counters",
+      "circular Omnitrix selector"
+    ]
+  },
+  "outputs": {
+    "three_dsx": {
+      "status": "blocked_until_ben10_runtime_profile"
+    },
+    "cia": {
+      "status": "blocked_until_validated_3dsx_and_metadata"
+    },
+    "cmg": {
+      "status": "extension_and_format_not_confirmed"
+    }
+  },
+  "runtime_requirements": [
+    "PSP HLE imports/NIDs",
+    "module bootstrap",
+    "GE renderer compatibility",
+    "input",
+    "VFS/game data",
+    "asset converters",
+    "memory layout"
+  ]
+}

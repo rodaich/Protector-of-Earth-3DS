@@ -1,0 +1,276 @@
+name: Release Ben 10 Native 3DS Builder
+
+on:
+  push:
+    branches:
+      - builder/ben10-native-builder
+    paths:
+      - ".github/workflows/release-ben10-builder.yml"
+      - "CMakeLists.txt"
+      - "platform/3ds-ben10/**"
+      - "cmake/**"
+      - "third_party/P3P3DS/**"
+      - "runtime/ben10/**"
+      - "docs/ben10-hle-integration.md"
+      - "windows-recompiler/**"
+      - "tools/psp_prx_inspect.py"
+      - "tools/psp_prx_loader.py"
+      - "tools/audit_ben10_hle_coverage.py"
+      - "third_party/psp-nid-db/**"
+      - "tests/test_audit_ben10_hle_coverage.py"
+      - "tests/test_psp_prx_loader.py"
+      - "profiles/ben10/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout consolidated Ben 10 builder branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Builder tests
+        shell: pwsh
+        run: python -m unittest discover -s windows-recompiler/tests -v
+
+      - name: Run PSP PRX loader tests
+        shell: pwsh
+        run: python -m unittest discover -s tests -p test_psp_prx_loader.py -v
+
+      - name: Run HLE coverage audit tests
+        shell: pwsh
+        run: python -m unittest discover -s tests -p test_audit_ben10_hle_coverage.py -v
+
+      - name: Compile-check Python sources
+        shell: pwsh
+        run: python -m compileall -q windows-recompiler tools tests
+
+      - name: Build the standalone PSPRecomp executable
+        shell: pwsh
+        run: |
+          cmake -S . -B build-psprecomp -DBEN10_BUILD_PSPRECOMP_TESTS=OFF -DBEN10_BUILD_REUSABLE_PSP_HLE=OFF
+          cmake --build build-psprecomp --config Release --target psp_recomp --parallel 2
+          $tool = Get-ChildItem -Path build-psprecomp -Recurse -File -Filter psp_recomp.exe | Select-Object -First 1
+          if (-not $tool) { throw "CMake built no psp_recomp.exe" }
+          New-Item -ItemType Directory -Force dist/tools | Out-Null
+          Copy-Item $tool.FullName dist/tools/psp_recomp.exe
+
+      - name: Build the single Windows GUI Builder
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip pyinstaller
+          pyinstaller --noconfirm --clean --paths . --hidden-import tools.psp_prx_inspect --hidden-import tools.psp_prx_loader --onefile --windowed --name Ben10-3DS-Builder windows-recompiler/builder_gui.py
+          New-Item -ItemType Directory -Force dist/tools | Out-Null
+
+      - name: Validate relocation and HLE coverage on audited Ben 10 BOOT.BIN
+        shell: pwsh
+        run: |
+          git fetch --no-tags --depth=1 origin rodaich-patch-1
+          python -c "import hashlib, pathlib, subprocess; data=subprocess.run(['git','show','FETCH_HEAD:BOOT.BIN'],check=True,stdout=subprocess.PIPE).stdout; digest=hashlib.sha256(data).hexdigest(); expected='054be091039b35e2418dcbf767aab1a5b4ed755d286b2184c7c7d016f0398cee'; assert digest==expected, 'BOOT.BIN hash differs from audited sample'; pathlib.Path(r'$env:RUNNER_TEMP\BOOT.BIN').write_bytes(data); print('Validated BOOT.BIN SHA-256:',digest)"
+          python tools/psp_prx_loader.py "$env:RUNNER_TEMP\BOOT.BIN" --load-base 0x08804000 --out "$env:RUNNER_TEMP\ben10-relocated"
+          python tools/audit_ben10_hle_coverage.py --boot "$env:RUNNER_TEMP\BOOT.BIN" --p3p3ds-root third_party/P3P3DS --nid-catalog third_party/psp-nid-db/ppsspp_niddb_combined_and_verified.xml --output "$env:RUNNER_TEMP\Ben10-HLE-Coverage.json"
+          python -c "import json,pathlib; r=json.loads(pathlib.Path(r'$env:RUNNER_TEMP\ben10-relocated\relocated-load-image-report.json').read_text()); assert r['relocation_total']==38312 and r['relocation_applied']==38312 and r['relocation_unsupported']==0 and r['relocation_invalid']==0; print('Relocations:',r['relocation_applied'],'/',r['relocation_total']); h=json.loads(pathlib.Path(r'$env:RUNNER_TEMP\Ben10-HLE-Coverage.json').read_text()); print('HLE import audit:',h['summary'])"
+
+      - name: Set up MSYS2 for the Windows devkitPro toolchain
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            git
+            wget
+            tar
+          cache: true
+
+      - name: Install official devkitPro 3DS packages through pacman
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+
+          # Bootstrap the official signing key. pacman is used for every
+          # devkitPro download because the package host rejects generic clients.
+          pacman-key --recv-keys BC26F752D25B92CE272E0F44F7FD5492264BB9D0 --keyserver keyserver.ubuntu.com
+          pacman-key --lsign-key BC26F752D25B92CE272E0F44F7FD5492264BB9D0
+          pacman -U --noconfirm https://pkg.devkitpro.org/devkitpro-keyring.pkg.tar.zst
+          pacman-key --populate devkitpro
+
+          if ! grep -q '^\[dkp-libs\]' /etc/pacman.conf; then
+            cat >> /etc/pacman.conf <<'DKP_REPOS'
+
+          [dkp-libs]
+          Server = https://pkg.devkitpro.org/packages
+
+          [dkp-windows]
+          Server = https://pkg.devkitpro.org/packages/windows/$arch/
+          DKP_REPOS
+          fi
+
+          pacman -Sy --noconfirm
+          pacman -S --needed --noconfirm 3ds-dev
+
+          test -f /opt/devkitpro/cmake/3DS.cmake
+          test -x /opt/devkitpro/devkitARM/bin/arm-none-eabi-gcc.exe
+          /opt/devkitpro/devkitARM/bin/arm-none-eabi-gcc.exe --version
+
+      - name: Stage the self-contained Windows 3DS toolchain
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $sourceRoot = Join-Path $env:MSYS2_LOCATION "opt\devkitpro"
+          $installRoot = "C:\devkitPro"
+          if (-not (Test-Path "$sourceRoot\devkitARM\bin\arm-none-eabi-gcc.exe")) {
+            throw "devkitPro pacman completed but the ARM compiler was not found at $sourceRoot"
+          }
+          if (-not (Test-Path "$sourceRoot\cmake\3DS.cmake")) {
+            throw "devkitPro pacman completed but cmake/3DS.cmake was not found at $sourceRoot"
+          }
+
+          New-Item -ItemType Directory -Force $installRoot | Out-Null
+          robocopy $sourceRoot $installRoot /E
+          if ($LASTEXITCODE -gt 7) { throw "Could not stage portable devkitPro tree (robocopy $LASTEXITCODE)." }
+
+          New-Item -ItemType Directory -Force dist\toolchain | Out-Null
+          robocopy $installRoot dist\toolchain\devkitPro /E
+          if ($LASTEXITCODE -gt 7) { throw "Could not copy portable devkitPro tree into release package (robocopy $LASTEXITCODE)." }
+
+          # devkitPro supplies the 3DS toolchain/compiler, but not a host CMake executable.
+          # Bundle the complete Windows CMake installation alongside devkitPro.
+          $cmakeCommand = Get-Command cmake.exe -ErrorAction Stop
+          $cmakeBin = Split-Path $cmakeCommand.Source -Parent
+          $cmakeRoot = Split-Path $cmakeBin -Parent
+          if (-not (Test-Path (Join-Path $cmakeRoot "bin\cmake.exe"))) {
+            throw "Windows CMake installation was found but cmake.exe is missing from its bin directory."
+          }
+          robocopy $cmakeRoot dist\toolchain\cmake /E
+          if ($LASTEXITCODE -gt 7) { throw "Could not stage portable CMake (robocopy $LASTEXITCODE)." }
+          & "dist\toolchain\cmake\bin\cmake.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw "Portable CMake smoke test failed." }
+
+          # Bundle Ninja explicitly: without it CMake falls back to Visual Studio,
+          # which cannot drive the devkitARM GCC toolchain.
+          python -m pip install --disable-pip-version-check ninja
+          $ninjaCommand = Get-Command ninja.exe -ErrorAction Stop
+          New-Item -ItemType Directory -Force dist\toolchain\ninja | Out-Null
+          Copy-Item $ninjaCommand.Source dist\toolchain\ninja\ninja.exe
+          & "dist\toolchain\ninja\ninja.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw "Portable Ninja smoke test failed." }
+
+          $env:DEVKITPRO = (Resolve-Path dist\toolchain\devkitPro).Path
+          $env:DEVKITARM = Join-Path $env:DEVKITPRO "devkitARM"
+          & "$env:DEVKITARM\bin\arm-none-eabi-gcc.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw "Bundled ARM compiler smoke test failed." }
+          Write-Host "Self-contained Windows toolchain staged at dist/toolchain/devkitPro"
+          Write-Host "MSYS2 bootstrap: $env:MSYS2_LOCATION"
+      - name: Package source and documentation
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path README.md,CMakeLists.txt,.gitmodules,.github/workflows,platform,windows-recompiler,tools,profiles,docs,tests,3ds-test,runtime,third_party/P3P3DS,third_party/psp-nid-db -DestinationPath dist/Ben10-3DS-Builder-Source.zip -Force
+          Copy-Item "$env:RUNNER_TEMP\Ben10-HLE-Coverage.json" dist/Ben10-HLE-Coverage.json
+          @"
+          Ben 10 Native 3DS Builder v0.2.15-prealpha
+          Built from commit ${{ github.sha }}
+
+          This release includes a PSP PRX PT_LOAD loader validated against the audited
+          Ben 10 BOOT.BIN sample: 38,312 of 38,312 relocations processed, with no
+          unsupported or invalid targets. It also includes the compiled reusable
+          PSP HLE core from the pinned P3P3DS source and a Ben 10 import audit:
+          136 candidate upstream matches plus 18 compiled Ben 10-native handlers.
+          The six profile-specific matches remain separately flagged for title review;
+          the generic ModuleMgr load/start path is now selectively enabled, while its
+          Persona 3-only module-ID override remains excluded. 35 imports still need
+          title-compatible implementations or verified call-site handling.
+          The pinned NID catalog resolves 193 names and leaves 2 unresolved.
+          The portable package contains the single Windows GUI, PSPRecomp, host-native CMake, and complete
+          native 3DS runtime source tree. With devkitPro installed, the Builder can
+          compile generated AOT units together with the ARM11 runtime and Citro3D renderer.
+
+          The Builder now records exact unsupported instruction traps emitted by PSPRecomp,
+          including the PC, instruction word, mnemonic, and VFPU/COP2-related totals. It also
+          inventories VFPU instruction families in BOOT.BIN and ELF PRX modules when available.
+          PSPRecomp analysis now prefers ELF SHF_ALLOC|SHF_EXECINSTR sections intersected with
+          executable PT_LOAD ranges, reducing false positives from embedded data; stripped PRX
+          files retain the prior PT_LOAD fallback. A synthetic regression test covers both paths.
+          Ben 10 adds title-compatible sceKernelExitGame and scePowerGetCpuClockFrequencyInt
+          handlers, with host tests verifying clean guest shutdown and the PSP-visible 333 MHz value.
+          On the pinned reference BOOT.BIN, section-aware analysis reduced raw unsupported
+          traps from 4,782 to 28, reduced actionable candidates from 758 to 28, and removed
+          the 20 actionable VFPU/COP2 candidates from the code stream. The remaining 28
+          words are decoded as Allegrex BREAK code 7 and lower to explicit fail-stop traps at
+          the exact guest PC; they are not NOPed or skipped. PSP exception-vector delivery is
+          still required if execution reaches one of these instructions.
+
+          scePowerRegisterCallback now validates callback IDs and manages the 16 PSP slots;
+          power events themselves are not synthesized by the 3DS runner.
+          The runtime now validates sceCtrl sampling-cycle and idle-threshold imports, maps the
+          Circle Pad to the full PSP analog range, returns the fixed stdin/stdout/stderr file IDs,
+          and implements sceKernelGetCallbackCount. sceAudio PCM is routed through independent
+          buffered NDSP queues for all PSP output channels. This is not ATRAC3plus decoding:
+          the 11 compressed-audio imports remain unresolved. PICA200 maps full-mask/zero-mask
+          alpha-test cases and common PSP alpha-blend equations/factors, and flushes full triangle
+          batches instead of dropping geometry. Partial alpha masks, FIX/double-alpha blend
+          factors, ABS difference, fog and cull parity remain pending.
+
+          A successful 3DSX link is not proof of gameplay compatibility. The first real
+          console boot, remaining unsupported HLE imports, VFPU coverage, and scene-level
+          validation remain outstanding. CIA packaging remains withheld until first boot.
+          "@ | Set-Content -Encoding UTF8 dist/RELEASE-NOTES.txt
+
+      - name: Assemble portable ISO-first Builder package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/source | Out-Null
+          Copy-Item dist/Ben10-3DS-Builder-Source.zip dist/source/Ben10-3DS-Builder-Source.zip
+          Compress-Archive -Path dist/Ben10-3DS-Builder.exe,dist/tools,dist/source,dist/toolchain -DestinationPath dist/Ben10-3DS-Builder-Portable.zip -Force
+
+      - name: Upload complete release package as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ben10-3DS-Builder-v0.2.15-prealpha
+          path: |
+            dist/Ben10-3DS-Builder.exe
+            dist/Ben10-3DS-Builder-Portable.zip
+            dist/tools/psp_recomp.exe
+            dist/Ben10-3DS-Builder-Source.zip
+            dist/RELEASE-NOTES.txt
+            dist/Ben10-HLE-Coverage.json
+          if-no-files-found: error
+
+      - name: Publish prerelease
+        id: publish_release
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ben10-builder-v0.2.15-prealpha
+          name: Ben 10 Native 3DS Builder v0.2.15-prealpha
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          draft: false
+          generate_release_notes: true
+          files: |
+            dist/Ben10-3DS-Builder.exe
+            dist/Ben10-3DS-Builder-Portable.zip
+            dist/tools/psp_recomp.exe
+            dist/Ben10-3DS-Builder-Source.zip
+            dist/RELEASE-NOTES.txt
+            dist/Ben10-HLE-Coverage.json
+
+      - name: Report GitHub Release permission fallback
+        if: steps.publish_release.outcome == 'failure'
+        shell: pwsh
+        run: |
+          Write-Warning "GitHub denied release creation for GITHUB_TOKEN. The complete Builder package was already uploaded as a workflow artifact; download it from this run's Artifacts section."

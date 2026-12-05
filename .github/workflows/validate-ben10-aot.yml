@@ -1,0 +1,74 @@
+name: Validate Ben 10 BOOT.BIN AOT generation
+
+on:
+  push:
+    branches:
+      - builder/ben10-native-builder
+    paths:
+      - ".github/workflows/validate-ben10-aot.yml"
+      - "CMakeLists.txt"
+      - "third_party/P3P3DS"
+      - "profiles/ben10/**"
+      - "runtime/ben10/**"
+      - "tests/ben10_hle_services_test.cpp"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ben10-aot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout consolidated Builder
+        uses: actions/checkout@v4
+        with:
+          ref: builder/ben10-native-builder
+          submodules: recursive
+
+      - name: Set up CMake
+        uses: lukka/get-cmake@latest
+
+      - name: Configure PSPRecomp and reusable Ben 10 HLE core
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBEN10_BUILD_REUSABLE_PSP_HLE=ON -DBUILD_TESTING=ON
+
+      - name: Build PSPRecomp generator and Ben 10 HLE core
+        run: |
+          cmake --build build --parallel 2
+          ctest --test-dir build --output-on-failure
+
+      - name: Fetch and verify audited Ben 10 BOOT.BIN
+        shell: bash
+        run: |
+          git fetch --no-tags --depth=1 origin rodaich-patch-1
+          git show FETCH_HEAD:BOOT.BIN > "$RUNNER_TEMP/BOOT.BIN"
+          echo "054be091039b35e2418dcbf767aab1a5b4ed755d286b2184c7c7d016f0398cee  $RUNNER_TEMP/BOOT.BIN" | sha256sum --check
+
+      - name: Generate exploratory Allegrex AOT from real Ben 10 PRX
+        run: |
+          mkdir -p "$RUNNER_TEMP/ben10-aot"
+          ./build/PSPRecomp/psp_recomp "$RUNNER_TEMP/BOOT.BIN" --auto "$RUNNER_TEMP/ben10-aot" 0x08804000 16384
+
+      - name: Validate AOT report and preserve source identity
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, os
+          out = pathlib.Path(os.environ['RUNNER_TEMP']) / 'ben10-aot'
+          report_path = out / 'auto_codegen_report.json'
+          assert report_path.is_file(), 'PSPRecomp did not produce auto_codegen_report.json'
+          report = json.loads(report_path.read_text())
+          files = list(out.rglob('*.cpp'))
+          print(json.dumps({'report': str(report_path), 'generated_cpp_files': len(files),
+                            'report_keys': sorted(report.keys())}, indent=2))
+          assert files, 'No C++ translation units were generated'
+          PY
+          sha256sum "$RUNNER_TEMP/BOOT.BIN" > "$RUNNER_TEMP/BOOT.BIN.sha256"
+
+      - name: Upload exploratory AOT report and generated units
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ben10-ULUS10307-Exploratory-AOT
+          path: |
+            ${{ runner.temp }}/ben10-aot/
+            ${{ runner.temp }}/BOOT.BIN.sha256
+          if-no-files-found: error
