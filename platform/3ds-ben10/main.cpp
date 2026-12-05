@@ -350,18 +350,18 @@ void write_pica_submission_report(const PoeGeC3DRenderer &renderer) {
             static_cast<unsigned long long>(renderer.pica_vertices_submitted),
             static_cast<unsigned long long>(renderer.pica_vertices_submitted / 3u),
             static_cast<unsigned long long>(renderer.pica_invalid_triangle_batches));
-        std::fprintf(file,"[ge-vertex-ranges]\\nvertices=%llu valid=%d\\n",
+        std::fprintf(file,"[ge-vertex-ranges]\nvertices=%llu valid=%d\n",
             static_cast<unsigned long long>(renderer.ge_vertices_converted),renderer.ge_range_valid);
         if(renderer.ge_range_valid) {
-            std::fprintf(file,"ndc_min=%.6f,%.6f,%.6f\\nndc_max=%.6f,%.6f,%.6f\\n",
+            std::fprintf(file,"ndc_min=%.6f,%.6f,%.6f\nndc_max=%.6f,%.6f,%.6f\n",
                 renderer.ge_ndc_min[0],renderer.ge_ndc_min[1],renderer.ge_ndc_min[2],
                 renderer.ge_ndc_max[0],renderer.ge_ndc_max[1],renderer.ge_ndc_max[2]);
-            std::fprintf(file,"screen_min=%.3f,%.3f,%.3f\\nscreen_max=%.3f,%.3f,%.3f\\n",
+            std::fprintf(file,"screen_min=%.3f,%.3f,%.3f\nscreen_max=%.3f,%.3f,%.3f\n",
                 renderer.ge_screen_min[0],renderer.ge_screen_min[1],renderer.ge_screen_min[2],
                 renderer.ge_screen_max[0],renderer.ge_screen_max[1],renderer.ge_screen_max[2]);
-            std::fprintf(file,"uv_min=%.6f,%.6f\\nuv_max=%.6f,%.6f\\n",
+            std::fprintf(file,"uv_min=%.6f,%.6f\nuv_max=%.6f,%.6f\n",
                 renderer.ge_uv_min[0],renderer.ge_uv_min[1],renderer.ge_uv_max[0],renderer.ge_uv_max[1]);
-            std::fprintf(file,"color_min=%u,%u,%u,%u\\ncolor_max=%u,%u,%u,%u\\n",
+            std::fprintf(file,"color_min=%u,%u,%u,%u\ncolor_max=%u,%u,%u,%u\n",
                 renderer.ge_color_min[0],renderer.ge_color_min[1],renderer.ge_color_min[2],renderer.ge_color_min[3],
                 renderer.ge_color_max[0],renderer.ge_color_max[1],renderer.ge_color_max[2],renderer.ge_color_max[3]);
         }
