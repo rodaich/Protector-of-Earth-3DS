@@ -21,11 +21,13 @@ enum { GPU_FLOAT, GPU_CULL_NONE, GPU_SCISSOR_NORMAL, GPU_SCISSOR_DISABLE, GPU_NE
  GPU_REPLACE, GPU_MODULATE, GPU_ADD, GPU_INTERPOLATE, GPU_TEVOP_RGB_SRC_COLOR, GPU_TEVOP_RGB_SRC_ALPHA,
  C3D_Both, C3D_RGB, C3D_Alpha };
 #define C3D_FRAME_SYNCDRAW 1
+#define GX_CMDLIST_FLUSH 1
 typedef struct { const float *live; size_t stride; } mock_buf_t;
 typedef struct { const float *live; int first, count; } mock_draw_t;
 typedef struct { int n; float first_x[8]; float last_x[8]; int count[8]; } mock_gpu_result_t;
 extern mock_gpu_result_t mock_result;
 extern int mock_last_frame_flags;
+extern int mock_last_end_flags;
 void *linearAlloc(size_t); void linearFree(void *);
 void mock_reset_all(void);
 static inline DVLB_s *DVLB_ParseFile(u32 *p, u32 n) { (void)p; (void)n; static DVLB_s d; return &d; }
