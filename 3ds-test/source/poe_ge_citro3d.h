@@ -13,6 +13,15 @@
 #ifndef POE_GE_DIAGNOSTIC_SYNTHETIC_TRIANGLE
 #define POE_GE_DIAGNOSTIC_SYNTHETIC_TRIANGLE 1
 #endif
+#ifndef POE_GE_DIAGNOSTIC_ORIENTATION
+#define POE_GE_DIAGNOSTIC_ORIENTATION 0
+#endif
+#ifndef POE_GE_TILT_MODE
+#define POE_GE_TILT_MODE 5
+#endif
+#ifndef POE_GE_PROFILE
+#define POE_GE_PROFILE 1
+#endif
 #include "poe_ge_pipeline.h"
 #include "poe_ge_state.h"
 #ifdef __cplusplus
@@ -26,6 +35,8 @@ typedef struct {
  int has_texgen,initialized,performance_mode; float texture_scale_u,texture_scale_v;
  float depth_near,depth_far,viewport_offset_z,viewport_scale_z;
  int has_depth_mapping,frame_has_draws;
+ int tilt_mode;
+ uint64_t prof_convert_ticks,prof_flush_ticks,prof_state_ticks,prof_end_frame_ticks,prof_frames;
  size_t vbo_cursor;               /* vertices queued in this frame; each draw owns a slice */
  uint64_t vbo_overflow_triangles; /* triangles discarded when the frame VBO is full */
  uint64_t pica_draw_calls,pica_vertices_submitted,pica_invalid_triangle_batches;
@@ -51,6 +62,9 @@ void poe_ge_c3d_bind_texture(PoeGeC3DRenderer *renderer,C3D_Tex *texture,int lin
 void poe_ge_c3d_apply_state(const PoeGeState *state,uint16_t target_width,uint16_t target_height,int depth_test);
 void poe_ge_c3d_set_psp_state(PoeGeC3DRenderer *renderer,const PoeGeState *state,uint16_t target_width,uint16_t target_height,int depth_test);
 int poe_ge_c3d_apply_psp_texture_function(const PoeGeState *state);
+void poe_ge_c3d_ndc_to_target(int mode,float x,float y,float *out_x,float *out_y);
+float poe_ge_c3d_depth_to_clip(float psp_depth_0_65535);
+void poe_ge_c3d_set_tilt_mode(PoeGeC3DRenderer *renderer,int mode);
 int poe_ge_c3d_flush(PoeGeC3DRenderer *renderer);
 void poe_ge_c3d_destroy(PoeGeC3DRenderer *renderer);
 #ifdef __cplusplus
