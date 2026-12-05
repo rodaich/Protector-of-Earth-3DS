@@ -82,7 +82,14 @@ void psp_ge_c3d_present_prepared_batches(PspGeC3DStartupContext &context) {
         std::lock_guard<std::mutex> lock(context.batch_mutex);
         ready.swap(context.ready_batches);
     }
+    ++context.presentation_frame_id;
     for(auto &batch:ready) {
+        batch.presentation_frame=context.presentation_frame_id;
+        if(context.has_presented_sequence &&
+           batch.sequence!=context.last_presented_sequence+1u)
+            ++context.batch_sequence_gaps;
+        context.last_presented_sequence=batch.sequence;
+        context.has_presented_sequence=true;
         poe_ge_c3d_set_performance_mode(context.renderer,
             context.performance.performance_mode()?1:0);
         poe_ge_c3d_bind_psp_texture(context.renderer,
