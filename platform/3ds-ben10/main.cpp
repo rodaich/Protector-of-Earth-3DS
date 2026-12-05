@@ -814,6 +814,9 @@ int main() {
             " dropped_pcm_frames=" + std::to_string(audio_output.dropped_frames()) +
             " queue_full_events=" + std::to_string(audio_output.queue_full_events()) +
             " peak_busy_buffers_per_channel=" + std::to_string(audio_output.peak_busy_buffers()) +
+            " pcm_queue_high_water=" + std::to_string(audio_output.pcm_queue_high_water()) +
+            " worker_active=" + std::string(audio_output.worker_active() ? "true" : "false") +
+            " worker_wall_ms=" + std::to_string(audio_output.worker_ticks() * tick_to_ms) +
             " enqueue_wall_ms=" + std::to_string(audio_output.enqueue_ticks() * tick_to_ms);
         write_boot_report("audio-summary", audio_summary.c_str(), &ge_context);
     } catch (const std::exception &e) {
