@@ -53,6 +53,9 @@ constexpr std::uint32_t kThreadReturn = p3p3ds::hle::ThreadManager::kThreadRetur
 #define BEN10_EXPECTED_BOOT_SHA256 ""
 #endif
 constexpr const char *kExpectedBootSha256 = BEN10_EXPECTED_BOOT_SHA256;
+// Temporary output-path probe: a visible cyan top screen proves that the
+// Citro3D render target is transferred to GFX_TOP even before PSP geometry.
+constexpr std::uint32_t kGeOutputProbeClearColor = 0x00A8FFFFu;
 constexpr std::uint32_t kTransferFlags =
     GX_TRANSFER_FLIP_VERT(0) | GX_TRANSFER_OUT_TILED(0) |
     GX_TRANSFER_RAW_COPY(0) | GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) |
@@ -566,7 +569,7 @@ int main() {
         std::uint64_t previous_vblank_ms = osGetTime();
         bool frame_open = poe_ge_c3d_begin_frame(&renderer, target) != 0;
         if (!frame_open) throw std::runtime_error("Could not begin the first PICA200 frame.");
-        C3D_RenderTargetClear(target, C3D_CLEAR_ALL, 0x000000FFu, 0);
+        C3D_RenderTargetClear(target, C3D_CLEAR_ALL, kGeOutputProbeClearColor, 0);
 
         kernel.display().on_vblank = [&](const p3p3ds::hle::DisplayFramebufInfo &) {
             if (frame_open) {
@@ -589,7 +592,7 @@ int main() {
             gspWaitForVBlank();
             if (aptMainLoop()) {
                 frame_open = poe_ge_c3d_begin_frame(&renderer, target) != 0;
-                if (frame_open) C3D_RenderTargetClear(target, C3D_CLEAR_ALL, 0x000000FFu, 0);
+                if (frame_open) C3D_RenderTargetClear(target, C3D_CLEAR_ALL, kGeOutputProbeClearColor, 0);
             }
         };
 
