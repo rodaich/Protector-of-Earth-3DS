@@ -130,9 +130,15 @@ public:
         // Core 1 is available to an application after requesting an APT CPU
         // time slice. If either operation fails, keep the proven direct path.
         if (R_SUCCEEDED(APT_SetAppCpuTimeLimit(30u))) {
+            apt_cpu_slice_enabled_=true;
             worker_ = threadCreate(&NdspAudioOutput::worker_entry,this,
                 64u*1024u,0x30,1,false);
             worker_active_ = worker_ != nullptr;
+            worker_started_ = worker_active_;
+            if(!worker_active_) {
+                APT_SetAppCpuTimeLimit(0u);
+                apt_cpu_slice_enabled_=false;
+            }
         }
         return true;
     }
@@ -174,10 +180,10 @@ public:
     std::uint64_t enqueue_ticks() const noexcept { return enqueue_ticks_.load(); }
     std::uint32_t peak_busy_buffers() const noexcept { return peak_busy_buffers_; }
     std::uint32_t pcm_queue_high_water() const noexcept { return queue_high_water_; }
-    bool worker_active() const noexcept { return worker_active_; }
+    bool worker_active() const noexcept { return worker_started_; }
     std::uint64_t worker_ticks() const noexcept { return worker_ticks_.load(); }
 
-    void shutdown() {
+    void stop_worker() {
         if(worker_active_) {
             {
                 std::lock_guard<std::mutex> lock(queue_mutex_);
@@ -188,6 +194,14 @@ public:
             worker_=nullptr;
             worker_active_=false;
         }
+        if(apt_cpu_slice_enabled_) {
+            APT_SetAppCpuTimeLimit(0u);
+            apt_cpu_slice_enabled_=false;
+        }
+    }
+
+    void shutdown() {
+        stop_worker();
         if (initialized_) {
             for (std::size_t channel = 0; channel < kChannelCount; ++channel) {
                 ndspChnWaveBufClear(static_cast<int>(channel));
@@ -287,7 +301,7 @@ private:
     std::atomic<std::uint64_t> enqueue_ticks_{};
     std::atomic<std::uint64_t> worker_ticks_{};
     std::uint32_t peak_busy_buffers_{};
-    bool initialized_{},worker_active_{},stopping_{};
+    bool initialized_{},worker_active_{},worker_started_{},stopping_{},apt_cpu_slice_enabled_{};
 };
 std::vector<std::uint8_t> read_source(const std::shared_ptr<const p3p3ds::vfs::Source> &source);
 
@@ -789,6 +803,7 @@ int main() {
         try { runtime.run(entry, ~0ull); }
         catch (const psprecomp::FrontierHalt &) {}
         const std::uint64_t runtime_elapsed_ticks = svcGetSystemTick() - runtime_started_ticks;
+        audio_output.stop_worker(); // drain queued PCM before reading final worker metrics
         kernel.ge().renderer().sync();
         kernel.ge().renderer().drain();
         ben10::psp_ge_c3d_present_prepared_batches(ge_context);
