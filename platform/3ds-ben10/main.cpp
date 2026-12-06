@@ -788,7 +788,20 @@ int main() {
         if (!frame_open) throw std::runtime_error("Could not begin the first PICA200 frame.");
         C3D_RenderTargetClear(target, C3D_CLEAR_ALL, kGeOutputClearColor, 0);
         write_boot_report("first-frame-ready", "Citro3D target and first PICA200 frame are ready.", &ge_context);
-                /* GE diagnostic overlay removed; render guest scene only. */
+
+        // Mandatory hardware proof: submit one known screen-space triangle before
+        // guest execution. This isolates Citro3D/PICA200/presentation from PSP GE,
+        // AOT execution, textures, and game-specific state.
+        write_boot_report("diagnostic-triangle-starting",
+            "Submitting a known cyan triangle directly through Citro3D.");
+        poe_ge_c3d_draw_diagnostic_triangle(&renderer);
+        write_boot_report("diagnostic-triangle-queued",
+            "Known diagnostic triangle was written to the PICA200 vertex buffer.");
+        if (!poe_ge_c3d_end_frame(&renderer))
+            throw std::runtime_error("Could not submit the direct PICA200 diagnostic triangle.");
+        frame_open = false;
+        write_boot_report("diagnostic-frame-submitted",
+            "Direct PICA200 diagnostic triangle frame submitted for top-screen presentation.", &ge_context);
 
         kernel.display().on_vblank = [&](const p3p3ds::hle::DisplayFramebufInfo &) {
             // Fence the GE worker at the presentation boundary. Only complete
