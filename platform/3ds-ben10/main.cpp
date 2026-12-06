@@ -52,6 +52,9 @@ bool g_ge_worker_started = false;
 #ifndef BEN10_GE_WORKER_MODE
 #define BEN10_GE_WORKER_MODE 0
 #endif
+#ifndef BEN10_FRONTIER_DIAGNOSTICS
+#define BEN10_FRONTIER_DIAGNOSTICS 0
+#endif
 ben10::GeWorkerLaunch g_ge_launch; // outlives a worker scheduled late
 struct Ctr3dsThreadPlatform {
     bool create(void (*fn)(void *), void *arg, void *&handle) {
@@ -622,9 +625,10 @@ int main() {
         const std::uint32_t entry = elf.runtime_entry(kLoadBase);
 
         psprecomp::Runtime runtime;
-        // Bounded hardware telemetry: resolved HLE calls, unresolved imports,
-        // and exact Allegrex BREAK sites are persisted after guest execution.
-        runtime.frontier_diagnostics = true;
+        // Keep verbose per-display-list GE console output opt-in. On hardware,
+        // printing every enqueue/callback floods the lower screen and stalls
+        // the ARM11 frame loop. Bounded runtime events remain available below.
+        runtime.frontier_diagnostics = BEN10_FRONTIER_DIAGNOSTICS != 0;
         runtime.event_budget = 768u;
         runtime.event_type_limits["hle_hit"] = 256u;
         runtime.event_type_limits["missing_hle"] = 128u;
