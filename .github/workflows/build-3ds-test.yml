@@ -179,8 +179,10 @@ jobs:
     container:
       image: devkitpro/devkitarm:latest
     steps:
-      - name: Check out repository
+      - name: Check out repository and pinned PSP runtime
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Install Nintendo 3DS development libraries
         run: dkp-pacman -S --needed --noconfirm 3ds-dev
       - name: Compile 3DSX and ELF
