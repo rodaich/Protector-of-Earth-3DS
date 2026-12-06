@@ -5,13 +5,13 @@
 #include <3ds.h>
 #include <citro3d.h>
 
-/* Hardware isolation switches. Keep the real PSP renderer available by
- * setting both switches to 0 after the pipeline proof. */
+/* Diagnostic overrides are opt-in. The default build must render the
+ * guest's real PSP geometry, vertex colors and decoded textures. */
 #ifndef POE_GE_DIAGNOSTIC_SOLID_MAGENTA
-#define POE_GE_DIAGNOSTIC_SOLID_MAGENTA 1
+#define POE_GE_DIAGNOSTIC_SOLID_MAGENTA 0
 #endif
 #ifndef POE_GE_DIAGNOSTIC_SYNTHETIC_TRIANGLE
-#define POE_GE_DIAGNOSTIC_SYNTHETIC_TRIANGLE 1
+#define POE_GE_DIAGNOSTIC_SYNTHETIC_TRIANGLE 0
 #endif
 #ifndef POE_GE_DIAGNOSTIC_ORIENTATION
 #define POE_GE_DIAGNOSTIC_ORIENTATION 0
