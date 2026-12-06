@@ -735,19 +735,24 @@ int main() {
             relocation, runtime.function_count(), imports);
         kernel.modules().set_host_imports(std::move(imports));
         kernel.threads().set_import_stubs(std::move(stubs));
+        write_boot_report("imports-registered", "Static PSP import stubs registered with the runtime and ThreadMan.");
 
         auto input = std::make_shared<ConsoleInput>();
         kernel.input().source = input;
+        write_boot_report("hle-registration-starting", "Registering PSP HLE modules and GE-to-PICA200 renderer.", &ge_context);
         if (!ben10::register_psp_hle_modules_citro3d(runtime, kernel, ge_context))
             throw std::runtime_error("Could not register the Ben 10 GE-to-PICA200 HLE renderer.");
+        write_boot_report("hle-registration-complete", "PSP HLE modules and GE-to-PICA200 renderer registered.", &ge_context);
         ge_context.ge_worker_active = g_ge_worker_started;
         static p3p3ds::Interpreter interpreter;
         p3p3ds::install_interpreter_fallback(&interpreter);
+        write_boot_report("interpreter-ready", "AOT function table and Allegrex interpreter fallback are ready.", &ge_context);
 
         std::uint64_t previous_vblank_ms = osGetTime();
         bool frame_open = poe_ge_c3d_begin_frame(&renderer, target) != 0;
         if (!frame_open) throw std::runtime_error("Could not begin the first PICA200 frame.");
         C3D_RenderTargetClear(target, C3D_CLEAR_ALL, kGeOutputClearColor, 0);
+        write_boot_report("first-frame-ready", "Citro3D target and first PICA200 frame are ready.", &ge_context);
                 /* GE diagnostic overlay removed; render guest scene only. */
 
         kernel.display().on_vblank = [&](const p3p3ds::hle::DisplayFramebufInfo &) {
@@ -798,7 +803,7 @@ int main() {
         std::printf("Imports: %lu\n", static_cast<unsigned long>(kernel.modules().host_imports().size()));
         std::printf("Renderer: GE HLE -> PICA200 (top screen)\n");
         std::printf("START+SELECT exits.\n\n");
-        write_boot_report("runtime-starting", "AOT/HLE/GE initialized.", &ge_context);
+        write_boot_report("runtime-starting", "AOT/HLE/GE initialized; entering PSP guest execution.", &ge_context);
         const std::uint64_t runtime_started_ticks = svcGetSystemTick();
         try { runtime.run(entry, ~0ull); }
         catch (const psprecomp::FrontierHalt &) {}
