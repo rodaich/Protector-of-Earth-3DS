@@ -306,13 +306,22 @@ void install_psp_ge_hle_renderer(p3p3ds::KernelState &kernel,
     PoeGePipelineTriangleFn sink, void *sink_user,
     PspGeHleStateCallback state_callback, void *state_user,
     p3p3ds::ge::WorkerHooks worker_hooks) {
-    if (!sink) return;
+    if (!sink) {
+        hle_checkpoint("hle-ge-renderer-no-sink", "GE renderer install skipped because triangle sink is null.");
+        return;
+    }
+    hle_checkpoint("hle-ge-renderer-cpu-constructing", "Constructing PSP GE CPU renderer.");
     auto cpu_renderer=std::make_unique<PspGeHleRenderer>(
         sink, sink_user, state_callback, state_user);
+    hle_checkpoint("hle-ge-renderer-cpu-constructed", "PSP GE CPU renderer constructed.");
     // The worker only executes the CPU GE backend. Ben10's sink now records
     // immutable draw batches; all Citro3D calls happen on the main thread.
+    hle_checkpoint("hle-ge-renderer-async-constructing", "Constructing asynchronous GE renderer and worker.");
     auto async_renderer=std::make_unique<p3p3ds::ge::AsyncRenderer>(
         std::move(cpu_renderer),2u<<20u,std::move(worker_hooks),false);
+    hle_checkpoint("hle-ge-renderer-async-constructed", "Asynchronous GE renderer constructed.");
+    hle_checkpoint("hle-ge-renderer-set-starting", "Installing asynchronous renderer into KernelState GE.");
     kernel.ge().set_renderer(std::move(async_renderer));
+    hle_checkpoint("hle-ge-renderer-set-complete", "Asynchronous renderer installed into KernelState GE.");
 }
 }
