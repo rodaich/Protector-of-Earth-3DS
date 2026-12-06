@@ -8,8 +8,15 @@
 #include <span>
 #include <cmath>
 #include <memory>
+#include <cstdio>
 namespace ben10 {
 namespace {
+void hle_checkpoint(const char *stage, const char *detail) {
+    if (FILE *file = std::fopen("sdmc:/3ds/ben10/boot-report.txt", "a")) {
+        std::fprintf(file, "stage=%s\ndetail=%s\n", stage, detail);
+        std::fclose(file);
+    }
+}
 class PspGeHleTextureCache {
 public:
     PspGeHleTextureView update(psprecomp::GuestMemory &memory,

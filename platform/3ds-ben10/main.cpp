@@ -6,6 +6,7 @@
 
 #include "psp_ge_c3d_startup.hpp"
 #include "ben10_sha256.hpp"
+#include "ge_worker_launch.hpp"
 #include "psprecomp/elf32.hpp"
 #include "psprecomp/runtime.hpp"
 #include "p3p3ds/kernel_state.hpp"
@@ -48,6 +49,19 @@ u32 __ctru_linear_heap_size = 0u;
 namespace {
 Thread g_ge_worker_thread = nullptr;
 bool g_ge_worker_started = false;
+#ifndef BEN10_GE_WORKER_MODE
+#define BEN10_GE_WORKER_MODE 1
+#endif
+ben10::GeWorkerLaunch g_ge_launch; // outlives a worker scheduled late
+struct Ctr3dsThreadPlatform {
+    bool create(void (*fn)(void *), void *arg, void *&handle) {
+        Thread thread = threadCreate(fn, arg, 96u * 1024u, 0x2Cu, 2, false);
+        handle = thread;
+        return thread != nullptr;
+    }
+    std::uint64_t now_ms() { return osGetTime(); }
+    void sleep_ms(unsigned ms) { svcSleepThread(static_cast<s64>(ms) * 1000000LL); }
+};
 constexpr const char *kRoot = "sdmc:/3ds/ben10";
 constexpr std::uint32_t kStackBase = 0x09FF0000u;
 constexpr std::uint32_t kStackSize = 0x10000u;
@@ -545,11 +559,32 @@ int main() {
     ge_context.target_height = 240;
     ge_context.depth_test = 1;
     ge_context.ge_worker_hooks.start = [](void (*entry)(void *), void *arg) {
-        // Core 2 is enabled in the CIA RSF. Homebrew/older firmware may still
-        // reject it; AsyncRenderer then keeps its synchronous fallback.
-        g_ge_worker_thread = threadCreate(entry,arg,96u*1024u,0x2Cu,2,false);
-        g_ge_worker_started = g_ge_worker_thread != nullptr;
-        return g_ge_worker_started;
+#if BEN10_GE_WORKER_MODE == 0
+        (void)entry; (void)arg;
+        write_boot_report("ge-worker-disabled", "BEN10_GE_WORKER_MODE=0: using the synchronous GE path.");
+        return false;
+#else
+        g_ge_launch.entry = entry;
+        g_ge_launch.arg = arg;
+        g_ge_launch.state.store(ben10::GeWorkerLaunch::kPending);
+        write_boot_report("ge-worker-create", "Creating the GE worker thread on core 2.");
+        Ctr3dsThreadPlatform platform;
+        void *handle = nullptr;
+        switch (ben10::start_ge_worker(platform, &g_ge_launch, handle, 500u)) {
+        case ben10::GeWorkerStart::Running:
+            g_ge_worker_thread = static_cast<Thread>(handle);
+            g_ge_worker_started = true;
+            write_boot_report("ge-worker-started", "GE worker is running on core 2.");
+            return true;
+        case ben10::GeWorkerStart::CreateFailed:
+            write_boot_report("ge-worker-fallback-sync", "Core 2 thread creation failed; using the synchronous GE path.");
+            return false;
+        case ben10::GeWorkerStart::NeverScheduled:
+            write_boot_report("ge-worker-fallback-sync", "Core 2 thread was created but did not run within 500 ms; using the synchronous GE path.");
+            return false;
+        }
+        return false;
+#endif
     };
     ge_context.ge_worker_hooks.join = [] {
         if(g_ge_worker_thread) {
