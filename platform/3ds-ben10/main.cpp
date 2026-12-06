@@ -50,7 +50,7 @@ namespace {
 Thread g_ge_worker_thread = nullptr;
 bool g_ge_worker_started = false;
 #ifndef BEN10_GE_WORKER_MODE
-#define BEN10_GE_WORKER_MODE 1
+#define BEN10_GE_WORKER_MODE 0
 #endif
 ben10::GeWorkerLaunch g_ge_launch; // outlives a worker scheduled late
 struct Ctr3dsThreadPlatform {
