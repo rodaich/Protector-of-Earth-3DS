@@ -52,7 +52,17 @@ jobs:
           command -v 7z
           command -v python3
           python3 -m pip --version
+          test -x "$DEVKITARM/bin/arm-none-eabi-gcc"
           test -x "$DEVKITARM/bin/arm-none-eabi-g++"
+          # Resolve the 3DSX packager before expensive ISO/AOT work.
+          THREEDSXTOOL="$(command -v 3dsxtool || find "$DEVKITPRO" -type f -name 3dsxtool -perm -111 -print -quit)"
+          test -n "$THREEDSXTOOL" && test -x "$THREEDSXTOOL" || {
+            echo "::error::devkitPro 3dsxtool was not found"; exit 1;
+          }
+          echo "$(dirname "$THREEDSXTOOL")" >> "$GITHUB_PATH"
+          echo "arm-none-eabi-gcc: $DEVKITARM/bin/arm-none-eabi-gcc"
+          echo "arm-none-eabi-g++: $DEVKITARM/bin/arm-none-eabi-g++"
+          echo "3dsxtool: $THREEDSXTOOL"
 
       - name: Build Project_CTR makerom and locate SMDH tooling
         run: |
