@@ -1,0 +1,96 @@
+name: Ben10 host render and runtime validation
+
+on:
+  push:
+    branches:
+      - builder/ben10-native-builder
+    paths:
+      - 'runtime/ben10/**'
+      - '3ds-test/source/**'
+      - 'tests/**'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - '.github/workflows/ben10-host-render-validation.yml'
+  pull_request:
+    branches:
+      - builder/ben10-native-builder
+  workflow_dispatch:
+  schedule:
+    - cron: '23 */6 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ben10-host-render-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout source and pinned runtime
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Run deferred-GPU VBO regression tests
+        run: |
+          python3 -m unittest discover -s tests -p 'test_poe_ge_citro3d_vbo.py' -v
+
+      - name: Configure host runtime and regression suite
+        run: |
+          cmake -S . -B build/host-validation \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DBUILD_TESTING=ON \
+            -DBEN10_BUILD_PSPRECOMP_TESTS=OFF \
+            -DBEN10_BUILD_REUSABLE_PSP_HLE=ON
+
+      - name: Compile host runtime and all registered tests
+        run: cmake --build build/host-validation --parallel 2
+
+      - name: Run complete CTest regression suite
+        run: |
+          set -o pipefail
+          mkdir -p build/host-validation/reports
+          ctest --test-dir build/host-validation --output-on-failure --no-tests=error \
+            2>&1 | tee build/host-validation/reports/ctest.log
+
+      - name: Run GE runtime and emit reference framebuffer
+        run: |
+          TEST_BIN="$(find build/host-validation -type f -name ben10_psp_ge_runtime_test -perm -111 -print -quit)"
+          test -n "$TEST_BIN"
+          "$TEST_BIN" build/host-validation/reports/ge-reference.ppm
+          test -s build/host-validation/reports/ge-reference.ppm
+          python3 - <<'PY'
+          import json, pathlib, struct
+          p=pathlib.Path("build/host-validation/reports/ge-reference.ppm")
+          data=p.read_bytes()
+          head, pixels=data.split(b"\n255\n",1)
+          magic,w,h=head.split()
+          assert magic==b"P6" and int(w)==128 and int(h)==128
+          assert len(pixels)==128*128*3
+          colored=sum(1 for i in range(0,len(pixels),3) if pixels[i:i+3] != b"\0\0\0")
+          assert colored>1000, f"Framebuffer nearly empty: {colored} pixels"
+          report={
+            "status":"PASS",
+            "test":"PSP GE display-list -> transformed multi-mesh scene -> host reference framebuffer",
+            "width":128,"height":128,"colored_pixels":colored,
+            "ppm":"ge-reference.ppm",
+            "scope":"Host software reference rasterization of a synthetic multi-mesh scene emitted by the GE runtime; not a captured Ben 10 scene and not proof of full game rendering or PICA200 hardware output."
+          }
+          pathlib.Path("build/host-validation/reports/RENDER-VALIDATION.json").write_text(json.dumps(report,indent=2)+"\n")
+          print(json.dumps(report,indent=2))
+          PY
+
+      - name: Upload host diagnostics and framebuffer even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ben10-Host-Render-Validation-${{ github.run_number }}
+          path: |
+            build/host-validation/reports/
+            build/host-validation/Testing/Temporary/LastTest.log
+          if-no-files-found: warn
+          retention-days: 30

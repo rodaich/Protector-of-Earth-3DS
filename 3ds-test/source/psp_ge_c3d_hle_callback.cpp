@@ -1,0 +1,124 @@
+#include "psp_ge_c3d_startup.hpp"
+#include "poe_ge_citro3d.h"
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+namespace ben10 {
+void psp_ge_c3d_triangle_sink(void *user,const PoeGePipelineVertex *a,const PoeGePipelineVertex *b,const PoeGePipelineVertex *c) {
+    auto *context=static_cast<PspGeC3DStartupContext *>(user);
+    if(!context || !a || !b || !c)return;
+    auto &vertices=context->building_batch.vertices;
+    vertices.push_back(*a); vertices.push_back(*b); vertices.push_back(*c);
+    ++context->triangles_emitted;
+    context->vertices_submitted+=3u;
+}
+void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
+    const p3p3ds::ge::GeRegisters &, const PoeGeState &state,
+    const PspGeHleTextureView &texture) {
+    auto *context=static_cast<PspGeC3DStartupContext *>(user);
+    if(!context)return;
+    auto &building=context->building_batch;
+    if(!building.vertices.empty()) {
+        building.sequence=context->next_batch_sequence++;
+        std::lock_guard<std::mutex> lock(context->batch_mutex);
+        context->ready_batches.push_back(std::move(building));
+        ++context->batches_published;
+        context->batch_queue_high_water=std::max<std::uint64_t>(
+            context->batch_queue_high_water,context->ready_batches.size());
+        building=PspGePreparedBatch{};
+    }
+    building.state=state;
+    if(texture.valid && texture.rgba && texture.size) {
+        building.texture_rgba.assign(texture.rgba,texture.rgba+texture.size);
+        building.texture_width=texture.width;
+        building.texture_height=texture.height;
+        building.texture_hash=texture.hash;
+    }
+    ++context->draws;
+    if(texture.valid) {
+        ++context->textured_draws;
+        if(texture.hash!=context->last_texture_hash) {
+            ++context->texture_hash_changes; context->last_texture_hash=texture.hash;
+        }
+    }
+    if(state.has_primitive && state.primitive_type<7u) ++context->primitive_draws[state.primitive_type];
+    if(state.depth_test_enabled) ++context->depth_test_draws;
+    if(state.scissor_valid) {
+        ++context->scissored_draws;
+        if(!context->has_scissor_sample) {
+            context->min_scissor_x=state.scissor_x1; context->min_scissor_y=state.scissor_y1;
+            context->max_scissor_x=state.scissor_x2; context->max_scissor_y=state.scissor_y2;
+            context->has_scissor_sample=true;
+        } else {
+            if(state.scissor_x1<context->min_scissor_x)context->min_scissor_x=state.scissor_x1;
+            if(state.scissor_y1<context->min_scissor_y)context->min_scissor_y=state.scissor_y1;
+            if(state.scissor_x2>context->max_scissor_x)context->max_scissor_x=state.scissor_x2;
+            if(state.scissor_y2>context->max_scissor_y)context->max_scissor_y=state.scissor_y2;
+        }
+    }
+    if(state.depth_range_valid) {
+        if(!context->has_depth_sample) {
+            context->min_near_z=state.near_z; context->max_far_z=state.far_z;
+            context->has_depth_sample=true;
+        } else {
+            if(state.near_z<context->min_near_z)context->min_near_z=state.near_z;
+            if(state.far_z>context->max_far_z)context->max_far_z=state.far_z;
+        }
+    }
+}
+void psp_ge_c3d_present_prepared_batches(PspGeC3DStartupContext &context) {
+    auto &building=context.building_batch;
+    if(!building.vertices.empty()) {
+        building.sequence=context.next_batch_sequence++;
+        std::lock_guard<std::mutex> lock(context.batch_mutex);
+        context.ready_batches.push_back(std::move(building));
+        ++context.batches_published;
+        context.batch_queue_high_water=std::max<std::uint64_t>(
+            context.batch_queue_high_water,context.ready_batches.size());
+        building=PspGePreparedBatch{};
+    }
+    std::deque<PspGePreparedBatch> ready;
+    {
+        std::lock_guard<std::mutex> lock(context.batch_mutex);
+        ready.swap(context.ready_batches);
+    }
+    ++context.presentation_frame_id;
+    for(auto &batch:ready) {
+        batch.presentation_frame=context.presentation_frame_id;
+        if(context.has_presented_sequence &&
+           batch.sequence!=context.last_presented_sequence+1u)
+            ++context.batch_sequence_gaps;
+        context.last_presented_sequence=batch.sequence;
+        context.has_presented_sequence=true;
+        poe_ge_c3d_set_performance_mode(context.renderer,
+            context.performance.performance_mode()?1:0);
+        poe_ge_c3d_bind_psp_texture(context.renderer,
+            batch.texture_rgba.empty()?nullptr:batch.texture_rgba.data(),
+            batch.texture_width,batch.texture_height,batch.texture_hash,
+            &batch.state,context.target_width,context.target_height,context.depth_test);
+        for(std::size_t i=0;i+2u<batch.vertices.size();i+=3u)
+            poe_ge_c3d_emit_triangle(context.renderer,&batch.vertices[i],
+                &batch.vertices[i+1u],&batch.vertices[i+2u]);
+        ++context.batches_presented;
+    }
+}
+void psp_ge_c3d_write_calibration_report(std::FILE *out,const PspGeC3DStartupContext &c) {
+    if(!out)return;
+    std::fprintf(out,"target_fps=60\nminimum_fps=30\nestimated_fps=%.2f\nlast_frame_interval_ms=%.2f\nmeasured_frames=%llu\nperformance_mode=%u\nbelow_minimum=%u\n",
+        c.performance.estimated_fps(),c.performance.last_frame_ms(),
+        (unsigned long long)c.performance.measured_frames(),c.performance.performance_mode()?1u:0u,
+        c.performance.below_minimum()?1u:0u);
+    std::fprintf(out,"draws=%llu\\ntriangles_emitted=%llu\\nvertices_submitted=%llu\\ntextured_draws=%llu\\ntexture_hash_changes=%llu\\ndepth_test_draws=%llu\\nscissored_draws=%llu\\n",
+        (unsigned long long)c.draws,(unsigned long long)c.triangles_emitted,
+        (unsigned long long)c.vertices_submitted,(unsigned long long)c.textured_draws,
+        (unsigned long long)c.texture_hash_changes,(unsigned long long)c.depth_test_draws,
+        (unsigned long long)c.scissored_draws);
+    std::fprintf(out,"prim_points=%llu\nprim_lines=%llu\nprim_line_strip=%llu\nprim_triangles=%llu\nprim_triangle_strip=%llu\nprim_triangle_fan=%llu\nprim_sprites=%llu\n",
+        (unsigned long long)c.primitive_draws[0],(unsigned long long)c.primitive_draws[1],
+        (unsigned long long)c.primitive_draws[2],(unsigned long long)c.primitive_draws[3],
+        (unsigned long long)c.primitive_draws[4],(unsigned long long)c.primitive_draws[5],
+        (unsigned long long)c.primitive_draws[6]);
+    if(c.has_scissor_sample)std::fprintf(out,"scissor_bounds=%u,%u-%u,%u\n",c.min_scissor_x,c.min_scissor_y,c.max_scissor_x,c.max_scissor_y);
+    if(c.has_depth_sample)std::fprintf(out,"near_z_min=%u\nfar_z_max=%u\n",c.min_near_z,c.max_far_z);
+}
+}

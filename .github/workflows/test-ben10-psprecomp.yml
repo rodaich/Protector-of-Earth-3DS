@@ -1,0 +1,39 @@
+name: Test pinned PSPRecomp integration
+on:
+  push:
+    branches: [main, builder/ben10-native-builder]
+    paths:
+      - 'CMakeLists.txt'
+      - 'runtime/ben10/**'
+      - 'tests/**'
+      - '.gitmodules'
+      - 'profiles/ben10/**'
+      - 'third_party/P3P3DS'
+      - '.github/workflows/test-ben10-psprecomp.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'CMakeLists.txt'
+      - 'runtime/ben10/**'
+      - 'tests/**'
+      - '.gitmodules'
+      - 'profiles/ben10/**'
+      - 'third_party/P3P3DS'
+      - '.github/workflows/test-ben10-psprecomp.yml'
+  workflow_dispatch:
+jobs:
+  framework:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: lukka/get-cmake@latest
+      - name: Configure generic PSPRecomp framework
+        run: cmake -S . -B build -DBEN10_BUILD_PSPRECOMP_TESTS=ON
+      - name: Build PSPRecomp code generator and tests
+        run: cmake --build build --target psp_recomp psprecomp_tests ben10_psp_hle_core ben10_hle_services_test ben10_allegrex_core_test ben10_psp_memory_test ben10_psp_machine_test ben10_psp_runtime_extensions_test ben10_psp_runtime_package_test ben10_psp_ge_runtime_test ben10_psp_machine_hle_bridge_test psp_ge_performance_test psprecomp_code_section_test --parallel 2
+      - name: Run PSPRecomp regression tests
+        run: |
+          ctest --test-dir build --output-on-failure
+          ctest --test-dir build/PSPRecomp --output-on-failure

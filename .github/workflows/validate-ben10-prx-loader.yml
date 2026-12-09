@@ -1,0 +1,63 @@
+name: Validate Ben 10 PSP PRX relocation against repository sample
+
+on:
+  push:
+    branches:
+      - builder/ben10-native-builder
+    paths:
+      - "tools/psp_prx_loader.py"
+      - "tools/audit_ben10_hle_coverage.py"
+      - "third_party/psp-nid-db/**"
+      - "tests/test_audit_ben10_hle_coverage.py"
+      - "tests/test_psp_prx_loader.py"
+      - ".github/workflows/validate-ben10-prx-loader.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-real-boot:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Builder branch
+        uses: actions/checkout@v4
+        with:
+          ref: builder/ben10-native-builder
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test HLE coverage audit parser
+        shell: pwsh
+        run: python -m unittest discover -s tests -p test_audit_ben10_hle_coverage.py -v
+
+      - name: Fetch BOOT.BIN sample from research branch without adding it to release
+        shell: pwsh
+        run: |
+          git fetch --no-tags --depth=1 origin rodaich-patch-1
+          python -c "import hashlib, pathlib, subprocess; data=subprocess.run(['git','show','FETCH_HEAD:BOOT.BIN'],check=True,stdout=subprocess.PIPE).stdout; digest=hashlib.sha256(data).hexdigest(); expected='054be091039b35e2418dcbf767aab1a5b4ed755d286b2184c7c7d016f0398cee'; print('BOOT.BIN bytes:',len(data),'SHA-256:',digest); assert digest==expected, 'BOOT.BIN hash differs from audited sample'; pathlib.Path(r'$env:RUNNER_TEMP\BOOT.BIN').write_bytes(data)"
+
+      - name: Apply PSP relocations to a temporary load image
+        shell: pwsh
+        run: |
+          python tools/psp_prx_loader.py "$env:RUNNER_TEMP\BOOT.BIN" --load-base 0x08804000 --out "$env:RUNNER_TEMP\ben10-relocated"
+
+      - name: Audit Ben 10 imports against reusable PSP HLE modules
+        shell: pwsh
+        run: |
+          python tools/audit_ben10_hle_coverage.py --boot "$env:RUNNER_TEMP\BOOT.BIN" --p3p3ds-root third_party/P3P3DS --nid-catalog third_party/psp-nid-db/ppsspp_niddb_combined_and_verified.xml --output "$env:RUNNER_TEMP\ben10-hle-coverage.json"
+          Get-Content "$env:RUNNER_TEMP\ben10-hle-coverage.json"
+      - name: Upload HLE coverage report only (no game binary)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ben10-hle-coverage-report
+          path: ${{ runner.temp }}/ben10-hle-coverage.json
+          if-no-files-found: error
+      - name: Verify relocation report is complete and non-empty
+        shell: pwsh
+        run: |
+          python -c "import json, pathlib; p=pathlib.Path(r'$env:RUNNER_TEMP\ben10-relocated\relocated-load-image-report.json'); r=json.loads(p.read_text()); print(json.dumps({k:r[k] for k in ('input_sha256','relocation_total','relocation_applied','relocation_unsupported','relocation_invalid','entry_point_relocated','execution_ready')},indent=2)); assert r['relocation_total']==r['relocation_applied'] and r['relocation_unsupported']==0 and r['relocation_invalid']==0; assert r['execution_ready'] is False"

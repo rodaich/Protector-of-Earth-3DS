@@ -1,0 +1,15 @@
+; GE triangle backend: incoming positions are already clip-space NDC.
+.constf one(1.0, 1.0, 1.0, 1.0)
+.alias inpos v0
+.alias inclr v1
+.alias inuv v2
+.out outpos position
+.out outclr color
+.out outtc texcoord0
+.proc main
+ mov outpos.xyz, inpos
+ mov outpos.w, one.x
+ mov outclr, inclr
+ mov outtc, inuv
+ end
+.end

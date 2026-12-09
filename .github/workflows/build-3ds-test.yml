@@ -1,13 +1,15 @@
-name: Build Nintendo 3DS test harness
+name: Build Ben 10 native game reference + diagnostic harness
 
 on:
   push:
     branches:
       - main
       - prototype/native-3ds-test-harness
+      - builder/ben10-native-builder
   pull_request:
     branches:
       - prototype/native-3ds-test-harness
+      - builder/ben10-native-builder
   workflow_dispatch:
 
 jobs:
@@ -20,9 +22,57 @@ jobs:
         run: python3 -m compileall -q tools windows-recompiler tests
       - name: Run Python tool tests
         run: python3 -m unittest discover -s tests -v
+      - name: Test PSP GE 24-bit float conversion on host
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_float_test.c 3ds-test/source/poe_ge_float.c -lm -o /tmp/poe-ge-float-test
+          /tmp/poe-ge-float-test
+      - name: Test PSP GE texture and CLUT decoder on host
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_texture_test.c 3ds-test/source/poe_ge_texture.c -o /tmp/poe-ge-texture-test
+          /tmp/poe-ge-texture-test
+      - name: Test PSP GE morph target blending on host
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_morph_test.c 3ds-test/source/poe_ge_morph.c -lm -o /tmp/poe-ge-morph-test
+          /tmp/poe-ge-morph-test
+      - name: Test PSP GE CPU geometry pipeline on host
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_pipeline_test.c 3ds-test/source/poe_ge_pipeline.c 3ds-test/source/poe_ge_state.c 3ds-test/source/poe_ge_address.c 3ds-test/source/poe_ge_vertex.c 3ds-test/source/poe_ge_primitive.c 3ds-test/source/poe_ge_transform.c 3ds-test/source/poe_psp_gum.c 3ds-test/source/poe_ge_float.c 3ds-test/source/poe_ge_matrix.c -lm -o /tmp/poe-ge-pipeline-test
+          /tmp/poe-ge-pipeline-test
+      - name: Test PSP GE matrix state (WORLD/VIEW/PROJ/TGEN/BONES) on host
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_matrix_test.c 3ds-test/source/poe_ge_matrix.c 3ds-test/source/poe_ge_float.c 3ds-test/source/poe_psp_gum.c -lm -o /tmp/poe-ge-matrix-test
+          /tmp/poe-ge-matrix-test
+      - name: Test PSP GE register state on host
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_state_test.c 3ds-test/source/poe_ge_state.c 3ds-test/source/poe_ge_address.c 3ds-test/source/poe_ge_vertex.c 3ds-test/source/poe_ge_float.c 3ds-test/source/poe_ge_matrix.c 3ds-test/source/poe_psp_gum.c -lm -o /tmp/poe-ge-state-test
+          /tmp/poe-ge-state-test
+      - name: Test bounded PSP GE command decoder on host
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_audit_test.c 3ds-test/source/poe_ge.c -o /tmp/poe-ge-audit-test
+          /tmp/poe-ge-audit-test
+      - name: Test PSP GE BASE OFFSET and ORIGIN address resolution on host
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_address_test.c 3ds-test/source/poe_ge_address.c -o /tmp/poe-ge-address-test
+          /tmp/poe-ge-address-test
+      - name: Test bounded PSP GE display-list executor on host
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_exec_test.c 3ds-test/source/poe_ge_exec.c 3ds-test/source/poe_ge_address.c 3ds-test/source/poe_ge_state.c 3ds-test/source/poe_ge_vertex.c 3ds-test/source/poe_ge_float.c 3ds-test/source/poe_ge_matrix.c 3ds-test/source/poe_psp_gum.c 3ds-test/source/poe_ge_pipeline.c 3ds-test/source/poe_ge_primitive.c 3ds-test/source/poe_ge_transform.c -lm -o /tmp/poe-ge-exec-test
+          /tmp/poe-ge-exec-test
+      - name: Test bounded PSP GE vertex decoder on host
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_vertex_test.c 3ds-test/source/poe_ge_vertex.c -o /tmp/poe-ge-vertex-test
+          /tmp/poe-ge-vertex-test
+      - name: Test PSP GE triangle primitive assembly on host
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_primitive_test.c 3ds-test/source/poe_ge_primitive.c -o /tmp/poe-ge-primitive-test
+          /tmp/poe-ge-primitive-test
+      - name: Test PSP GE clip-space and viewport transform on host
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/poe_ge_transform_test.c 3ds-test/source/poe_ge_transform.c 3ds-test/source/poe_psp_gum.c 3ds-test/source/poe_ge_float.c -lm -o /tmp/poe-ge-transform-test
+          /tmp/poe-ge-transform-test
       - name: Test PSP GUM compatibility math on host
         run: |
-          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/psp_gum_test.c 3ds-test/source/poe_psp_gum.c -lm -o /tmp/psp-gum-test
+          gcc -std=c11 -Wall -Wextra -Werror -I3ds-test/source tests/psp_gum_test.c 3ds-test/source/poe_psp_gum.c 3ds-test/source/poe_ge_float.c -lm -o /tmp/psp-gum-test
           /tmp/psp-gum-test
 
   rebuild-committed-r4-assets:
@@ -40,13 +90,155 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  build:
+  build-native-runner:
     runs-on: ubuntu-latest
     container:
       image: devkitpro/devkitarm:latest
     steps:
-      - name: Check out repository
+      - name: Check out repository and pinned PSP runtime
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install Nintendo 3DS development libraries
+        run: dkp-pacman -S --needed --noconfirm 3ds-dev
+      - name: Build host PSPRecomp code generator
+        run: |
+          cmake -S . -B build/host -DBUILD_TESTING=OFF -DBEN10_BUILD_PSPRECOMP_TESTS=OFF -DBEN10_BUILD_REUSABLE_PSP_HLE=OFF
+          cmake --build build/host --target psp_recomp --parallel 2
+      - name: Generate AOT from the pinned reference BOOT.BIN (CI only)
+        run: |
+          git config --global --add safe.directory "$PWD"
+          git fetch --no-tags --depth=1 origin rodaich-patch-1
+          git show FETCH_HEAD:BOOT.BIN > "$RUNNER_TEMP/BOOT.BIN"
+          echo "054be091039b35e2418dcbf767aab1a5b4ed755d286b2184c7c7d016f0398cee  $RUNNER_TEMP/BOOT.BIN" | sha256sum -c -
+          PSP_RECOMP="$(find build/host -type f -name psp_recomp -perm -111 | head -n 1)"
+          test -n "$PSP_RECOMP"
+          "$PSP_RECOMP" "$RUNNER_TEMP/BOOT.BIN" --auto "$PWD/build/ben10-aot" 0x08804000 16384 --no-transfer-records
+          test -s build/ben10-aot/generated_registry.cpp
+          test -s build/ben10-aot/generated_units.hpp
+          test "$(find build/ben10-aot -maxdepth 1 -name 'generated_unit_*.cpp' | wc -l)" -gt 0
+      - name: Audit exact AOT instructions that remain runtime traps
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, sys
+          sys.path.insert(0, str(pathlib.Path("windows-recompiler").resolve()))
+          from ben10_builder import audit_aot_unsupported
+          report = audit_aot_unsupported(pathlib.Path("build/ben10-aot"), sample_limit=4096)
+          output = pathlib.Path("build/ben10-aot/unsupported-instruction-audit.json")
+          output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+          summary = {
+              "status": report["status"],
+              "unsupported_instruction_count": report["unsupported_instruction_count"],
+              "actionable_unsupported_candidate_count": report["actionable_unsupported_candidate_count"],
+              "likely_embedded_data_count": report["likely_embedded_data_count"],
+              "unlowered_vfpu_instruction_count": report["unlowered_vfpu_instruction_count"],
+              "actionable_unlowered_vfpu_candidate_count": report["actionable_unlowered_vfpu_candidate_count"],
+              "unsupported_mnemonic_frequency": report["unsupported_mnemonic_frequency"],
+              "report": str(output),
+          }
+          print(json.dumps(summary, indent=2))
+          if report["likely_embedded_data_count"] != 0:
+              raise SystemExit("Section-aware analysis regressed: embedded-data traps returned")
+          if report["actionable_unlowered_vfpu_candidate_count"] != 0:
+              raise SystemExit("Unlowered actionable VFPU/COP2 candidates returned in reference BOOT.BIN")
+          if report["actionable_unsupported_candidate_count"] > 32:
+              raise SystemExit("Actionable unsupported AOT candidate count regressed above 32")
+          PY
+      - name: Upload exact AOT unsupported-instruction audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ben10-AOT-Unsupported-Instruction-Audit
+          path: build/ben10-aot/unsupported-instruction-audit.json
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Compile and link reference Ben 10 AOT with ARM11 runtime and Citro3D
+        run: |
+          cmake -S platform/3ds-ben10 -B build/ben10-native -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake -DBEN10_AOT_DIR=$PWD/build/ben10-aot -DBEN10_EXPECTED_BOOT_SHA256=054be091039b35e2418dcbf767aab1a5b4ed755d286b2184c7c7d016f0398cee -DBEN10_LOAD_BASE=0x08804000 -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/ben10-native --target ben10_native_3dsx --parallel 2
+      - name: Confirm native 3DSX, ELF, and SMDH exist
+        run: |
+          test -s build/ben10-native/Ben10-Protector-of-Earth.3dsx
+          test -s build/ben10-native/Ben10-Protector-of-Earth.elf
+          test -s build/ben10-native/ben10.smdh
+          wc -c build/ben10-native/Ben10-Protector-of-Earth.3dsx build/ben10-native/Ben10-Protector-of-Earth.elf build/ben10-native/ben10.smdh
+      - name: Upload native reference BOOT.BIN build (not a user ISO build)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ben10-Protector-of-Earth-reference-BOOTBIN-native-3DSX
+          path: |
+            build/ben10-native/Ben10-Protector-of-Earth.3dsx
+            build/ben10-native/Ben10-Protector-of-Earth.elf
+            build/ben10-native/ben10.smdh
+            build/ben10-aot/unsupported-instruction-audit.json
+          if-no-files-found: error
+          retention-days: 14
+
+  azahar-reference-smoke:
+    needs: build-native-runner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Ben10-Protector-of-Earth-reference-BOOTBIN-native-3DSX
+          path: reference
+      - name: Install virtual display and software graphics
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth mesa-utils libgl1-mesa-dri libxcb-cursor0 xdotool imagemagick
+      - name: Fetch pinned Azahar release
+        run: |
+          curl --fail --location --retry 3 https://github.com/azahar-emu/azahar/releases/download/2127.1/azahar.AppImage -o azahar.AppImage
+          chmod +x azahar.AppImage
+          ./azahar.AppImage --appimage-extract > /dev/null
+      - name: Prepare SD directory for a locally supplied ISO
+        run: |
+          mkdir -p "$PWD/azahar-data/azahar-emu/sdmc/3ds/ben10"
+          mkdir -p "$PWD/azahar-data/azahar/sdmc/3ds/ben10"
+          mkdir -p "$PWD/azahar-data/citra-emu/sdmc/3ds/ben10"
+          # The reference smoke is intentionally separate from full ISO validation.
+      - name: Launch reference ARM11 executable and capture evidence
+        run: |
+          mkdir -p evidence
+          ROM="$(find reference -name '*.3dsx' -type f -print -quit)"
+          test -n "$ROM"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          export QT_QPA_PLATFORM=xcb
+          export XDG_DATA_HOME="$PWD/azahar-data"
+          export XDG_CONFIG_HOME="$PWD/azahar-config"
+          xvfb-run -a -s '-screen 0 1280x800x24' bash -c '
+            "$PWD/squashfs-root/AppRun" "$1" > evidence/emulator-console.log 2>&1 &
+            pid=$!
+            trap "kill $pid 2>/dev/null || true" EXIT
+            sleep 30
+            import -window root evidence/screen.png || true
+            xdotool search --onlyvisible --name ".*" getwindowname %@ > evidence/windows.txt || true
+            kill -0 "$pid"
+          ' _ "$PWD/$ROM"
+      - name: Collect emulator logs
+        if: always()
+        run: |
+          mkdir -p evidence
+          find azahar-data azahar-config -type f -name '*.log' -exec cp --backup=numbered {} evidence/ \; 2>/dev/null || true
+          find azahar-data -type f -name 'boot-report.txt' -exec cp {} evidence/boot-report.txt \\; 2>/dev/null || true
+          echo 'Reference smoke only: no user ISO supplied; process survival is not proof of game boot.' > evidence/scope.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Ben10-Azahar-reference-smoke
+          path: evidence/
+          if-no-files-found: error
+
+  build-diagnostic-harness:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:latest
+    steps:
+      - name: Check out repository and pinned PSP runtime
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Install Nintendo 3DS development libraries
         run: dkp-pacman -S --needed --noconfirm 3ds-dev
       - name: Compile 3DSX and ELF
@@ -54,7 +246,7 @@ jobs:
       - name: Upload test executables
         uses: actions/upload-artifact@v4
         with:
-          name: ben10-3ds-gameplay-prototype
+          name: Ben10-Diagnostic-Harness-NOT-GAME
           path: |
             3ds-test/ben10_3ds_game.3dsx
             3ds-test/ben10_3ds_game.elf
