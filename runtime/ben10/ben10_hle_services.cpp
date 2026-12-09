@@ -119,6 +119,9 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
     // from the PSP display wait path at the VBlank boundary.
     constexpr std::uint32_t kUnknownSubInterrupt = 0x8002013Au; // SCE_KERNEL_ERROR_NOTFOUND
     auto &sub_table = g_sub_interrupts[&kernel];
+    // A fresh registration must not inherit callbacks from a prior guest
+    // whose KernelState occupied the same host address.
+    sub_table = SubInterruptTable{};
 
     // Override the reusable display waits so registered PSP VBlank subinterrupt
     // handlers execute as guest callbacks before the waiting thread is resumed.
