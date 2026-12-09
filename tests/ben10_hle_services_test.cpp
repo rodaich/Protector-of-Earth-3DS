@@ -510,6 +510,15 @@ int main() {
     assert(ctx.gpr[2] == 0x800201A1u);
     assert(!runtime.stopped());
 
+    // Reinitializing the HLE service table must discard old guest callbacks.
+    ben10::register_extra_psp_hle_services(runtime, kernel);
+    ctx = {};
+    ctx.gpr[4] = 30u;
+    ctx.gpr[5] = 0u;
+    runtime.invoke_import("InterruptManager", 0xFB8E22ECu, ctx);
+    assert(ctx.gpr[2] == 0x8002013Au);
+    assert(!runtime.stopped());
+
     // sceKernelExitGame must stop the guest with a diagnostic reason.
     ctx = {};
     runtime.invoke_import("LoadExecForUser", 0x05572A5Fu, ctx);
