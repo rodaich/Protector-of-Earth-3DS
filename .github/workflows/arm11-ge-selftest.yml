@@ -1,0 +1,112 @@
+name: ARM11 GE and PICA200 synthetic self-test
+
+on:
+  push:
+    branches:
+      - diagnostics/arm11-ge-selftest
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile-arm11:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: dkp-pacman -S --needed --noconfirm 3ds-dev
+      - name: Cross-compile existing synthetic GE unit tests and native frame fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/arm11-ge-selftest
+          build=build/arm11-ge-selftest
+          cc="$DEVKITARM/bin/arm-none-eabi-gcc"
+          arch=(-march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft)
+          flags=(-std=c11 -O2 -g -Wall -Wextra -UNDEBUG -mword-relocations -ffunction-sections -I3ds-test/source -I"$DEVKITPRO/libctru/include")
+          for test in exec pipeline texture morph transform; do
+            "$cc" "${arch[@]}" "${flags[@]}" -Dmain=ge_${test}_test -c "tests/poe_ge_${test}_test.c" -o "$build/test_$test.o"
+          done
+          for src in exec address state vertex float matrix pipeline primitive transform texture morph; do
+            "$cc" "${arch[@]}" "${flags[@]}" -c "3ds-test/source/poe_ge_$src.c" -o "$build/ge_$src.o"
+          done
+          "$cc" "${arch[@]}" "${flags[@]}" -c 3ds-test/source/poe_psp_gum.c -o "$build/ge_gum.o"
+          "$cc" "${arch[@]}" "${flags[@]}" -c tests/arm11_ge_selftest.c -o "$build/main.o"
+          "$cc" "${arch[@]}" -specs=3dsx.specs -Wl,--gc-sections -o "$build/selftest.elf" "$build/"*.o -L"$DEVKITPRO/libctru/lib" -lcitro3d -lctru -lm
+          3dsxtool "$build/selftest.elf" "$build/selftest.3dsx"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ARM11-GE-Synthetic-Selftest
+          path: build/arm11-ge-selftest/selftest.3dsx
+          if-no-files-found: error
+
+  azahar:
+    needs: compile-arm11
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ARM11-GE-Synthetic-Selftest
+          path: fixture
+      - name: Install runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth mesa-utils libgl1-mesa-dri libopengl0 libjack-jackd2-0 libpulse0 libasound2t64 libpipewire-0.3-0t64 libxcb-cursor0 xdotool imagemagick python3-pil
+      - name: Extract pinned Azahar release
+        run: |
+          curl --fail --location --retry 3 https://github.com/azahar-emu/azahar/releases/download/2127.1/azahar.AppImage -o azahar.AppImage
+          chmod +x azahar.AppImage
+          ./azahar.AppImage --appimage-extract > /dev/null
+      - name: Execute synthetic ARM11 tests and capture GPU output
+        run: |
+          mkdir -p evidence azahar-data/azahar-emu/sdmc/3ds/arm11-ge-selftest azahar-config
+          export LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb
+          export XDG_DATA_HOME="$PWD/azahar-data" XDG_CONFIG_HOME="$PWD/azahar-config"
+          xvfb-run -a -s '-screen 0 1280x800x24' bash -c '
+            set -eu
+            "$PWD/squashfs-root/AppRun" "$PWD/fixture/selftest.3dsx" > evidence/emulator-console.log 2>&1 &
+            pid=$!
+            trap "kill $pid 2>/dev/null || true; wait $pid 2>/dev/null || true" EXIT
+            report="$XDG_DATA_HOME/azahar-emu/sdmc/3ds/arm11-ge-selftest/report.txt"
+            for i in $(seq 1 90); do
+              if [ -f "$report" ] && grep -Fq "stage=frames-presented detail=120" "$report"; then
+                break
+              fi
+              if ! kill -0 "$pid" 2>/dev/null; then break; fi
+              sleep 1
+            done
+            import -window root evidence/screen.png || true
+            test -s "$report"
+            cp "$report" evidence/report.txt
+            for name in exec pipeline texture morph transform; do
+              grep -Fxq "stage=passed detail=ge-$name" "$report"
+            done
+            grep -Fxq "stage=frames-presented detail=120" "$report"
+          '
+      - name: Verify visible green GPU frame instead of trusting counters alone
+        run: |
+          /usr/bin/python3 - <<'PY'
+          from PIL import Image
+          im = Image.open("evidence/screen.png").convert("RGB")
+          green = sum(g > 100 and g > r + 45 and g > b + 35 for r, g, b in im.getdata())
+          print("Green GPU output pixels:", green)
+          if green < 2000:
+              raise SystemExit("Expected synthetic green GPU frame is absent")
+          PY
+      - name: Collect diagnostics
+        if: always()
+        run: |
+          mkdir -p evidence
+          report=azahar-data/azahar-emu/sdmc/3ds/arm11-ge-selftest/report.txt
+          if [ -f "$report" ]; then cp "$report" evidence/report.txt; cat "$report"; fi
+          if [ -f evidence/emulator-console.log ]; then tail -n 100 evidence/emulator-console.log; fi
+          find azahar-data -type f -name '*.log' -exec cp --backup=numbered {} evidence/ \; 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ARM11-GE-Azahar-Evidence
+          path: evidence/
+          if-no-files-found: error
