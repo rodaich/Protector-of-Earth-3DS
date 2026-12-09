@@ -222,6 +222,11 @@ jobs:
           echo "CIA_OUTPUT=$CIA" >> "$GITHUB_ENV"
           ls -lh "$THREE_DSX" "$CIA" "$ELF" "$SMDH_OUTPUT"
 
+      - name: Record local ISO boot validation instructions
+        run: |
+          mkdir -p build/user-iso-report
+          printf '%s\n' 'Use Azahar 2127.1 with New 3DS enabled.' 'Place your authorized matching ISO in the emulator SD directory at 3ds/ben10/ULUS10307.iso.' 'Open Ben10-Protector-of-Earth.3dsx directly.' 'Collect 3ds/ben10/boot-report.txt from the SD directory.' > build/user-iso-report/AZAHAR-BOOT.txt
+
       - name: Write complete build diagnostic
         if: always()
         run: |
@@ -256,6 +261,7 @@ jobs:
             build/user-iso-native/banner-source-report.json
             build/user-iso-native/**/*.cia
             build/user-iso-report/USER-ISO-BUILD-DIAGNOSTIC.json
+            build/user-iso-report/AZAHAR-BOOT.txt
           if-no-files-found: warn
           retention-days: 14
 
