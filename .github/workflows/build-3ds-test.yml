@@ -174,6 +174,55 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  azahar-reference-smoke:
+    needs: build-native-runner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Ben10-Protector-of-Earth-reference-BOOTBIN-native-3DSX
+          path: reference
+      - name: Install virtual display and software graphics
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth mesa-utils libgl1-mesa-dri libxcb-cursor0 xdotool imagemagick
+      - name: Fetch pinned Azahar release
+        run: |
+          curl --fail --location --retry 3 https://github.com/azahar-emu/azahar/releases/download/2127.1/azahar.AppImage -o azahar.AppImage
+          chmod +x azahar.AppImage
+          ./azahar.AppImage --appimage-extract > /dev/null
+      - name: Launch reference ARM11 executable and capture evidence
+        run: |
+          mkdir -p evidence
+          ROM="$(find reference -name '*.3dsx' -type f -print -quit)"
+          test -n "$ROM"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          export QT_QPA_PLATFORM=xcb
+          export XDG_DATA_HOME="$PWD/azahar-data"
+          export XDG_CONFIG_HOME="$PWD/azahar-config"
+          xvfb-run -a -s '-screen 0 1280x800x24' bash -c '
+            "$PWD/squashfs-root/AppRun" "$1" > evidence/emulator-console.log 2>&1 &
+            pid=$!
+            trap "kill $pid 2>/dev/null || true" EXIT
+            sleep 30
+            import -window root evidence/screen.png || true
+            xdotool search --onlyvisible --name ".*" getwindowname %@ > evidence/windows.txt || true
+            kill -0 "$pid"
+          ' _ "$PWD/$ROM"
+      - name: Collect emulator logs
+        if: always()
+        run: |
+          mkdir -p evidence
+          find azahar-data azahar-config -type f -name '*.log' -exec cp --backup=numbered {} evidence/ \; 2>/dev/null || true
+          echo 'Reference smoke only: no user ISO supplied; process survival is not proof of game boot.' > evidence/scope.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Ben10-Azahar-reference-smoke
+          path: evidence/
+          if-no-files-found: error
+
   build-diagnostic-harness:
     runs-on: ubuntu-latest
     container:
