@@ -1,0 +1,91 @@
+name: Isolated Azahar ARM11 startup diagnostic
+
+on:
+  push:
+    branches:
+      - diagnostics/azahar-smoke
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  azahar-reference-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Ben10-Protector-of-Earth-reference-BOOTBIN-native-3DSX
+          path: reference
+          run-id: 48430193181
+          github-token: ${{ github.token }}
+      - name: Install virtual display and software graphics
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth mesa-utils libgl1-mesa-dri libopengl0 libxcb-cursor0 xdotool imagemagick
+      - name: Fetch pinned Azahar release
+        run: |
+          curl --fail --location --retry 3 https://github.com/azahar-emu/azahar/releases/download/2127.1/azahar.AppImage -o azahar.AppImage
+          chmod +x azahar.AppImage
+          ./azahar.AppImage --appimage-extract > /dev/null
+      - name: Prepare SD directory for a locally supplied ISO
+        run: |
+          mkdir -p "$PWD/azahar-data/azahar-emu/sdmc/3ds/ben10"
+          mkdir -p "$PWD/azahar-data/azahar/sdmc/3ds/ben10"
+          mkdir -p "$PWD/azahar-data/citra-emu/sdmc/3ds/ben10"
+          mkdir -p "$PWD/azahar-config"
+          # The reference smoke is intentionally separate from full ISO validation.
+      - name: Launch reference ARM11 executable and capture evidence
+        run: |
+          mkdir -p evidence
+          ROM="$(find reference -name '*.3dsx' -type f -print -quit)"
+          test -n "$ROM"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          export QT_QPA_PLATFORM=xcb
+          export XDG_DATA_HOME="$PWD/azahar-data"
+          export XDG_CONFIG_HOME="$PWD/azahar-config"
+          xvfb-run -a -s '-screen 0 1280x800x24' bash -c '
+            "$PWD/squashfs-root/AppRun" "$1" > evidence/emulator-console.log 2>&1 &
+            pid=$!
+            trap "kill $pid 2>/dev/null || true" EXIT
+            # Wait for actual ARM11 execution, not just an open GUI.
+            for attempt in $(seq 1 60); do
+              if ! kill -0 "$pid" 2>/dev/null; then
+                wait "$pid" || true
+                break
+              fi
+              report="$(find azahar-data -type f -name boot-report.txt -print -quit)"
+              if [ -n "$report" ] && grep -Fq "stage=sd-scan" "$report"; then
+                break
+              fi
+              sleep 1
+            done
+            import -window root evidence/screen.png || true
+            xdotool search --onlyvisible --name ".*" getwindowname %@ > evidence/windows.txt || true
+            report="$(find azahar-data -type f -name boot-report.txt -print -quit)"
+            test -n "$report"
+            grep -Fq "stage=startup" "$report"
+            grep -Fq "stage=sd-scan" "$report"
+          ' _ "$PWD/$ROM"
+      - name: Collect emulator logs
+        if: always()
+        run: |
+          mkdir -p evidence
+          find azahar-data azahar-config -type f -name '*.log' -exec cp --backup=numbered {} evidence/ \; 2>/dev/null || true
+          find azahar-data -type f -name 'boot-report.txt' -exec cp {} evidence/boot-report.txt \; 2>/dev/null || true
+          echo 'Reference smoke only: checks ARM11 startup and SD scan, not gameplay or ISO boot.' > evidence/scope.txt
+          for f in evidence/emulator-console.log evidence/boot-report.txt evidence/windows.txt; do
+            if [ -f "$f" ]; then
+              echo "=== $f ==="
+              tail -n 150 "$f"
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Ben10-Azahar-reference-smoke
+          path: evidence/
+          if-no-files-found: error
+
