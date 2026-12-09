@@ -24,12 +24,13 @@ jobs:
       - name: Install virtual display and software graphics
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth mesa-utils libgl1-mesa-dri libopengl0 libxcb-cursor0 xdotool imagemagick
+          sudo apt-get install -y xvfb xauth mesa-utils libgl1-mesa-dri libopengl0 libjack-jackd2-0 libpulse0 libasound2t64 libxcb-cursor0 xdotool imagemagick
       - name: Fetch pinned Azahar release
         run: |
           curl --fail --location --retry 3 https://github.com/azahar-emu/azahar/releases/download/2127.1/azahar.AppImage -o azahar.AppImage
           chmod +x azahar.AppImage
           ./azahar.AppImage --appimage-extract > /dev/null
+          LD_LIBRARY_PATH="$PWD/squashfs-root/usr/lib:$PWD/squashfs-root/usr/lib/x86_64-linux-gnu:$PWD/squashfs-root/lib" ldd squashfs-root/AppRun.wrapped | tee azahar-dependencies.txt
       - name: Prepare SD directory for a locally supplied ISO
         run: |
           mkdir -p "$PWD/azahar-data/azahar-emu/sdmc/3ds/ben10"
@@ -47,6 +48,7 @@ jobs:
           export XDG_DATA_HOME="$PWD/azahar-data"
           export XDG_CONFIG_HOME="$PWD/azahar-config"
           xvfb-run -a -s '-screen 0 1280x800x24' bash -c '
+            set -eu
             "$PWD/squashfs-root/AppRun" "$1" > evidence/emulator-console.log 2>&1 &
             pid=$!
             trap "kill $pid 2>/dev/null || true" EXIT
@@ -73,6 +75,7 @@ jobs:
         if: always()
         run: |
           mkdir -p evidence
+          cp azahar-dependencies.txt evidence/ 2>/dev/null || true
           find azahar-data azahar-config -type f -name '*.log' -exec cp --backup=numbered {} evidence/ \; 2>/dev/null || true
           find azahar-data -type f -name 'boot-report.txt' -exec cp {} evidence/boot-report.txt \; 2>/dev/null || true
           echo 'Reference smoke only: checks ARM11 startup and SD scan, not gameplay or ISO boot.' > evidence/scope.txt
