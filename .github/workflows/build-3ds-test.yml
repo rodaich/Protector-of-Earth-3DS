@@ -192,6 +192,12 @@ jobs:
           curl --fail --location --retry 3 https://github.com/azahar-emu/azahar/releases/download/2127.1/azahar.AppImage -o azahar.AppImage
           chmod +x azahar.AppImage
           ./azahar.AppImage --appimage-extract > /dev/null
+      - name: Prepare SD directory for a locally supplied ISO
+        run: |
+          mkdir -p "$PWD/azahar-data/azahar-emu/sdmc/3ds/ben10"
+          mkdir -p "$PWD/azahar-data/azahar/sdmc/3ds/ben10"
+          mkdir -p "$PWD/azahar-data/citra-emu/sdmc/3ds/ben10"
+          # The reference smoke is intentionally separate from full ISO validation.
       - name: Launch reference ARM11 executable and capture evidence
         run: |
           mkdir -p evidence
@@ -215,6 +221,7 @@ jobs:
         run: |
           mkdir -p evidence
           find azahar-data azahar-config -type f -name '*.log' -exec cp --backup=numbered {} evidence/ \; 2>/dev/null || true
+          find azahar-data -type f -name 'boot-report.txt' -exec cp {} evidence/boot-report.txt \\; 2>/dev/null || true
           echo 'Reference smoke only: no user ISO supplied; process survival is not proof of game boot.' > evidence/scope.txt
       - uses: actions/upload-artifact@v4
         if: always()
