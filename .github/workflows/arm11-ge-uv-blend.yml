@@ -24,7 +24,7 @@ jobs:
           fetch-depth: 0
       - name: Restore only the previous texture transform for the control build
         if: matrix.variant == 'legacy'
-        run: git show 79e1873cccefd3329b7b5f7a70f165a1341c85:3ds-test/source/poe_ge_citro3d.c > 3ds-test/source/poe_ge_citro3d.c
+        run: git -c safe.directory="$PWD" show 79e1873cccefd3329b7b5f7a70f165a1341c85:3ds-test/source/poe_ge_citro3d.c > 3ds-test/source/poe_ge_citro3d.c
       - run: dkp-pacman -S --needed --noconfirm 3ds-dev
       - name: Cross-compile only the synthetic GE UV blend regression
         shell: bash
