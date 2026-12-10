@@ -306,7 +306,7 @@ void decode_psp_ge_hle_state(const p3p3ds::ge::GeRegisters &g, PoeGeState &s) {
     s.texture_pixel_format=g.reg[0xC3]&0xFFFFFFu;
     s.texture_filter=g.reg[0xC6]&0xFFFFFFu;
     s.texture_wrap=g.reg[0xC7]&0xFFFFFFu;
-    s.texture_env_color=g.reg[0xC8]&0xFFFFFFu;
+    s.texture_env_color=g.reg[0xCA]&0xFFFFFFu;
     s.texture_function=g.reg[0xC9]&0xFFFFFFu;
     s.has_clut_base=s.has_clut_buffer_width=s.has_clut_load=s.has_clut_format=1;
     s.has_texture_map_mode=s.has_texture_pixel_format=s.has_texture_filter=1;
