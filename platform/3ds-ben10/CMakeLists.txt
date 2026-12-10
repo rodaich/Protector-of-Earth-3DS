@@ -51,6 +51,7 @@ set(BEN10_P3P3DS_ROOT "${BEN10_ROOT}/third_party/P3P3DS")
 if(NOT EXISTS "${BEN10_P3P3DS_ROOT}/cmake/p3p3ds_sources.cmake")
   message(FATAL_ERROR "Pinned P3P3DS submodule is missing; initialize submodules recursively.")
 endif()
+include("${BEN10_ROOT}/cmake/apply_psp_thread_lifecycle_patch.cmake")
 include("${BEN10_P3P3DS_ROOT}/cmake/p3p3ds_sources.cmake")
 set(BEN10_CORE_SOURCES ${P3P3DS_CORE_SOURCES})
 list(REMOVE_ITEM BEN10_CORE_SOURCES
@@ -304,4 +305,14 @@ if(BEN10_BUILD_UMD_UTILITY_SELFTEST)
   ctr_generate_smdh(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/umd-utility.smdh"
     NAME "PSP UMD utility test" DESCRIPTION "Synthetic ARM11 regression" AUTHOR "Runtime diagnostics")
   ctr_create_3dsx(arm11_umd_utility SMDH "${CMAKE_CURRENT_BINARY_DIR}/umd-utility.smdh" OUTPUT "umd-utility.3dsx")
+endif()
+
+# Generic thread scheduler and ABI regression without game code.
+option(BEN10_BUILD_THREAD_SELFTEST "Build synthetic thread lifecycle selftest" OFF)
+if(BEN10_BUILD_THREAD_SELFTEST)
+  add_executable(arm11_thread_lifecycle "${BEN10_ROOT}/tests/arm11_thread_lifecycle.cpp")
+  target_link_libraries(arm11_thread_lifecycle PRIVATE ben10_hle ben10_psp_core ben10_ge_cpu ctru m)
+  ctr_generate_smdh(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/thread-lifecycle.smdh"
+    NAME "PSP thread lifecycle test" DESCRIPTION "Synthetic ARM11 regression" AUTHOR "Runtime diagnostics")
+  ctr_create_3dsx(arm11_thread_lifecycle SMDH "${CMAKE_CURRENT_BINARY_DIR}/thread-lifecycle.smdh" OUTPUT "thread-lifecycle.3dsx")
 endif()
