@@ -1,0 +1,113 @@
+name: Azahar inspect runtime imports
+
+on:
+  push:
+    branches:
+      - diagnostics/azahar-import-loop
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  boot-existing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve already-built executable (no recompilation)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p native
+          curl --fail --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/16349515456/zip" -o native.zip
+          unzip -q native.zip -d native
+          ROM="$(find native -type f -name '*.3dsx' -print -quit)"
+          test -s "$ROM"
+          echo "ROM=$PWD/$ROM" >> "$GITHUB_ENV"
+          ELF="$(find native -type f -name 'Ben10-Protector-of-Earth.elf' -print -quit)"
+          test -s "$ELF"
+          echo "ELF=$PWD/$ELF" >> "$GITHUB_ENV"
+      - name: Install Azahar runtime and ISO archive reader
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth mesa-utils libgl1-mesa-dri libopengl0 libjack-jackd2-0 libpulse0 libasound2t64 libpipewire-0.3-0t64 libxcb-cursor0 imagemagick xdotool p7zip-full gdb-multiarch
+      - name: Fetch pinned Azahar release
+        run: |
+          curl --fail --location --retry 3 https://github.com/azahar-emu/azahar/releases/download/2127.1/azahar.AppImage -o azahar.AppImage
+          chmod +x azahar.AppImage
+          ./azahar.AppImage --appimage-extract >/dev/null
+      - name: Mount the copy supplied by the repository owner for local testing only
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p input/parts input/extracted azahar-data/azahar-emu/sdmc/3ds/ben10 azahar-config
+          export BASE=https://raw.githubusercontent.com/rodaich/beniso/main
+          seq -f "%03g" 1 18 | xargs -P 4 -I '{}' bash -c '
+            set -e
+            p="ULUS10307.7z.$1"
+            curl --fail --location --retry 4 --retry-all-errors --connect-timeout 30 --output "input/parts/$p" "$BASE/$p"
+            test -s "input/parts/$p"
+          ' _ '{}'
+          cat input/parts/ULUS10307.7z.* > input/owner-supplied.7z
+          7z x input/owner-supplied.7z -o"input/extracted" -y >/dev/null
+          ISO="$(find input/extracted -type f -iname '*.iso' -print -quit)"
+          test -s "$ISO"
+          mv "$ISO" azahar-data/azahar-emu/sdmc/3ds/ben10/owner-supplied.iso
+          rm -rf input
+          # No ISO, extracted assets, or generated game code are uploaded.
+      - name: Inspect runtime imports
+        shell: bash
+        run: |
+          mkdir -p evidence
+          export LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb
+          export XDG_DATA_HOME="$PWD/azahar-data" XDG_CONFIG_HOME="$PWD/azahar-config"
+          timeout --kill-after=5s 300s xvfb-run -a -s '-screen 0 1280x800x24' bash -c '
+            set -eu
+            "$PWD/squashfs-root/AppRun" -g 24689 "$ROM" > evidence/emulator-console.log 2>&1 &
+            pid=$!
+            trap "kill $pid 2>/dev/null || true; sleep 1; kill -KILL $pid 2>/dev/null || true" EXIT
+            for n in $(seq 1 30); do
+              if ss -lnt | grep -q ":24689 "; then break; fi
+              kill -0 "$pid"
+              sleep 1
+            done
+            ss -lnt | grep ":24689 "
+            set +e
+            timeout --kill-after=5s 240s gdb-multiarch -nx -q -batch -x tests/inspect_import_loop.gdb.py > evidence/gdb.log 2>&1
+            status=$?
+            set -e
+            echo "$status" > evidence/gdb-exit.txt
+            cat evidence/gdb.log
+            timeout 7s import -window root evidence/final-screen.png || true
+            report="$XDG_DATA_HOME/azahar-emu/sdmc/3ds/ben10/boot-report.txt"
+            if [ -f "$report" ]; then cp "$report" evidence/boot-report.txt; fi
+            test -s evidence/import-loop.jsonl
+          '
+      - name: Classify aggregate runtime imports
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, collections
+          rows=[json.loads(l) for l in pathlib.Path("evidence/import-loop.jsonl").read_text().splitlines()]
+          total=collections.Counter()
+          for r in rows:
+              if r.get("stage")=="sample":total[(r["module"],r["nid"])]+=r["count"]
+          print("Most frequent imports:",total.most_common(25))
+          completed=[r for r in rows if r.get("stage")=="complete"]
+          assert completed and completed[0]["valid"]>0
+          PY
+      - name: Collect logs and remove supplied ISO
+        if: always()
+        run: |
+          mkdir -p evidence
+          find azahar-data -type f -name '*.log' -exec cp --backup=numbered {} evidence/ \; 2>/dev/null || true
+          find azahar-data -type f -name 'boot-report.txt' -exec cp {} evidence/boot-report.txt \; 2>/dev/null || true
+          rm -rf input azahar-data/azahar-emu/sdmc/3ds/ben10/owner-supplied.iso native.zip native
+          if [ -f evidence/boot-report.txt ]; then tail -n 120 evidence/boot-report.txt; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Azahar-existing-import-loop
+          path: evidence/
+          if-no-files-found: error
