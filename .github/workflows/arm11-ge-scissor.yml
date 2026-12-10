@@ -1,0 +1,118 @@
+name: Generic PSP GE rotated scissor regression in Azahar
+
+on:
+  push:
+    branches:
+      - fix/generic-psp-scissor-rotation
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [legacy, fixed]
+    container:
+      image: devkitpro/devkitarm:latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: dkp-pacman -S --needed --noconfirm 3ds-dev
+      - name: Cross-compile only the synthetic GE scissor regression
+        shell: bash
+        run: |
+          mkdir -p build/empty-aot
+          touch build/empty-aot/generated_registry.cpp build/empty-aot/generated_units.hpp
+          cmake -S platform/3ds-ben10 -B build/arm11-ge-scissor -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DBEN10_AOT_DIR="$PWD/build/empty-aot" -DBEN10_ALLOW_EMPTY_AOT_FOR_CI=ON -DBEN10_BUILD_GE_SCISSOR_SELFTEST=ON -DBEN10_GE_SCISSOR_LEGACY_CONTROL=${{ matrix.variant == 'legacy' && 'ON' || 'OFF' }} -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/arm11-ge-scissor --target arm11_ge_scissor_3dsx --parallel 4
+          test -s build/arm11-ge-scissor/ge-scissor.3dsx
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Synthetic-ARM11-Scissor-${{ matrix.variant }}
+          path: build/arm11-ge-scissor/ge-scissor.3dsx
+          if-no-files-found: error
+  azahar:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [legacy, fixed]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Synthetic-ARM11-Scissor-${{ matrix.variant }}
+          path: fixture
+      - name: Install emulator dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth mesa-utils libgl1-mesa-dri libopengl0 libjack-jackd2-0 libpulse0 libasound2t64 libpipewire-0.3-0t64 libxcb-cursor0 imagemagick python3-pil
+      - name: Extract Azahar
+        run: |
+          curl --fail --location --retry 3 https://github.com/azahar-emu/azahar/releases/download/2127.1/azahar.AppImage -o azahar.AppImage
+          chmod +x azahar.AppImage
+          ./azahar.AppImage --appimage-extract >/dev/null
+      - name: Run HLE test and verify ARM11 report
+        shell: bash
+        run: |
+          mkdir -p evidence azahar-data/azahar-emu/sdmc/3ds/ge-scissor azahar-config
+          export LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb
+          export XDG_DATA_HOME="$PWD/azahar-data" XDG_CONFIG_HOME="$PWD/azahar-config"
+          timeout --kill-after=5s 90s xvfb-run -a -s '-screen 0 1280x800x24' bash -c '
+            set -eu
+            "$PWD/squashfs-root/AppRun" "$PWD/fixture/ge-scissor.3dsx" > evidence/console.log 2>&1 &
+            pid=$!
+            trap "kill $pid 2>/dev/null || true; sleep 1; kill -KILL $pid 2>/dev/null || true" EXIT
+            report="$XDG_DATA_HOME/azahar-emu/sdmc/3ds/ge-scissor/report.txt"
+            for n in $(seq 1 60); do
+              if [ -f "$report" ] && grep -Eq "^(all-pass|failed|exception)$" "$report"; then break; fi
+              if ! kill -0 "$pid" 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if [ -f "$report" ]; then cp "$report" evidence/report.txt; cat "$report"; fi
+            timeout 10s import -window root evidence/screen.png || true
+            test -s "$report"
+            for stage in "PASS submitted clips" all-pass; do
+              grep -Fxq "$stage" "$report"
+            done
+          '
+      - name: Verify exact logical screen clip locations
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          /usr/bin/python3 - <<'PY'
+          from PIL import Image
+          import os
+          im=Image.open('evidence/screen.png').convert('RGB').crop((440,199,840,439))
+          pixels=list(im.getdata())
+          reds=[(i%400,i//400) for i,(r,g,b) in enumerate(pixels) if r>220 and g<20 and b<20]
+          greens=[(i%400,i//400) for i,(r,g,b) in enumerate(pixels) if g>220 and r<20 and b<20]
+          blue=sum(b>220 and r<20 and g<20 for r,g,b in pixels)
+          def box(p):
+              return (min(x for x,y in p),min(y for x,y in p),max(x for x,y in p),max(y for x,y in p)) if p else None
+          a=box(reds);b=box(greens)
+          print(os.environ['VARIANT'],'red',len(reds),a,'green',len(greens),b,'blue',blue)
+          expected=((50,30,149,89),(250,150,349,209))
+          if os.environ['VARIANT']=='legacy':
+              assert (a,b)!=expected and len(reds)>0 and len(greens)>0
+          else:
+              assert (a,b)==expected and len(reds)==6000 and len(greens)==6000 and blue==0
+          PY
+      - name: Collect logs
+        if: always()
+        run: |
+          mkdir -p evidence
+          find azahar-data -type f -name 'report.txt' -exec cp {} evidence/report.txt \; 2>/dev/null || true
+          find azahar-data -type f -name '*.log' -exec cp --backup=numbered {} evidence/ \; 2>/dev/null || true
+          for f in evidence/report.txt evidence/console.log; do if [ -f "$f" ]; then cat "$f"; fi; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ARM11-Scissor-Evidence-${{ matrix.variant }}
+          path: evidence/
+          if-no-files-found: error
