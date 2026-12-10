@@ -12,7 +12,7 @@ typedef struct { int d; } shaderProgram_s;
 typedef struct { void *data; } C3D_Tex;
 typedef struct { int d; } C3D_BufInfo; typedef struct { int d; } C3D_AttrInfo;
 typedef struct { int d; } C3D_TexEnv; typedef struct { int d; } C3D_RenderTarget;
-typedef int GPU_TESTFUNC; typedef int GPU_BLENDFACTOR; typedef int GPU_BLENDEQUATION; typedef int GPU_TEXCOLOR;
+typedef int GPU_WRITEMASK; typedef int GPU_TESTFUNC; typedef int GPU_BLENDFACTOR; typedef int GPU_BLENDEQUATION; typedef int GPU_TEXCOLOR;
 enum { GPU_FLOAT, GPU_CULL_NONE, GPU_SCISSOR_NORMAL, GPU_SCISSOR_DISABLE, GPU_NEVER, GPU_ALWAYS,
  GPU_WRITE_ALL, GPU_WRITE_COLOR, GPU_BLEND_ADD, GPU_BLEND_SUBTRACT, GPU_BLEND_REVERSE_SUBTRACT, GPU_BLEND_MIN,
  GPU_BLEND_MAX, GPU_ONE, GPU_ZERO, GPU_DST_COLOR, GPU_ONE_MINUS_DST_COLOR, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA,
@@ -20,6 +20,11 @@ enum { GPU_FLOAT, GPU_CULL_NONE, GPU_SCISSOR_NORMAL, GPU_SCISSOR_DISABLE, GPU_NE
  GPU_LINEAR, GPU_NEAREST, GPU_CLAMP_TO_EDGE, GPU_REPEAT, GPU_TEXTURE0, GPU_PRIMARY_COLOR, GPU_CONSTANT,
  GPU_REPLACE, GPU_MODULATE, GPU_ADD, GPU_INTERPOLATE, GPU_TEVOP_RGB_SRC_COLOR, GPU_TEVOP_RGB_SRC_ALPHA,
  C3D_Both, C3D_RGB, C3D_Alpha };
+#define GPU_WRITE_RED 1
+#define GPU_WRITE_GREEN 2
+#define GPU_WRITE_BLUE 4
+#define GPU_WRITE_ALPHA 8
+#define GPU_WRITE_DEPTH 16
 #define C3D_FRAME_SYNCDRAW 1
 #define GX_CMDLIST_FLUSH 1
 typedef struct { const float *live; size_t stride; } mock_buf_t;
