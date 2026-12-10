@@ -677,15 +677,59 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
             ctx.set_gpr(2, 333u);
         });
 
-    // ThreadManForUser::sceKernelGetSystemTime returns a 64-bit microsecond
-    // count in v0/v1, driven by the same deterministic virtual clock as threads.
+    // Pointer form writes an SceKernelSysClock (two little-endian u32s).
+    // The upstream Wide and Low NIDs return the time directly in registers.
     runtime.register_hle("ThreadManForUser", 0xDB738F35u,
-        [&kernel](psprecomp::Runtime &, psprecomp::AllegrexContext &ctx) {
+        [&kernel](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+            const auto address = ctx.gpr[4];
+            if (!address || (address & 3u) || !rt.memory().contains(address,8u)) {
+                ctx.set_gpr(2,kKernelIllegalAddress); return;
+            }
             const auto value = kernel.threads().now();
-            ctx.set_gpr(2, static_cast<std::uint32_t>(value & 0xFFFFFFFFu));
-            ctx.set_gpr(3, static_cast<std::uint32_t>(value >> 32));
+            rt.memory().store32(address,static_cast<std::uint32_t>(value));
+            rt.memory().store32(address+4u,static_cast<std::uint32_t>(value >> 32u));
+            ctx.set_gpr(2,kSuccess);
         });
 
+    // Stack distance uses the live PSP stack pointer, not the host ARM stack.
+    runtime.register_hle("ThreadManForUser", 0xD13BDE95u,
+        [&kernel](auto &, auto &ctx) {
+            const auto *thread = kernel.threads().current_thread();
+            if (!thread) { ctx.set_gpr(2,0x80020198u); return; }
+            const auto sp = ctx.gpr[29], base = thread->stack_address;
+            ctx.set_gpr(2,sp >= base ? sp-base : base-sp);
+        });
+    // Free-size is the stack high-water mark, distinct from the current SP:
+    // scan the untouched 0xFF fill after the reserved UID prefix.
+    runtime.register_hle("ThreadManForUser", 0x52089CA1u,
+        [&kernel](auto &rt, auto &ctx) {
+            const auto uid = static_cast<std::int32_t>(ctx.gpr[4]);
+            const auto *thread = uid ? kernel.threads().get_thread(uid) : kernel.threads().current_thread();
+            if (!thread) { ctx.set_gpr(2,0x80020198u); return; }
+            const auto base=thread->stack_address, size=thread->stack_size;
+            std::uint32_t bytes=0;
+            if (size>16u && rt.memory().contains(base,size)) {
+                while (bytes<size-16u && rt.memory().load8(base+16u+bytes)==0xFFu) ++bytes;
+            }
+            ctx.set_gpr(2,bytes & ~3u);
+        });
+    runtime.register_hle("ThreadManForUser", 0x3B183E26u,
+        [&kernel](auto &, auto &ctx) {
+            const auto *thread=kernel.threads().get_thread(static_cast<std::int32_t>(ctx.gpr[4]));
+            using State=p3p3ds::hle::InternalThreadState;
+            if (!thread) { ctx.set_gpr(2,0x80020198u); return; }
+            if (thread->status==State::Dormant) { ctx.set_gpr(2,0x800201A2u); return; }
+            if (thread->status!=State::Stopped) { ctx.set_gpr(2,0x800201A4u); return; }
+            ctx.set_gpr(2,static_cast<std::uint32_t>(thread->exit_status));
+        });
+    const auto terminate=[&kernel](bool delete_after, auto &rt, auto &ctx) {
+        auto &threads=kernel.threads();
+        const auto result=threads.terminate_thread(rt,static_cast<std::int32_t>(ctx.gpr[4]),delete_after);
+        ctx.set_gpr(2,static_cast<std::uint32_t>(result));
+        if (!result) threads.preempt_if_needed(rt,ctx);
+    };
+    runtime.register_hle("ThreadManForUser", 0x616403BAu, [terminate](auto &rt,auto &ctx){terminate(false,rt,ctx);});
+    runtime.register_hle("ThreadManForUser", 0x383F7BCCu, [terminate](auto &rt,auto &ctx){terminate(true,rt,ctx);});
 
     // ThreadManForUser::sceKernelReferSemaStatus (PSPSDK SceKernelSemaInfo,
     // 56 bytes: size, name[32], attr, init/current/max counts, waiters).
