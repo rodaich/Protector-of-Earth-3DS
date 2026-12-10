@@ -69,14 +69,19 @@ jobs:
               window="$(xdotool search --onlyvisible --name 'Azahar 2127' | head -n 1 || true)"
               if [ -n "$window" ]; then
                 timeout 3s xdotool windowfocus --sync "$window" || true
-                xdotool keydown a; xdotool keydown Up
-                sleep 1
-                xdotool keyup Up; xdotool keyup a
+                xdotool keyup a Up || true
+                for n in $(seq 1 6); do
+                  if grep -Fxq input-complete "$report"; then break; fi
+                  xdotool keydown a
+                  sleep 0.6
+                  xdotool keyup a
+                  sleep 0.2
+                  xdotool keydown Up
+                  sleep 0.6
+                  xdotool keyup Up
+                  sleep 0.2
+                done
               fi
-              for n in $(seq 1 10); do
-                if grep -Fxq input-complete "$report"; then break; fi
-                sleep 1
-              done
             fi
             if [ -f "$report" ]; then cp "$report" "evidence/$phase-report.txt"; cat "$report"; fi
             timeout 10s import -window root "evidence/$phase-screen.png" || true
@@ -88,16 +93,33 @@ jobs:
           done
           SH
           timeout --kill-after=5s 130s xvfb-run -a -s '-screen 0 1280x800x24' bash /tmp/run-services.sh
-      - name: Assert persistence, audio buffer consumption and actual HID delivery
+      - name: Assert persistence across process restart
+        if: always()
         run: |
           grep -Fxq save-created evidence/first-report.txt
           grep -Fxq save-restored evidence/second-report.txt
+          echo 'SD persistence: PASS (two independent launches)' >> "$GITHUB_STEP_SUMMARY"
+      - name: Assert actual HID delivery
+        if: always()
+        run: |
           for phase in first second; do
-            grep -Fxq audio-buffer-completed "evidence/$phase-report.txt"
             grep -Fxq input-a "evidence/$phase-report.txt"
             grep -Fxq input-circle-up "evidence/$phase-report.txt"
             grep -Fxq input-complete "evidence/$phase-report.txt"
           done
+          echo 'HID button and analog axis: PASS (two independent launches)' >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify NDSP audio buffer consumption
+        if: always()
+        run: |
+          if grep -Fxq audio-init-failed=d880a7fa evidence/first-report.txt; then
+            echo 'NDSP playback: BLOCKED (DSP component missing; no proprietary firmware bundled)' >> "$GITHUB_STEP_SUMMARY"
+            echo '::error::NDSP component not found. Supply the legitimately obtained DSP component locally at /3ds/dspfirm.cdc to validate audio.'
+            exit 1
+          fi
+          for phase in first second; do
+            grep -Fxq audio-buffer-completed "evidence/$phase-report.txt"
+          done
+          echo 'NDSP audio buffer consumption: PASS' >> "$GITHUB_STEP_SUMMARY"
       - name: Collect emulator diagnostics
         if: always()
         run: |
