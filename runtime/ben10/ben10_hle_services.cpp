@@ -6,6 +6,7 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <initializer_list>
 #include <memory>
@@ -36,6 +37,19 @@ using SubInterruptTable =
     std::array<std::array<SubInterrupt, kSubInterruptCount>, kInterruptCount>;
 // Lifetime is owned by the HLE handlers of one Runtime. No process-global
 // state survives a guest restart or leaks between simultaneously active guests.
+// Volatile RAM is a fixed PSP system region, not a user-heap allocation.
+constexpr std::uint32_t kVolatileBase = 0x08400000u;
+constexpr std::uint32_t kVolatileSize = 0x00400000u;
+constexpr std::uint32_t kInvalidMode = 0x80000107u;
+constexpr std::uint32_t kVolatileInUse = 0x802B0200u;
+constexpr std::uint32_t kSemaOverflow = 0x800201AEu;
+constexpr std::uint32_t kCannotWait = 0x800201A7u;
+// Local extension of the reusable scheduler's host-wait range.
+constexpr auto kVolatileWait = static_cast<p3p3ds::hle::WaitType>(0x105u);
+struct VolatileWaiter {
+    std::int32_t uid{};
+    std::uint32_t ticket{}, address_out{}, size_out{};
+};
 struct ExtraHleState {
     SubInterruptTable sub_interrupts{};
     std::uint32_t impose_language_mode{1u};
@@ -44,6 +58,9 @@ struct ExtraHleState {
     std::int32_t registered_exit_callback{-1};
     std::array<std::int32_t, 16> power_callback_slots{};
     std::uint32_t ctrl_sampling_cycle{0u};
+    bool volatile_locked{};
+    std::uint32_t volatile_ticket{};
+    std::deque<VolatileWaiter> volatile_waiters;
     ExtraHleState() { power_callback_slots.fill(-1); }
 };
 
@@ -375,6 +392,75 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
             rt.event("power_callback_registered", {{"slot", static_cast<std::uint32_t>(slot)},
                 {"callback_uid", static_cast<std::uint32_t>(callback_uid)}});
         });
+
+    // sceSuspendForUser volatile-memory ABI (PSPSDK pspsuspend.h).
+    // The output pointers may be null. Valid full words receive the fixed
+    // guest address/size; this never allocates extra host memory.
+    const auto write_volatile_outputs = [](psprecomp::Runtime &rt,
+        std::uint32_t address_out, std::uint32_t size_out) {
+        if (address_out && !(address_out & 3u) && rt.memory().contains(address_out, 4u))
+            rt.memory().store32(address_out, kVolatileBase);
+        if (size_out && !(size_out & 3u) && rt.memory().contains(size_out, 4u))
+            rt.memory().store32(size_out, kVolatileSize);
+    };
+    const auto volatile_acquire = [state, &kernel, write_volatile_outputs](bool blocking,
+        psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+        if (ctx.gpr[4] != 0u) { ctx.set_gpr(2, kInvalidMode); return; }
+        if (!rt.memory().contains(kVolatileBase, kVolatileSize)) {
+            ctx.set_gpr(2, kKernelIllegalAddress); return;
+        }
+        const auto address_out = ctx.gpr[5], size_out = ctx.gpr[6];
+        if (!state->volatile_locked) {
+            write_volatile_outputs(rt, address_out, size_out);
+            state->volatile_locked = true;
+            ctx.set_gpr(2, kSuccess);
+            return;
+        }
+        if (!blocking) { ctx.set_gpr(2, kVolatileInUse); return; }
+        auto &tm = kernel.threads();
+        const auto *cur = tm.current_thread();
+        if (!cur || cur->callback) { ctx.set_gpr(2, kCannotWait); return; }
+        const auto ticket = ++state->volatile_ticket;
+        state->volatile_waiters.push_back({cur->uid, ticket, address_out, size_out});
+        p3p3ds::hle::WaitInfo wait{kVolatileWait, 1};
+        wait.a = ticket;
+        tm.block_current(rt, ctx, wait);
+    };
+    const auto volatile_lock = [volatile_acquire](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+        volatile_acquire(true, rt, ctx);
+    };
+    const auto volatile_try_lock = [volatile_acquire](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+        volatile_acquire(false, rt, ctx);
+    };
+    const auto volatile_unlock = [state, &kernel, write_volatile_outputs](
+        psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+        if (ctx.gpr[4] != 0u) { ctx.set_gpr(2, kInvalidMode); return; }
+        if (!state->volatile_locked) { ctx.set_gpr(2, kSemaOverflow); return; }
+        state->volatile_locked = false;
+        auto &tm = kernel.threads();
+        while (!state->volatile_waiters.empty()) {
+            const auto waiter = state->volatile_waiters.front();
+            state->volatile_waiters.pop_front();
+            const auto *thread = tm.get_thread(waiter.uid);
+            // A released or terminated wait must not acquire the region.
+            if (!thread || thread->status != p3p3ds::hle::InternalThreadState::Waiting ||
+                thread->wait.type != kVolatileWait || thread->wait.object != 1 ||
+                thread->wait.a != waiter.ticket) continue;
+            write_volatile_outputs(rt, waiter.address_out, waiter.size_out);
+            state->volatile_locked = true;
+            tm.wake(rt, waiter.uid, 0);
+            break; // FIFO handoff to exactly one waiter
+        }
+        ctx.set_gpr(2, kSuccess);
+        tm.preempt_if_needed(rt, ctx);
+    };
+    runtime.register_hle("sceSuspendForUser", 0x3E0271D3u, volatile_lock);
+    runtime.register_hle("sceSuspendForUser", 0xA14F40B2u, volatile_try_lock);
+    runtime.register_hle("sceSuspendForUser", 0xA569E425u, volatile_unlock);
+    // Legacy power aliases share the same lock, not a second memory region.
+    runtime.register_hle("scePower", 0x23C31FFEu, volatile_lock);
+    runtime.register_hle("scePower", 0xFA97A599u, volatile_try_lock);
+    runtime.register_hle("scePower", 0xB3EDD801u, volatile_unlock);
 
     // IoFileMgrForUser::sceIoDevctl (NID 0x54F5FB11).
     // Devctl is driver-specific: never report success for an unknown command.
