@@ -1,0 +1,15 @@
+name: Generic PSP CLUT index regression
+on:
+  push:
+    branches: [fix/generic-psp-clut-index]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cc -std=c11 -Wall -Wextra -Werror 3ds-test/source/poe_ge_texture.c tests/generic_clut_index_test.c -o /tmp/clut-regression
+          /tmp/clut-regression
