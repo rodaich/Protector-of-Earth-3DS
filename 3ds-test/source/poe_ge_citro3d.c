@@ -362,25 +362,35 @@ static void poe_ge_c3d_apply_diagnostic_state(uint16_t w, uint16_t h) {
     poe_ge_c3d_set_diagnostic_tev();
 }
 
-void poe_ge_c3d_apply_state(const PoeGeState *s, uint16_t w, uint16_t h,
-                            int depth) {
+/* Map inclusive PSP scissor coordinates through the same axis swap/signs
+ * used by vertex projection. C3D scissor edges are native framebuffer pixels. */
+static void poe_ge_c3d_apply_state_tilt(const PoeGeState *s, uint16_t w, uint16_t h,
+                                      int depth,int tilt) {
 #if POE_GE_DIAGNOSTIC_SOLID_MAGENTA
     (void)s; (void)depth;
     poe_ge_c3d_apply_diagnostic_state(w, h);
     return;
 #endif
     if (s && s->scissor_valid && w && h) {
-        uint32_t x1 = (uint32_t)s->scissor_x1 * w / 480u;
-        uint32_t y1 = (uint32_t)s->scissor_y1 * h / 272u;
-        uint32_t x2 = ((uint32_t)(s->scissor_x2 + 1u) * w + 479u) / 480u;
-        uint32_t y2 = ((uint32_t)(s->scissor_y2 + 1u) * h + 271u) / 272u;
-        if (x1 > w) x1 = w;
-        if (y1 > h) y1 = h;
-        if (x2 > w) x2 = w;
-        if (y2 > h) y2 = h;
-        if (x2 < x1) x2 = x1;
-        if (y2 < y1) y2 = y1;
-        C3D_SetScissor(GPU_SCISSOR_NORMAL, x1, y1, x2, y2);
+        uint32_t sx0=s->scissor_x1, sx1=(uint32_t)s->scissor_x2+1u;
+        uint32_t sy0=s->scissor_y1, sy1=(uint32_t)s->scissor_y2+1u;
+        if(sx0>480u)sx0=480u;if(sx1>480u)sx1=480u;
+        if(sy0>272u)sy0=272u;if(sy1>272u)sy1=272u;
+        if(sx0>=sx1 || sy0>=sy1) {
+            C3D_SetScissor(GPU_SCISSOR_INVERT,0,0,w,h);
+        } else {
+            /* PSP screen Y points down; NDC Y points up. */
+            uint32_t a0=sx0,a1=sx1,ad=480u;
+            uint32_t b0=272u-sy1,b1=272u-sy0,bd=272u;
+            if(tilt&1) {
+                uint32_t t=a0;a0=b0;b0=t;
+                t=a1;a1=b1;b1=t;t=ad;ad=bd;bd=t;
+            }
+            if(tilt&2){uint32_t t=a0;a0=ad-a1;a1=ad-t;}
+            if(tilt&4){uint32_t t=b0;b0=bd-b1;b1=bd-t;}
+            C3D_SetScissor(GPU_SCISSOR_NORMAL,
+                a0*w/ad,b0*h/bd,(a1*w+ad-1u)/ad,(b1*h+bd-1u)/bd);
+        }
     } else {
         C3D_SetScissor(GPU_SCISSOR_NORMAL, 0, 0, w, h);
     }
@@ -477,6 +487,10 @@ void poe_ge_c3d_apply_state(const PoeGeState *s, uint16_t w, uint16_t h,
     }
 }
 
+void poe_ge_c3d_apply_state(const PoeGeState *s,uint16_t w,uint16_t h,int depth) {
+    poe_ge_c3d_apply_state_tilt(s,w,h,depth,POE_GE_TILT_MODE&7);
+}
+
 int poe_ge_c3d_apply_psp_texture_function(const PoeGeState *s) {
     C3D_TexEnv *env; unsigned mode; int tcc;
     if (!s || !s->has_texture_function) return 0;
@@ -525,7 +539,7 @@ void poe_ge_c3d_set_psp_state(PoeGeC3DRenderer *r,const PoeGeState *s,uint16_t w
             r->viewport_offset_z = s->viewport.offset_z; r->viewport_scale_z = s->viewport.scale_z;
         }
     }
-    poe_ge_c3d_apply_state(s,w,h,depth);
+    poe_ge_c3d_apply_state_tilt(s,w,h,depth,r?r->tilt_mode:(POE_GE_TILT_MODE&7));
     if (r) PROF_ADD(r->prof_state_ticks);
 }
 
