@@ -510,7 +510,31 @@ int main() {
     assert(ctx.gpr[2] == 0x800201A1u);
     assert(!runtime.stopped());
 
-    // Reinitializing the HLE service table must discard old guest callbacks.
+    // Two live runtimes must not observe one another's sampling settings.
+    ctx = {};
+    ctx.gpr[4] = 13333u;
+    runtime.invoke_import("sceCtrl", 0x6A2774F3u, ctx);
+    assert(ctx.gpr[2] == 0u);
+    {
+        psprecomp::Runtime another_runtime;
+        p3p3ds::KernelState another_kernel;
+        ben10::register_extra_psp_hle_services(another_runtime, another_kernel);
+        psprecomp::AllegrexContext another_ctx{};
+        another_ctx.gpr[4] = 10000u;
+        another_runtime.invoke_import("sceCtrl", 0x6A2774F3u, another_ctx);
+        assert(another_ctx.gpr[2] == 0u);
+        another_ctx = {};
+        another_ctx.gpr[4] = 0u;
+        another_runtime.invoke_import("sceCtrl", 0x6A2774F3u, another_ctx);
+        assert(another_ctx.gpr[2] == 10000u);
+    }
+    ctx = {};
+    ctx.gpr[4] = 13333u;
+    runtime.invoke_import("sceCtrl", 0x6A2774F3u, ctx);
+    assert(ctx.gpr[2] == 13333u);
+
+    // Fresh registration resets the sampler and the callback slot allocator,
+    // as well as subinterrupt handlers.
     ben10::register_extra_psp_hle_services(runtime, kernel);
     ctx = {};
     ctx.gpr[4] = 30u;
@@ -518,6 +542,16 @@ int main() {
     runtime.invoke_import("InterruptManager", 0xFB8E22ECu, ctx);
     assert(ctx.gpr[2] == 0x8002013Au);
     assert(!runtime.stopped());
+
+    ctx = {};
+    ctx.gpr[4] = 0u;
+    runtime.invoke_import("sceCtrl", 0x6A2774F3u, ctx);
+    assert(ctx.gpr[2] == 0u);
+    ctx = {};
+    ctx.gpr[4] = 0xFFFFFFFFu;
+    ctx.gpr[5] = static_cast<std::uint32_t>(power_callback_uid);
+    runtime.invoke_import("scePower", 0x04B7766Eu, ctx);
+    assert(ctx.gpr[2] == 0u);
 
     // sceKernelExitGame must stop the guest with a diagnostic reason.
     ctx = {};
