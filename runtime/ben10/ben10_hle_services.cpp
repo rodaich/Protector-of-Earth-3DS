@@ -8,7 +8,6 @@
 #include <cstdint>
 #include <functional>
 #include <initializer_list>
-#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -35,7 +34,18 @@ constexpr std::uint32_t kSubInterruptCount = 16u;
 constexpr std::uint32_t kVblankInterrupt = 30u;
 using SubInterruptTable =
     std::array<std::array<SubInterrupt, kSubInterruptCount>, kInterruptCount>;
-std::map<const p3p3ds::KernelState *, SubInterruptTable> g_sub_interrupts;
+// Lifetime is owned by the HLE handlers of one Runtime. No process-global
+// state survives a guest restart or leaks between simultaneously active guests.
+struct ExtraHleState {
+    SubInterruptTable sub_interrupts{};
+    std::uint32_t impose_language_mode{1u};
+    std::uint32_t impose_button_mode{1u};
+    std::array<bool, 0x700> utility_modules_loaded{};
+    std::int32_t registered_exit_callback{-1};
+    std::array<std::int32_t, 16> power_callback_slots{};
+    std::uint32_t ctrl_sampling_cycle{0u};
+    ExtraHleState() { power_callback_slots.fill(-1); }
+};
 
 struct PendingSubInterrupt {
     std::uint32_t subintr{};
@@ -72,21 +82,19 @@ void dispatch_vblank_callbacks(
 }
 
 void register_vblank_wait(psprecomp::Runtime &runtime, p3p3ds::KernelState &kernel,
-                          std::uint32_t nid, bool callbacks) {
+                          std::uint32_t nid, bool callbacks,
+                          const std::shared_ptr<ExtraHleState> &state) {
     runtime.register_hle("sceDisplay", nid,
-        [&kernel, callbacks](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+        [&kernel, callbacks, state](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
             auto &tm = kernel.threads();
             kernel.display().advance_vblank();
             auto pending = std::make_shared<std::vector<PendingSubInterrupt>>();
             if (kernel.interrupts_enabled()) {
-                const auto found = g_sub_interrupts.find(&kernel);
-                if (found != g_sub_interrupts.end()) {
-                    const auto &entries = found->second[kVblankInterrupt];
-                    for (std::uint32_t sub = 0; sub < kSubInterruptCount; ++sub) {
-                        const auto &entry = entries[sub];
-                        if (entry.registered && entry.enabled)
-                            pending->push_back({sub, entry.handler, entry.argument});
-                    }
+                const auto &entries = state->sub_interrupts[kVblankInterrupt];
+                for (std::uint32_t sub = 0; sub < kSubInterruptCount; ++sub) {
+                    const auto &entry = entries[sub];
+                    if (entry.registered && entry.enabled)
+                        pending->push_back({sub, entry.handler, entry.argument});
                 }
             }
             const auto finish_wait = [&kernel, callbacks](psprecomp::Runtime &finish_rt,
@@ -118,19 +126,16 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
     // InterruptManager entries are retained per KernelState and dispatched
     // from the PSP display wait path at the VBlank boundary.
     constexpr std::uint32_t kUnknownSubInterrupt = 0x8002013Au; // SCE_KERNEL_ERROR_NOTFOUND
-    auto &sub_table = g_sub_interrupts[&kernel];
-    // A fresh registration must not inherit callbacks from a prior guest
-    // whose KernelState occupied the same host address.
-    sub_table = SubInterruptTable{};
+    const auto state = std::make_shared<ExtraHleState>();
 
     // Override the reusable display waits so registered PSP VBlank subinterrupt
     // handlers execute as guest callbacks before the waiting thread is resumed.
-    register_vblank_wait(runtime, kernel, 0x984C27E7u, false); // WaitVblankStart
-    register_vblank_wait(runtime, kernel, 0x46F186C3u, true);  // WaitVblankStartCB
-    register_vblank_wait(runtime, kernel, 0x36CDFADEu, false); // WaitVblank
-    register_vblank_wait(runtime, kernel, 0x8EB9EC49u, true);  // WaitVblankCB
+    register_vblank_wait(runtime, kernel, 0x984C27E7u, false, state); // WaitVblankStart
+    register_vblank_wait(runtime, kernel, 0x46F186C3u, true, state);  // WaitVblankStartCB
+    register_vblank_wait(runtime, kernel, 0x36CDFADEu, false, state); // WaitVblank
+    register_vblank_wait(runtime, kernel, 0x8EB9EC49u, true, state);  // WaitVblankCB
     runtime.register_hle("sceDisplay", 0x77ED8B3Au, // WaitVblankStartMultiCB
-        [&kernel](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+        [&kernel, state](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
             const auto count = static_cast<std::int32_t>(ctx.gpr[4]);
             if (count <= 0) { ctx.set_gpr(2, 0x800001FEu); return; }
             auto &tm = kernel.threads();
@@ -138,9 +143,7 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
             for (std::int32_t frame = 0; frame < count; ++frame) {
                 kernel.display().advance_vblank();
                 if (!kernel.interrupts_enabled()) continue;
-                const auto found = g_sub_interrupts.find(&kernel);
-                if (found == g_sub_interrupts.end()) continue;
-                const auto &entries = found->second[kVblankInterrupt];
+                const auto &entries = state->sub_interrupts[kVblankInterrupt];
                 for (std::uint32_t sub = 0; sub < kSubInterruptCount; ++sub) {
                     const auto &entry = entries[sub];
                     if (entry.registered && entry.enabled)
@@ -158,7 +161,7 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
         });
 
     runtime.register_hle("InterruptManager", 0xCA04A2B9u,
-        [&kernel, &sub_table](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+        [state](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
             const auto intr = ctx.gpr[4];
             const auto sub = ctx.gpr[5];
             const auto handler = ctx.gpr[6];
@@ -172,7 +175,7 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
                 ctx.set_gpr(2, kKernelIllegalAddress);
                 return;
             }
-            auto &entry = sub_table[intr][sub];
+            auto &entry = state->sub_interrupts[intr][sub];
             if (entry.registered) {
                 ctx.set_gpr(2, 0x800200D2u); // duplicate registration: illegal state/argument
                 rt.event("subintr_register_duplicate", {{"intr", intr}, {"subintr", sub}});
@@ -188,14 +191,14 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
         });
 
     runtime.register_hle("InterruptManager", 0xD61E6961u,
-        [&sub_table](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+        [state](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
             const auto intr = ctx.gpr[4];
             const auto sub = ctx.gpr[5];
             if (intr >= kInterruptCount || sub >= kSubInterruptCount) {
                 ctx.set_gpr(2, 0x800200D2u);
                 return;
             }
-            auto &entry = sub_table[intr][sub];
+            auto &entry = state->sub_interrupts[intr][sub];
             if (!entry.registered) {
                 ctx.set_gpr(2, kUnknownSubInterrupt);
                 return;
@@ -206,14 +209,14 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
         });
 
     runtime.register_hle("InterruptManager", 0xFB8E22ECu,
-        [&sub_table](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+        [state](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
             const auto intr = ctx.gpr[4];
             const auto sub = ctx.gpr[5];
             if (intr >= kInterruptCount || sub >= kSubInterruptCount) {
                 ctx.set_gpr(2, 0x800200D2u);
                 return;
             }
-            auto &entry = sub_table[intr][sub];
+            auto &entry = state->sub_interrupts[intr][sub];
             if (!entry.registered) {
                 ctx.set_gpr(2, kUnknownSubInterrupt);
                 return;
@@ -226,14 +229,14 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
     // sceKernelDisableSubIntr: disable a registered sub-interrupt without
     // discarding its callback/argument, allowing a later re-enable.
     runtime.register_hle("InterruptManager", 0x8A389411u,
-        [&sub_table](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+        [state](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
             const auto intr = ctx.gpr[4];
             const auto sub = ctx.gpr[5];
             if (intr >= kInterruptCount || sub >= kSubInterruptCount) {
                 ctx.set_gpr(2, 0x800200D2u);
                 return;
             }
-            auto &entry = sub_table[intr][sub];
+            auto &entry = state->sub_interrupts[intr][sub];
             if (!entry.registered) {
                 ctx.set_gpr(2, kUnknownSubInterrupt);
                 return;
@@ -272,16 +275,14 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
     // PSP system language at startup. The 3DS port keeps its own UI/input
     // configuration, so retain the guest request and report PSP success.
     // NID 0x36AA6E91 is confirmed as sceImposeSetLanguageMode.
-    static std::uint32_t impose_language_mode = 1u;
-    static std::uint32_t impose_button_mode = 1u;
     runtime.register_hle("sceImpose", 0x36AA6E91u,
-        [&impose_language_mode, &impose_button_mode](psprecomp::Runtime &rt,
+        [state](psprecomp::Runtime &rt,
                                                       psprecomp::AllegrexContext &ctx) {
-            impose_language_mode = ctx.gpr[4];
-            impose_button_mode = ctx.gpr[5];
+            state->impose_language_mode = ctx.gpr[4];
+            state->impose_button_mode = ctx.gpr[5];
             ctx.set_gpr(2, kSuccess);
             rt.event("impose_language_mode_set", {
-                {"language", impose_language_mode}, {"button", impose_button_mode}});
+                {"language", state->impose_language_mode}, {"button", state->impose_button_mode}});
         });
 
     // sceUtilityLoadModule (NID 0x2A2B3DE0). The PSP firmware PRX modules
@@ -290,9 +291,8 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
     // are only accepted when they belong to a known PSP module-ID family.
     // Keep the request visible in diagnostics so the next missing service is
     // actionable instead of stopping at the module loader itself.
-    static std::array<bool, 0x700> utility_modules_loaded{};
     runtime.register_hle("sceUtility", 0x2A2B3DE0u,
-        [](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+        [state](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
             const auto module = ctx.gpr[4];
             const bool known =
                 (module >= 0x0100u && module <= 0x0108u) ||
@@ -301,13 +301,13 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
                 (module >= 0x0400u && module <= 0x0402u) ||
                 module == 0x0500u || module == 0x0600u ||
                 module == 0x03FEu || module == 0x03FFu;
-            if (!known || module >= utility_modules_loaded.size()) {
+            if (!known || module >= state->utility_modules_loaded.size()) {
                 ctx.set_gpr(2, 0x8002013Au); // SCE_KERNEL_ERROR_ILLEGAL_ARGUMENT
                 rt.event("utility_module_rejected", {{"module_id", module}});
                 return;
             }
-            const bool already_loaded = utility_modules_loaded[module];
-            utility_modules_loaded[module] = true;
+            const bool already_loaded = state->utility_modules_loaded[module];
+            state->utility_modules_loaded[module] = true;
             ctx.set_gpr(2, kSuccess);
             rt.event("utility_module_virtualized", {
                 {"module_id", module}, {"already_loaded", already_loaded}});
@@ -319,15 +319,14 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
     // sceKernelRegisterExitCall symbol reported by this title's runtime
     // import diagnostics. Both use a callback UID in a0, not a guest
     // function pointer. Keep one implementation so the aliases behave alike.
-    static std::int32_t registered_exit_callback = -1;
-    auto register_exit_callback = [&kernel, &registered_exit_callback](
+    auto register_exit_callback = [&kernel, state](
         psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
         const auto callback_uid = static_cast<std::int32_t>(ctx.gpr[4]);
         if (!kernel.threads().get_callback(callback_uid)) {
             ctx.set_gpr(2, 0x800201A1u); // SCE_KERNEL_ERROR_UNKNOWN_CBID
             return;
         }
-        registered_exit_callback = callback_uid;
+        state->registered_exit_callback = callback_uid;
         ctx.set_gpr(2, kSuccess);
         rt.event("exit_callback_registered", {{"callback_uid", static_cast<std::uint32_t>(callback_uid)}});
     };
@@ -344,13 +343,8 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
 
     // scePowerRegisterCallback: slots 0..15, or -1 for automatic allocation.
     // Callback notifications are not synthesized without a real power-state event.
-    static std::array<std::int32_t, 16> power_callback_slots = [] {
-        std::array<std::int32_t, 16> slots{};
-        slots.fill(-1);
-        return slots;
-    }();
     runtime.register_hle("scePower", 0x04B7766Eu,
-        [&kernel](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+        [&kernel, state](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
             const auto requested_slot = static_cast<std::int32_t>(ctx.gpr[4]);
             const auto callback_uid = static_cast<std::int32_t>(ctx.gpr[5]);
             if (!kernel.threads().get_callback(callback_uid)) {
@@ -360,23 +354,23 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
             std::int32_t slot = requested_slot;
             if (slot == -1) {
                 slot = -1;
-                for (std::size_t i = 0; i < power_callback_slots.size(); ++i) {
-                    if (power_callback_slots[i] < 0) { slot = static_cast<std::int32_t>(i); break; }
+                for (std::size_t i = 0; i < state->power_callback_slots.size(); ++i) {
+                    if (state->power_callback_slots[i] < 0) { slot = static_cast<std::int32_t>(i); break; }
                 }
                 if (slot < 0) {
                     ctx.set_gpr(2, 0x80020001u); // SCE_KERNEL_ERROR_ERROR: no free callback slot
                     return;
                 }
-            } else if (slot < 0 || slot >= static_cast<std::int32_t>(power_callback_slots.size())) {
+            } else if (slot < 0 || slot >= static_cast<std::int32_t>(state->power_callback_slots.size())) {
                 ctx.set_gpr(2, 0x800200D2u); // SCE_KERNEL_ERROR_ILLEGAL_ARGUMENT
                 return;
             }
-            const auto existing = power_callback_slots[static_cast<std::size_t>(slot)];
+            const auto existing = state->power_callback_slots[static_cast<std::size_t>(slot)];
             if (existing >= 0 && existing != callback_uid) {
                 ctx.set_gpr(2, 0x800200D2u); // SCE_KERNEL_ERROR_ILLEGAL_ARGUMENT
                 return;
             }
-            power_callback_slots[static_cast<std::size_t>(slot)] = callback_uid;
+            state->power_callback_slots[static_cast<std::size_t>(slot)] = callback_uid;
             ctx.set_gpr(2, requested_slot == -1 ? static_cast<std::uint32_t>(slot) : 0u);
             rt.event("power_callback_registered", {{"slot", static_cast<std::uint32_t>(slot)},
                 {"callback_uid", static_cast<std::uint32_t>(callback_uid)}});
@@ -441,16 +435,15 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
     // sceCtrlSetSamplingCycle (PSPSDK: 0 or 5555..20000 us; returns previous value).
     // The current host HID sampler is VBlank-driven, so this preserves the PSP
     // guest-visible setting while retaining deterministic frame-boundary input.
-    static std::uint32_t ctrl_sampling_cycle = 0u;
     runtime.register_hle("sceCtrl", 0x6A2774F3u,
-        [](psprecomp::Runtime &, psprecomp::AllegrexContext &ctx) {
+        [state](psprecomp::Runtime &, psprecomp::AllegrexContext &ctx) {
             const auto requested = static_cast<std::int32_t>(ctx.gpr[4]);
             if (requested != 0 && (requested < 5555 || requested > 20000)) {
                 ctx.set_gpr(2, 0x800001FEu); // SCE_KERNEL_ERROR_INVALID_VALUE
                 return;
             }
-            const auto previous = ctrl_sampling_cycle;
-            ctrl_sampling_cycle = static_cast<std::uint32_t>(requested);
+            const auto previous = state->ctrl_sampling_cycle;
+            state->ctrl_sampling_cycle = static_cast<std::uint32_t>(requested);
             ctx.set_gpr(2, previous);
         });
 
