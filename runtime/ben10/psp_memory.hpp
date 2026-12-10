@@ -9,7 +9,8 @@
 namespace ben10::allegrex {
 
 // PSP address-space subset: 32 MiB main RAM, 2 MiB VRAM and 16 KiB
-// scratchpad. KSEG0/KSEG1 aliases are normalized to physical addresses.
+// scratchpad. Cached/uncached user and kernel aliases (including KSEG1)
+// are normalized to physical addresses.
 // MMIO, TLB and hardware registers are deliberately not emulated here.
 class PspMemory {
 public:
