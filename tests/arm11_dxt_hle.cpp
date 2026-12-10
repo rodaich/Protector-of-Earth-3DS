@@ -33,6 +33,7 @@ void run(){
     // PSP memory order: selector words, RGB565 endpoints, then alpha.
     const uint32_t blocks[3][4]={{0,0x0000f800u,0,0},{0,0x000007e0u,0xffffffffu,0xffffffffu},{0,0x0000001fu,0,0x00ff0000u}};
     const uint8_t rgb[3][3]={{255,0,0},{0,255,0},{0,0,255}};
+    uint8_t decoded[3][3]{};
     for(unsigned i=0;i<3;i++){
         unsigned fmt=8+i;
         for(unsigned j=0;j<4;j++)mem.store32(0x08002000u+j*4,blocks[i][j]);
@@ -47,17 +48,19 @@ void run(){
         require(static_cast<int32_t>(ctx.gpr[2])>0,"GE enqueue");
         require(capture.valid==i+1,"DXT texture rejected (no CLUT loaded)");
         require(std::memcmp(capture.first,rgb[i],3)==0&&capture.first[3]==255,"decoded pixel mismatch");
+        std::memcpy(decoded[i],capture.first,3);
         char line[32];std::snprintf(line,sizeof line,"PASS format=%u",fmt);mark(line);std::puts(line);
     }
-    mark("all-pass");
+    unsigned frames=0;
     while(aptMainLoop()){
         hidScanInput();if(hidKeysDown()&KEY_START)break;
         u16 w,h;auto *fb=gfxGetFramebuffer(GFX_TOP,GFX_LEFT,&w,&h);
         require(w==240&&h==400,"screen dimensions");
         for(unsigned x=0;x<400;x++)for(unsigned y=0;y<240;y++){
-            auto *p=fb+(x*240+239-y)*3;auto *c=rgb[x*3/400];p[0]=c[2];p[1]=c[1];p[2]=c[0];
+            auto *p=fb+(x*240+239-y)*3;auto *c=decoded[x*3/400];p[0]=c[2];p[1]=c[1];p[2]=c[0];
         }
         gfxFlushBuffers();gfxSwapBuffers();gspWaitForVBlank();
+        if(++frames==30)mark("all-pass");
     }
 }
 }
