@@ -7,6 +7,8 @@
 #include "psp_ge_c3d_startup.hpp"
 #include "ben10_sha256.hpp"
 #include "ge_worker_launch.hpp"
+#include "savedata_picker.hpp"
+#include "p3p3ds/hle/savedata.hpp"
 #include "psprecomp/elf32.hpp"
 #include "psprecomp/runtime.hpp"
 #include "p3p3ds/kernel_state.hpp"
@@ -778,6 +780,7 @@ int main() {
 
         auto input = std::make_shared<ConsoleInput>();
         kernel.input().source = input;
+        psp_compat::SavedataPicker savedata_picker;
         write_boot_report("hle-registration-starting", "Registering PSP HLE modules and GE-to-PICA200 renderer.", &ge_context);
         if (!ben10::register_psp_hle_modules_citro3d(runtime, kernel, ge_context))
             throw std::runtime_error("Could not register the Ben 10 GE-to-PICA200 HLE renderer.");
@@ -825,6 +828,34 @@ int main() {
             previous_vblank_ms=now_ms;
             poe_ge_c3d_set_performance_mode(&renderer,ge_context.performance.performance_mode()?1:0);
             input->poll();
+            // Generic PSP system utility: show a neutral host-side slot picker
+            // on the bottom console, and do not pass its navigation to the guest.
+            auto &savedata = kernel.savedata();
+            const auto *dialog = savedata.pending_dialog();
+            const u32 down = hidKeysDown();
+            const auto choice = savedata_picker.step(dialog != nullptr,
+                dialog ? dialog->slots.size() : 0u,
+                dialog && dialog->focus >= 0 ? static_cast<std::size_t>(dialog->focus) : 0u,
+                down & KEY_DUP, down & KEY_DDOWN, down & KEY_A, down & KEY_B);
+            if (dialog) {
+                using namespace p3p3ds::input::button;
+                input->pad.buttons &= ~(Up | Down | Cross | Circle);
+                if (choice.redraw) {
+                    consoleClear();
+                    const char *label = dialog->kind == p3p3ds::hle::SavedataDialog::Kind::Load ? "Load" :
+                        (dialog->kind == p3p3ds::hle::SavedataDialog::Kind::Save ? "Save" : "Delete");
+                    std::printf("PSP storage - %s\n\n", label);
+                    const auto first = (savedata_picker.focus / 12u) * 12u;
+                    for (std::size_t k = first; k < dialog->slots.size() && k < first + 12u; ++k)
+                        std::printf("%c Slot %u [%s]\n", k == savedata_picker.focus ? '>' : ' ',
+                            static_cast<unsigned>(k + 1), dialog->slots[k].exists ? "used" : "empty");
+                    std::printf("\nD-pad: choose  A: OK  B: Cancel\n");
+                }
+                if (choice.choice) savedata.resolve(*choice.choice);
+            } else if (choice.redraw) {
+                consoleClear();
+                std::printf("PSP runtime active\n");
+            }
 #if POE_GE_DIAGNOSTIC_ORIENTATION
             if (hidKeysDown() & KEY_R) {
                 poe_ge_c3d_set_tilt_mode(&renderer, renderer.tilt_mode + 1);
