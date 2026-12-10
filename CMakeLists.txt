@@ -55,6 +55,7 @@ if(BEN10_BUILD_REUSABLE_PSP_HLE)
         message(FATAL_ERROR "Pinned P3P3DS submodule is missing; initialize submodules recursively.")
     endif()
 
+    include(cmake/apply_psp_thread_lifecycle_patch.cmake)
     include("${BEN10_P3P3DS_ROOT}/cmake/p3p3ds_sources.cmake")
     # Keep the generic ModuleMgr implementation available to the Ben 10
     # profile, but exclude the Persona 3 aggregator and its title overrides.
