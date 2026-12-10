@@ -205,3 +205,13 @@ if(BEN10_BUILD_HLE_LIFECYCLE_SELFTEST)
     NAME "HLE lifecycle test" DESCRIPTION "Synthetic ARM11 regression" AUTHOR "Runtime diagnostics")
   ctr_create_3dsx(arm11_hle_lifecycle SMDH "${CMAKE_CURRENT_BINARY_DIR}/hle-lifecycle.smdh" OUTPUT "hle-lifecycle.3dsx")
 endif()
+
+# Generic compressed-texture regression, uses no generated game code.
+option(BEN10_BUILD_DXT_SELFTEST "Build PSP compressed texture selftest" OFF)
+if(BEN10_BUILD_DXT_SELFTEST)
+  add_executable(arm11_dxt_hle "${BEN10_ROOT}/tests/arm11_dxt_hle.cpp")
+  target_link_libraries(arm11_dxt_hle PRIVATE ben10_hle ben10_psp_core ben10_ge_cpu ctru m)
+  ctr_generate_smdh(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/dxt-hle.smdh"
+    NAME "PSP DXT HLE test" DESCRIPTION "Synthetic texture regression" AUTHOR "Runtime diagnostics")
+  ctr_create_3dsx(arm11_dxt_hle SMDH "${CMAKE_CURRENT_BINARY_DIR}/dxt-hle.smdh" OUTPUT "dxt-hle.3dsx")
+endif()
