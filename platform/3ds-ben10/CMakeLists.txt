@@ -205,3 +205,13 @@ if(BEN10_BUILD_HLE_LIFECYCLE_SELFTEST)
     NAME "HLE lifecycle test" DESCRIPTION "Synthetic ARM11 regression" AUTHOR "Runtime diagnostics")
   ctr_create_3dsx(arm11_hle_lifecycle SMDH "${CMAKE_CURRENT_BINARY_DIR}/hle-lifecycle.smdh" OUTPUT "hle-lifecycle.3dsx")
 endif()
+
+# Independent generic display scanout test, no generated game code.
+option(BEN10_BUILD_HLE_SCANOUT_SELFTEST "Build HLE display scanout regression" OFF)
+if(BEN10_BUILD_HLE_SCANOUT_SELFTEST)
+  add_executable(arm11_hle_scanout "${BEN10_ROOT}/tests/arm11_hle_scanout.cpp")
+  target_link_libraries(arm11_hle_scanout PRIVATE ben10_hle ben10_psp_core ben10_ge_cpu ctru m)
+  ctr_generate_smdh(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/hle-scanout.smdh"
+    NAME "HLE display scanout" DESCRIPTION "Synthetic ARM11 regression" AUTHOR "Runtime diagnostics")
+  ctr_create_3dsx(arm11_hle_scanout SMDH "${CMAKE_CURRENT_BINARY_DIR}/hle-scanout.smdh" OUTPUT "hle-scanout.3dsx")
+endif()
