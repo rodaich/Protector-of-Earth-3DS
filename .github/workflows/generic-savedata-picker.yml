@@ -1,0 +1,20 @@
+name: Generic PSP savedata picker
+on:
+  push:
+    branches: [fix/generic-psp-savedata-picker]
+    paths:
+      - 'platform/3ds-ben10/savedata_picker.hpp'
+      - 'tests/generic_savedata_picker_test.cpp'
+      - 'platform/3ds-ben10/main.cpp'
+      - '.github/workflows/generic-savedata-picker.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic tests/generic_savedata_picker_test.cpp -o /tmp/picker
+          /tmp/picker
