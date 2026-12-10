@@ -1,0 +1,115 @@
+name: ARM11 native services self-test
+
+on:
+  push:
+    branches:
+      - diagnostics/arm11-services-selftest
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: dkp-pacman -S --needed --noconfirm 3ds-dev
+      - name: Compile standalone synthetic 3DSX
+        shell: bash
+        run: |
+          mkdir -p build
+          "$DEVKITARM/bin/arm-none-eabi-gcc" -std=c11 -O2 -g -Wall -Wextra -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft -mword-relocations -specs=3dsx.specs -I"$DEVKITPRO/libctru/include" tests/arm11_services_selftest.c -L"$DEVKITPRO/libctru/lib" -lctru -lm -o build/services.elf
+          3dsxtool build/services.elf build/services.3dsx
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Synthetic-ARM11-Services
+          path: build/services.3dsx
+          if-no-files-found: error
+  azahar:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Synthetic-ARM11-Services
+          path: fixture
+      - name: Install runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth mesa-utils libgl1-mesa-dri libopengl0 libjack-jackd2-0 libpulse0 libasound2t64 libpipewire-0.3-0t64 libxcb-cursor0 xdotool imagemagick
+      - name: Extract Azahar 2127.1
+        run: |
+          curl --fail --location --retry 3 https://github.com/azahar-emu/azahar/releases/download/2127.1/azahar.AppImage -o azahar.AppImage
+          chmod +x azahar.AppImage
+          ./azahar.AppImage --appimage-extract > /dev/null
+      - name: Test SD data across two emulator launches; send HID keys
+        shell: bash
+        run: |
+          mkdir -p evidence azahar-data/azahar-emu/sdmc/3ds/arm11-services-selftest azahar-config
+          export LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb
+          export XDG_DATA_HOME="$PWD/azahar-data" XDG_CONFIG_HOME="$PWD/azahar-config"
+          cat > /tmp/run-services.sh <<'SH'
+          set -eu
+          report="$XDG_DATA_HOME/azahar-emu/sdmc/3ds/arm11-services-selftest/report.txt"
+          for phase in first second; do
+            rm -f "$report"
+            "$PWD/squashfs-root/AppRun" "$PWD/fixture/services.3dsx" > "evidence/$phase-console.log" 2>&1 &
+            pid=$!
+            trap 'kill -KILL "$pid" 2>/dev/null || true' EXIT
+            for n in $(seq 1 35); do
+              if [ -f "$report" ] && grep -Fxq input-ready "$report"; then break; fi
+              if ! kill -0 "$pid" 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if [ -f "$report" ] && grep -Fxq input-ready "$report"; then
+              window="$(xdotool search --onlyvisible --name 'Azahar 2127' | head -n 1 || true)"
+              if [ -n "$window" ]; then
+                timeout 3s xdotool windowfocus --sync "$window" || true
+                xdotool keydown a; xdotool keydown Up
+                sleep 1
+                xdotool keyup Up; xdotool keyup a
+              fi
+              for n in $(seq 1 10); do
+                if grep -Fxq input-complete "$report"; then break; fi
+                sleep 1
+              done
+            fi
+            if [ -f "$report" ]; then cp "$report" "evidence/$phase-report.txt"; cat "$report"; fi
+            timeout 10s import -window root "evidence/$phase-screen.png" || true
+            kill "$pid" 2>/dev/null || true
+            sleep 1
+            kill -KILL "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
+            trap - EXIT
+          done
+          SH
+          timeout --kill-after=5s 130s xvfb-run -a -s '-screen 0 1280x800x24' bash /tmp/run-services.sh
+      - name: Assert persistence, audio buffer consumption and actual HID delivery
+        run: |
+          grep -Fxq save-created evidence/first-report.txt
+          grep -Fxq save-restored evidence/second-report.txt
+          for phase in first second; do
+            grep -Fxq audio-buffer-completed "evidence/$phase-report.txt"
+            grep -Fxq input-a "evidence/$phase-report.txt"
+            grep -Fxq input-circle-up "evidence/$phase-report.txt"
+            grep -Fxq input-complete "evidence/$phase-report.txt"
+          done
+      - name: Collect emulator diagnostics
+        if: always()
+        run: |
+          mkdir -p evidence
+          find azahar-data -type f -name '*.log' -exec cp --backup=numbered {} evidence/ \; 2>/dev/null || true
+          find azahar-data -type f -name 'report.txt' -exec cp {} evidence/latest-report.txt \; 2>/dev/null || true
+          for f in evidence/*-report.txt evidence/*-console.log; do
+            if [ -f "$f" ]; then echo "=== $f ==="; tail -n 40 "$f"; fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Synthetic-ARM11-Services-Evidence
+          path: evidence/
+          if-no-files-found: error
