@@ -195,3 +195,13 @@ else()
 endif()
 
 # Rebuild trigger: resolve SceModuleInfo from PRX PT_LOAD p_paddr and validate post-relocation GP.
+
+# Standalone synthetic native regression; does not link generated game code.
+option(BEN10_BUILD_HLE_LIFECYCLE_SELFTEST "Build ARM11 HLE lifecycle test" OFF)
+if(BEN10_BUILD_HLE_LIFECYCLE_SELFTEST)
+  add_executable(arm11_hle_lifecycle "${BEN10_ROOT}/tests/arm11_hle_lifecycle.cpp")
+  target_link_libraries(arm11_hle_lifecycle PRIVATE ben10_hle ben10_psp_core ben10_ge_cpu ctru m)
+  ctr_generate_smdh(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/hle-lifecycle.smdh"
+    NAME "HLE lifecycle test" DESCRIPTION "Synthetic ARM11 regression" AUTHOR "Runtime diagnostics")
+  ctr_create_3dsx(arm11_hle_lifecycle SMDH "${CMAKE_CURRENT_BINARY_DIR}/hle-lifecycle.smdh" OUTPUT "hle-lifecycle.3dsx")
+endif()
