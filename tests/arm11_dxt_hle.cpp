@@ -23,6 +23,18 @@ void state(void *user,psprecomp::GuestMemory&,const p3p3ds::ge::GeRegisters&,con
     ++c.valid;std::memcpy(c.first,tex.rgba,4);
 }
 void run(){
+    // Verify the actual HLE bridge, independently of the C GE parser.
+    p3p3ds::ge::GeRegisters regs{};
+    PoeGeState s{};
+    regs.reg[0x21]=1u; regs.reg[0xDF]=0x32u;
+    regs.reg[0xD4]=10u|(20u<<10); regs.reg[0xD5]=100u|(200u<<10);
+    ben10::decode_psp_ge_hle_state(regs,s);
+    require(s.alpha_blend_enabled && s.blend_source_factor==2 && s.blend_destination_factor==3 && s.blend_equation==0,"HLE standard blend fields");
+    require(s.scissor_valid && s.scissor_x1==10 && s.scissor_y2==200,"HLE scissor remains valid");
+    regs.reg[0xDF]=0x345u;
+    ben10::decode_psp_ge_hle_state(regs,s);
+    require(s.blend_source_factor==5 && s.blend_destination_factor==4 && s.blend_equation==3,"HLE distinct blend fields");
+    mark("PASS HLE blend register");
     auto rt=std::make_unique<psprecomp::Runtime>();
     auto kernel=std::make_unique<p3p3ds::KernelState>();
     Capture capture{};
