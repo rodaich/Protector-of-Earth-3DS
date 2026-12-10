@@ -35,6 +35,10 @@ PoeGeStateResult poe_ge_state_command(PoeGeState*s,const PoeGeAddressState*a,uin
  case 0xC7u:s->texture_wrap=p;s->has_texture_wrap=1;break;
  case 0xC8u:s->texture_env_color=p&0x00FFFFFFu;s->has_texture_env_color=1;break;
  case 0xC9u:s->texture_function=p;s->has_texture_function=1;break;
+ case 0x21u:s->alpha_blend_enabled=(uint8_t)(p&1u);break;
+ case 0x22u:s->alpha_test_enabled=(uint8_t)(p&1u);break;
+ case 0xDBu:s->alpha_test_function=(uint8_t)(p&7u);s->alpha_test_reference=(uint8_t)((p>>8)&255u);s->alpha_test_mask=(uint8_t)((p>>16)&255u);break;
+ case 0xDFu:s->blend_source_factor=(uint8_t)(p&15u);s->blend_destination_factor=(uint8_t)((p>>4)&15u);s->blend_equation=(uint8_t)((p>>8)&7u);break;
  case 0x23u:s->depth_test_enabled=(uint8_t)(p&1u);break;
  case 0xDEu:s->depth_function=(uint8_t)(p&7u);break;
  case 0xE7u:s->depth_write_disabled=(uint8_t)(p&1u);break;
