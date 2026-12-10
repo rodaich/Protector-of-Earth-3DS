@@ -21,6 +21,7 @@ typedef struct {
  uint16_t scissor_x1,scissor_y1,scissor_x2,scissor_y2,near_z,far_z;
  uint8_t scissor_valid_mask,depth_range_valid_mask;
  int scissor_valid,depth_range_valid;
+ uint8_t clear_mode,clear_mask; /* GE 0xD3: bit0 enable, bits 8..10 RGB/alpha/depth */
  uint8_t depth_test_enabled,depth_function,depth_write_disabled;
  uint8_t alpha_test_enabled,alpha_test_function,alpha_test_reference,alpha_test_mask;
  uint8_t alpha_blend_enabled,blend_equation,blend_source_factor,blend_destination_factor;
