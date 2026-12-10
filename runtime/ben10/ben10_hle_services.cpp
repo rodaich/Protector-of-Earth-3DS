@@ -2,6 +2,7 @@
 
 #include "p3p3ds/kernel_state.hpp"
 #include "psprecomp/runtime.hpp"
+#include "psprecomp/common.hpp"
 
 #include <algorithm>
 #include <array>
