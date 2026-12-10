@@ -237,3 +237,18 @@ if(BEN10_BUILD_GE_UV_BLEND_SELFTEST)
     NAME "PSP UV blend test" DESCRIPTION "Synthetic GPU regression" AUTHOR "Runtime diagnostics")
   ctr_create_3dsx(arm11_ge_uv_blend SMDH "${CMAKE_CURRENT_BINARY_DIR}/ge-uv-blend.smdh" OUTPUT "ge-uv-blend.3dsx")
 endif()
+
+# Generic PSP scissor rotation regression.
+option(BEN10_BUILD_GE_SCISSOR_SELFTEST "Build GE scissor selftest" OFF)
+option(BEN10_GE_SCISSOR_LEGACY_CONTROL "Use old scissor mapping in test only" OFF)
+if(BEN10_BUILD_GE_SCISSOR_SELFTEST)
+  add_executable(arm11_ge_scissor "${BEN10_ROOT}/tests/arm11_scissor_rotation.c"
+    "${BEN10_ROOT}/3ds-test/source/poe_ge_citro3d.c")
+  target_link_libraries(arm11_ge_scissor PRIVATE ben10_ge_cpu ben10_ge_shader_bin citro3d ctru m)
+  if(BEN10_GE_SCISSOR_LEGACY_CONTROL)
+    target_compile_definitions(arm11_ge_scissor PRIVATE LEGACY_SCISSOR=1)
+  endif()
+  ctr_generate_smdh(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ge-scissor.smdh"
+    NAME "PSP scissor test" DESCRIPTION "Synthetic GPU regression" AUTHOR "Runtime diagnostics")
+  ctr_create_3dsx(arm11_ge_scissor SMDH "${CMAKE_CURRENT_BINARY_DIR}/ge-scissor.smdh" OUTPUT "ge-scissor.3dsx")
+endif()
