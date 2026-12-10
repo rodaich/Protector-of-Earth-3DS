@@ -48,7 +48,9 @@ public:
     template <typename T, typename Load>
     static bool read(void *user, std::uint32_t address, T *out, Load load,
                      bool (*scratch)(void *, std::uint32_t, T *)) {
+        if (!user || !out || (address & (sizeof(T) - 1u)) != 0u) return false;
         auto *bridge = self(user);
+        address = allegrex::PspMemory::normalize_address(address);
         if (is_scratchpad(address)) return scratch && scratch(bridge->scratch_bus_.user, address, out);
         try {
             *out = static_cast<T>(load(bridge->runtime_.memory(), address));
@@ -60,7 +62,9 @@ public:
     template <typename T, typename Store>
     static bool write(void *user, std::uint32_t address, T value, Store store,
                       bool (*scratch)(void *, std::uint32_t, T)) {
+        if (!user || (address & (sizeof(T) - 1u)) != 0u) return false;
         auto *bridge = self(user);
+        address = allegrex::PspMemory::normalize_address(address);
         if (is_scratchpad(address)) return scratch && scratch(bridge->scratch_bus_.user, address, value);
         try {
             store(bridge->runtime_.memory(), address, value);
@@ -111,6 +115,11 @@ std::uint32_t PspMachineHleBridge::bind_import_stub(std::uint32_t stub_address, 
     if (!attached_) { fail("bind_import_stub requires attach()"); return 0; }
     if ((stub_address & 3u) != 0u) { fail("import stub address is not word aligned"); return 0; }
     if (library.empty()) { fail("import stub has no library name"); return 0; }
+    stub_address = allegrex::PspMemory::normalize_address(stub_address);
+    // Validate both instruction words before writing either one.
+    if (!runtime_.memory().contains(stub_address, 8u)) {
+        fail("import stub crosses unmapped guest memory"); return 0;
+    }
 
     std::uint32_t code = 0;
     if (const auto existing = code_by_stub_.find(stub_address); existing != code_by_stub_.end()) {
