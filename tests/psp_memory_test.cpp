@@ -23,6 +23,19 @@ int main() {
     assert(PspMemory::normalize_address(0x88804000u) == 0x08804000u);
     assert(PspMemory::normalize_address(0xA8804000u) == 0x08804000u);
     assert(!memory.contains_ram(0x04000000u, 4)); // VRAM is not main RAM
+    // Uncached user/kernel names must reach exactly the same physical bytes.
+    assert(memory.write32(0x48804000u, 0x89ABCDEFu));
+    assert(memory.read32(0x08804000u, value) && value == 0x89ABCDEFu);
+    assert(memory.read32(0xC8804000u, value) && value == 0x89ABCDEFu);
+    assert(memory.contains_ram(0x48804000u, 4));
+    assert(memory.contains_ram(0xC8804000u, 4));
+    assert(memory.write16(0x44000010u, 0x1122u));
+    assert(memory.read16(0x04000010u, half) && half == 0x1122u);
+    assert(memory.read16(0xC4000010u, half) && half == 0x1122u);
+    assert(memory.write32(0x40010000u, 0xFEDCBA98u));
+    assert(memory.read32(0xC0010000u, value) && value == 0xFEDCBA98u);
+    assert(!memory.contains_ram(0x4A000000u, 4));
+    assert(!memory.contains(0xC9FFFFFCu, 8));
     assert(!memory.contains(0x08804000u,0xFFFFFFFFu));
     assert(!bus.read32(bus.user,0x08804002u,&value));
 
@@ -42,5 +55,14 @@ int main() {
     assert(memory.zero(0x08804100u, sizeof(payload)));
     assert(memory.read32(0x08804100u, value) && value == 0u);
     assert(!memory.zero(0x09FFFFFCu, 8)); // must not cross the RAM boundary
+    // Overlapping bulk writes are equivalent to memmove, including alias destinations.
+    const std::uint8_t overlap[] = {1, 2, 3, 4, 5, 6};
+    constexpr auto at = PspMemory::kRamBase + 0x100u;
+    assert(memory.write_block(at, overlap, sizeof(overlap)));
+    assert(memory.write_block(at + 0x40000001u, memory.ram_data() + 0x100u, 5));
+    const std::uint8_t expected[] = {1, 1, 2, 3, 4, 5};
+    for (unsigned i = 0; i < sizeof(expected); ++i) {
+        assert(memory.read8(at + i, byte) && byte == expected[i]);
+    }
     return 0;
 }
