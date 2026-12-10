@@ -99,6 +99,11 @@ if(NOT _source MATCHES "Restarting a stopped thread")
   set(_old [=[    target->context = psprecomp::AllegrexContext{};
     target->context.pc = target->entry_pc;]=])
   set(_new [=[    if (target->status == InternalThreadState::Stopped) {
+        target->entry_executed = false;
+        target->callback.reset();
+        target->callback_pending_run = false;
+        target->guest_calls.clear();
+        target->suspended = false;
         if ((target->attributes & kThreadAttrNoFillStack) == 0u)
             for (std::uint32_t offset = 0; offset < target->stack_size; offset += 4u)
                 memory.store32(target->stack_address + offset, 0xFFFFFFFFu);
