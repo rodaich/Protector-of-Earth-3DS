@@ -35,4 +35,4 @@ jobs:
           touch build/empty-aot/generated_registry.cpp build/empty-aot/generated_units.hpp
           cmake -S platform/3ds-ben10 -B build/adapter -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DBEN10_AOT_DIR="$PWD/build/empty-aot" -DBEN10_ALLOW_EMPTY_AOT_FOR_CI=ON -DCMAKE_BUILD_TYPE=Release
           cmake --build build/adapter --target main.o --parallel 2
-          test -s build/adapter/CMakeFiles/ben10_native.dir/main.cpp.o
+          test -s build/adapter/CMakeFiles/ben10_native.dir/main.o
