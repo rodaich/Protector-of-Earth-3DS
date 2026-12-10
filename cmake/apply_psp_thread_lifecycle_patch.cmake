@@ -85,5 +85,38 @@ if(NOT _source MATCHES "Thread deletion invalidates owned callbacks")
   endif()
   set(_source "${_patched}")
 endif()
+# A terminated thread is dormant from the guest's perspective and can restart.
+if(NOT _source MATCHES "Restarting a stopped thread")
+  set(_old [=[    if (target->status != InternalThreadState::Dormant) return SCE_KERNEL_ERROR_NOT_DORMANT;]=])
+  set(_new [=[    // Restarting a stopped thread is legal.
+    if (target->status != InternalThreadState::Dormant && target->status != InternalThreadState::Stopped)
+        return SCE_KERNEL_ERROR_NOT_DORMANT;]=])
+  string(REPLACE "${_old}" "${_new}" _patched "${_source}")
+  if(_patched STREQUAL _source)
+    message(FATAL_ERROR "Thread start implementation drift; refusing restart patch")
+  endif()
+  set(_source "${_patched}")
+  set(_old [=[    target->context = psprecomp::AllegrexContext{};
+    target->context.pc = target->entry_pc;]=])
+  set(_new [=[    if (target->status == InternalThreadState::Stopped) {
+        if ((target->attributes & kThreadAttrNoFillStack) == 0u)
+            for (std::uint32_t offset = 0; offset < target->stack_size; offset += 4u)
+                memory.store32(target->stack_address + offset, 0xFFFFFFFFu);
+        const auto k0 = target->stack_top - 256u;
+        memory.zero(k0, 256u);
+        memory.store32(target->stack_address, static_cast<std::uint32_t>(thid));
+        memory.store32(k0 + 0xC0u, static_cast<std::uint32_t>(thid));
+        memory.store32(k0 + 0xC8u, target->stack_address);
+        memory.store32(k0 + 0xF8u, 0xFFFFFFFFu);
+        memory.store32(k0 + 0xFCu, 0xFFFFFFFFu);
+    }
+    target->context = psprecomp::AllegrexContext{};
+    target->context.pc = target->entry_pc;]=])
+  string(REPLACE "${_old}" "${_new}" _patched "${_source}")
+  if(_patched STREQUAL _source)
+    message(FATAL_ERROR "Thread context implementation drift; refusing stack reset patch")
+  endif()
+  set(_source "${_patched}")
+endif()
 file(WRITE "${_c}" "${_source}")
 message(STATUS "Applied generic PSP thread termination and callback cleanup")
