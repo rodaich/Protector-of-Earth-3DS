@@ -252,3 +252,14 @@ if(BEN10_BUILD_GE_SCISSOR_SELFTEST)
     NAME "PSP scissor test" DESCRIPTION "Synthetic GPU regression" AUTHOR "Runtime diagnostics")
   ctr_create_3dsx(arm11_ge_scissor SMDH "${CMAKE_CURRENT_BINARY_DIR}/ge-scissor.smdh" OUTPUT "ge-scissor.3dsx")
 endif()
+
+# Generic PSP texture-function regression; no game content.
+option(BEN10_BUILD_GE_COMBINER_SELFTEST "Build GE texture combiner selftest" OFF)
+if(BEN10_BUILD_GE_COMBINER_SELFTEST)
+  add_executable(arm11_ge_combiner "${BEN10_ROOT}/tests/arm11_texture_combiner.c"
+    "${BEN10_ROOT}/3ds-test/source/poe_ge_citro3d.c")
+  target_link_libraries(arm11_ge_combiner PRIVATE ben10_ge_cpu ben10_ge_shader_bin citro3d ctru m)
+  ctr_generate_smdh(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ge-combiner.smdh"
+    NAME "PSP texture function test" DESCRIPTION "Synthetic GPU regression" AUTHOR "Runtime diagnostics")
+  ctr_create_3dsx(arm11_ge_combiner SMDH "${CMAKE_CURRENT_BINARY_DIR}/ge-combiner.smdh" OUTPUT "ge-combiner.3dsx")
+endif()
