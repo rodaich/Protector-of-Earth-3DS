@@ -1,0 +1,31 @@
+name: PSP HLE runtime lifecycle regression
+
+on:
+  push:
+    branches:
+      - diagnostics/hle-lifecycle
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-hle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Configure portable PSP compatibility runtime (no game image)
+        run: cmake -S . -B build/hle -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DBEN10_BUILD_REUSABLE_PSP_HLE=ON -DBEN10_BUILD_PSPRECOMP_TESTS=OFF
+      - name: Build lifecycle and memory regression tests
+        run: cmake --build build/hle --target ben10_hle_services_test ben10_psp_memory_test ben10_psp_machine_hle_bridge_test --parallel 4
+      - name: Run runtime compatibility tests with assertions enabled
+        run: ctest --test-dir build/hle -R '^(ben10_hle_services_test|ben10_psp_memory_test|ben10_psp_machine_hle_bridge_test)$' --output-on-failure
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PSP-HLE-Lifecycle-Results
+          path: build/hle/Testing/Temporary/
+          if-no-files-found: warn
