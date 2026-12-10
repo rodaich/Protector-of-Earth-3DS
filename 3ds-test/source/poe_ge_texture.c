@@ -87,7 +87,9 @@ PoeGeTextureResult poe_ge_texture_decode_ex(const uint8_t*src,size_t src_size,ui
   else{
    if(fmt==4){if(off>=src_size)return POE_GE_TEX_BOUNDS;raw=(x&1u)?(src[off]>>4):(src[off]&15u);}
    else {size_t n=pixel_bytes(fmt);if(off>src_size||n>src_size-off)return POE_GE_TEX_BOUNDS;raw=n==1?src[off]:(n==2?rd16(src+off):rd32(src+off));}
-   {size_t cb=pixel_bytes(cf),co;uint32_t ci=((raw>>shift)&mask)+((uint32_t)start<<4);
+   {size_t cb=pixel_bytes(cf),co;/* PSP CLUT start bits are ORed, not added; palette addressing wraps
+     * at the 1024-byte hardware table (256 RGBA8888 or 512 16-bit entries). */
+    uint32_t ci=((raw>>shift)&mask)|(((uint32_t)start<<4)&(cf==3u?0xFFu:0x1FFu));
     if(ci>=entries||ci>SIZE_MAX/cb) return POE_GE_TEX_BOUNDS;
      co=(size_t)ci*cb;
     if(co>clut_size||cb>clut_size-co)return POE_GE_TEX_BOUNDS;
