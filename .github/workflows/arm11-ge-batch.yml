@@ -25,6 +25,7 @@ jobs:
       - name: Cross-compile only the synthetic GE batch regression
         shell: bash
         run: |
+          git config --global --add safe.directory "$PWD"
           if [ "${{ matrix.variant }}" = legacy ]; then
             git fetch --depth=1 origin 4160ff69b7c3001932cfa58132f68ef2dd4acee8
             git show 4160ff69b7c3001932cfa58132f68ef2dd4acee8:3ds-test/source/psp_ge_c3d_hle_callback.cpp > 3ds-test/source/psp_ge_c3d_hle_callback.cpp
