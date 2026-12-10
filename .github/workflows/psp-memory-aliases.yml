@@ -1,0 +1,99 @@
+name: PSP memory alias regressions
+
+on:
+  push:
+    branches:
+      - diagnostics/psp-memory-aliases
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build generic memory, CPU and HLE bridge tests
+        run: |
+          cmake -S . -B build/host -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DBEN10_BUILD_REUSABLE_PSP_HLE=ON -DBEN10_BUILD_PSPRECOMP_TESTS=OFF
+          cmake --build build/host --target ben10_psp_memory_test ben10_allegrex_core_test ben10_psp_machine_hle_bridge_test --parallel 4
+      - name: Run regression tests
+        run: ctest --test-dir build/host -R '^(ben10_psp_memory_test|ben10_allegrex_core_test|ben10_psp_machine_hle_bridge_test)$' --output-on-failure
+  arm11-build:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: dkp-pacman -S --needed --noconfirm 3ds-dev
+      - name: Cross-compile the same memory regression with assertions enabled
+        shell: bash
+        run: |
+          mkdir -p build
+          cxx="$DEVKITARM/bin/arm-none-eabi-g++"
+          flags=(-std=c++17 -O2 -g -Wall -Wextra -UNDEBUG -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft -mword-relocations -Iruntime/ben10 -I"$DEVKITPRO/libctru/include")
+          "$cxx" "${flags[@]}" -Dmain=memory_regression -c tests/psp_memory_test.cpp -o build/test.o
+          "$cxx" "${flags[@]}" -c runtime/ben10/psp_memory.cpp -o build/memory.o
+          "$cxx" "${flags[@]}" -c tests/arm11_memory_alias_test.cpp -o build/main.o
+          "$cxx" "${flags[@]}" -specs=3dsx.specs build/test.o build/memory.o build/main.o -L"$DEVKITPRO/libctru/lib" -lctru -o build/memory.elf
+          3dsxtool build/memory.elf build/memory.3dsx
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Synthetic-ARM11-Memory-Regression
+          path: build/memory.3dsx
+          if-no-files-found: error
+  azahar:
+    needs: arm11-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Synthetic-ARM11-Memory-Regression
+          path: fixture
+      - name: Install runtime packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth mesa-utils libgl1-mesa-dri libopengl0 libjack-jackd2-0 libpulse0 libasound2t64 libpipewire-0.3-0t64 libxcb-cursor0 imagemagick
+      - name: Extract Azahar 2127.1
+        run: |
+          curl --fail --location --retry 3 https://github.com/azahar-emu/azahar/releases/download/2127.1/azahar.AppImage -o azahar.AppImage
+          chmod +x azahar.AppImage
+          ./azahar.AppImage --appimage-extract >/dev/null
+      - name: Verify actual ARM11 regression marker
+        shell: bash
+        run: |
+          mkdir -p evidence azahar-data/azahar-emu/sdmc/3ds/memory-alias-test azahar-config
+          export LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb
+          export XDG_DATA_HOME="$PWD/azahar-data" XDG_CONFIG_HOME="$PWD/azahar-config"
+          timeout --kill-after=5s 90s xvfb-run -a -s '-screen 0 1280x800x24' bash -c '
+            set -eu
+            "$PWD/squashfs-root/AppRun" "$PWD/fixture/memory.3dsx" > evidence/console.log 2>&1 &
+            pid=$!
+            trap "kill $pid 2>/dev/null || true; sleep 1; kill -KILL $pid 2>/dev/null || true" EXIT
+            report="$XDG_DATA_HOME/azahar-emu/sdmc/3ds/memory-alias-test/report.txt"
+            for n in $(seq 1 60); do
+              if [ -f "$report" ] && grep -Fq memory-alias-regression-pass "$report"; then break; fi
+              if ! kill -0 "$pid" 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if [ -f "$report" ]; then cp "$report" evidence/report.txt; cat "$report"; fi
+            timeout 10s import -window root evidence/screen.png || true
+            grep -Fxq memory-alias-regression-pass "$report"
+          '
+      - name: Collect evidence
+        if: always()
+        run: |
+          mkdir -p evidence
+          find azahar-data -type f -name 'report.txt' -exec cp {} evidence/report.txt \; 2>/dev/null || true
+          find azahar-data -type f -name '*.log' -exec cp --backup=numbered {} evidence/ \; 2>/dev/null || true
+          if [ -f evidence/report.txt ]; then cat evidence/report.txt; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ARM11-Memory-Regression-Evidence
+          path: evidence/
+          if-no-files-found: error
