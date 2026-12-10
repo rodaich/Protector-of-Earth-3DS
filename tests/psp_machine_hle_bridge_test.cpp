@@ -66,6 +66,9 @@ int main() {
     assert((stub_syscall & 0xFC00003Fu) == 0x0000000Cu);
     const auto *binding = bridge.binding_for_code(stub_syscall >> 6u);
     assert(binding && binding->library == "TestLib" && binding->nid == 0x11223344u);
+    // Aliased stubs must not allocate different syscall identities.
+    assert(bridge.bind_import_stub(kStub | 0x40000000u, "TestLib", 0x11223344u) == (stub_syscall >> 6u));
+    assert(runtime.memory().load32(kStub + 4u) == stub_syscall);
 
     assert(machine.run(64) == Fault::Breakpoint);
     assert(machine.cpu().fault_pc == kCode + 0x24u);
@@ -75,10 +78,22 @@ int main() {
     assert(machine.cpu().gpr[0] == 0u);
     assert(runtime.memory().load32(kData) == 7u);            // CPU store visible to HLE
 
+    // Alias access goes through the same memory that HLE modules use.
+    std::uint32_t aliased = 0;
+    assert(machine.bus().read32(machine.bus().user, kData | 0x40000000u, &aliased) && aliased == 7u);
+    assert(machine.bus().write32(machine.bus().user, kData | 0xC0000000u, 0x11223344u));
+    assert(runtime.memory().load32(kData) == 0x11223344u);
+    assert(!machine.bus().write32(machine.bus().user, kData + 1u, 0xFFFFFFFFu));
+    assert(!machine.bus().read32(machine.bus().user, kData + 1u, &aliased));
+    assert(runtime.memory().load32(kData) == 0x11223344u);
+
     // Scratchpad stays on PspMemory and is still reachable through the bus.
     std::uint32_t scratch = 0;
     assert(machine.bus().write32(machine.bus().user, 0x00010000u, 0x5C5Cu));
     assert(machine.bus().read32(machine.bus().user, 0x00010000u, &scratch) && scratch == 0x5C5Cu);
+
+    assert(machine.bus().write32(machine.bus().user, 0x40010000u, 0xCAFEu));
+    assert(machine.bus().read32(machine.bus().user, 0xC0010000u, &scratch) && scratch == 0xCAFEu);
 
     // Unbound syscall codes fault with diagnostics instead of being ignored.
     PspMachine unbound_machine;
