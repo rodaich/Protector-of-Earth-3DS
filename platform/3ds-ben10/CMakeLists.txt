@@ -285,3 +285,13 @@ if(BEN10_BUILD_GE_ENV_SELFTEST)
     NAME "PSP environment register test" DESCRIPTION "Synthetic GPU regression" AUTHOR "Runtime diagnostics")
   ctr_create_3dsx(arm11_ge_env SMDH "${CMAKE_CURRENT_BINARY_DIR}/ge-env.smdh" OUTPUT "ge-env.3dsx")
 endif()
+
+# Generic PSP volatile RAM HLE regression; no generated game code.
+option(BEN10_BUILD_VOLATILE_HLE_SELFTEST "Build volatile-memory HLE selftest" OFF)
+if(BEN10_BUILD_VOLATILE_HLE_SELFTEST)
+  add_executable(arm11_volatile_hle "${BEN10_ROOT}/tests/arm11_volatile_memory.cpp")
+  target_link_libraries(arm11_volatile_hle PRIVATE ben10_hle ben10_psp_core ben10_ge_cpu ctru m)
+  ctr_generate_smdh(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/volatile-hle.smdh"
+    NAME "PSP volatile RAM HLE test" DESCRIPTION "Synthetic ARM11 regression" AUTHOR "Runtime diagnostics")
+  ctr_create_3dsx(arm11_volatile_hle SMDH "${CMAKE_CURRENT_BINARY_DIR}/volatile-hle.smdh" OUTPUT "volatile-hle.3dsx")
+endif()
