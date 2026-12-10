@@ -27,7 +27,8 @@ static void mix_color(const uint8_t*a,const uint8_t*b,unsigned wa,unsigned wb,un
  unsigned k;for(k=0;k<3;k++)out[k]=(uint8_t)((a[k]*wa+b[k]*wb)/den);out[3]=255;
 }
 static void decode_dxt_color(const uint8_t*b,int force_four,uint8_t colors[4][4]){
- uint16_t c0=rd16(b),c1=rd16(b+2);rgb565(c0,colors[0]);rgb565(c1,colors[1]);
+ /* PSP stores selectors first, followed by the two RGB565 endpoints. */
+ uint16_t c0=rd16(b+4),c1=rd16(b+6);rgb565(c0,colors[0]);rgb565(c1,colors[1]);
  if(c0>c1||force_four){mix_color(colors[0],colors[1],2,1,3,colors[2]);mix_color(colors[0],colors[1],1,2,3,colors[3]);}
  else {mix_color(colors[0],colors[1],1,1,2,colors[2]);memset(colors[3],0,4);}
 }
@@ -51,18 +52,18 @@ static PoeGeTextureResult decode_dxt(const uint8_t*src,size_t src_size,uint32_t 
   if(required>src_size)return POE_GE_TEX_BOUNDS;
  } else if((size_t)blocks_x*blocks_y*block_bytes>src_size)return POE_GE_TEX_BOUNDS;
  for(by=0;by<blocks_y;by++)for(bx=0;bx<blocks_x;bx++){
-  const uint8_t*b=src+dxt_block_offset(bx,by,blocks_x,block_bytes,sw);const uint8_t*cb=fmt==8?b:b+8;
-  uint8_t colors[4][4];uint32_t selectors=rd32(cb+4);unsigned py,px;
+  const uint8_t*b=src+dxt_block_offset(bx,by,blocks_x,block_bytes,sw);const uint8_t*cb=b;
+  uint8_t colors[4][4];uint32_t selectors=rd32(cb);unsigned py,px;
   decode_dxt_color(cb,fmt!=8,colors);
   for(py=0;py<4;py++)for(px=0;px<4;px++){
    uint32_t x=bx*4u+px,y=by*4u+py;unsigned si=(selectors>>(2u*(py*4u+px)))&3u;uint8_t*p;
    if(x>=w||y>=h) continue;
     p=out+((size_t)y*w+x)*4u;
     memcpy(p,colors[si],4);
-   if(fmt==9){uint64_t alpha=0;unsigned i;for(i=0;i<8;i++)alpha|=(uint64_t)b[i]<<(8u*i);p[3]=(uint8_t)(((alpha>>(4u*(py*4u+px)))&15u)*17u);}
+   if(fmt==9){uint64_t alpha=0;unsigned i;for(i=0;i<8;i++)alpha|=(uint64_t)b[8u+i]<<(8u*i);p[3]=(uint8_t)(((alpha>>(4u*(py*4u+px)))&15u)*17u);}
    else if(fmt==10){
-    uint8_t a0=b[0],a1=b[1];uint64_t bits=0;unsigned i,ai;
-    for(i=0;i<6;i++) bits|=(uint64_t)b[2+i]<<(8u*i);
+    uint8_t a0=b[14],a1=b[15];uint64_t bits=0;unsigned i,ai;
+    for(i=0;i<6;i++) bits|=(uint64_t)b[8u+i]<<(8u*i);
      ai=(unsigned)((bits>>(3u*(py*4u+px)))&7u);
     if(ai==0)p[3]=a0;else if(ai==1)p[3]=a1;else if(a0>a1)p[3]=(uint8_t)(((8u-ai)*a0+(ai-1u)*a1)/7u);
     else if(ai<6)p[3]=(uint8_t)(((6u-ai)*a0+(ai-1u)*a1)/5u);else p[3]=ai==6?0:255;
