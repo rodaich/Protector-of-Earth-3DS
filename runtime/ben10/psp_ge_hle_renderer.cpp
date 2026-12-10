@@ -52,8 +52,9 @@ public:
             source=source_fallback.data();
         }
         const std::uint8_t clut_format=static_cast<std::uint8_t>(info.clut_format);
-        const std::size_t clut_bytes=fmt>=4u?std::min<std::size_t>(regs.clut_words*4u,sizeof(regs.clut)):0u;
-        if(fmt>=4u && (clut_format>3u || clut_bytes==0u)){valid_=false;return view;}
+        const bool indexed=fmt>=4u && fmt<=7u;
+        const std::size_t clut_bytes=indexed?std::min<std::size_t>(regs.clut_words*4u,sizeof(regs.clut)):0u;
+        if(indexed && (clut_format>3u || clut_bytes==0u)){valid_=false;return view;}
         std::uint64_t key=1469598103934665603ull;
         auto hash_bytes=[&](const std::uint8_t *p,std::size_t n) {
             for(std::size_t i=0;i<n;++i){key^=p[i];key*=1099511628211ull;}
