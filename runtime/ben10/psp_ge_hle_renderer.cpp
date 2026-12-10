@@ -269,6 +269,8 @@ void decode_psp_ge_hle_state(const p3p3ds::ge::GeRegisters &g, PoeGeState &s) {
     s.near_z=static_cast<std::uint16_t>(g.reg[0xD6]&0xFFFFu);
     s.far_z=static_cast<std::uint16_t>(g.reg[0xD7]&0xFFFFu);
     s.depth_range_valid_mask=3u; s.depth_range_valid=1;
+    s.clear_mode=static_cast<std::uint8_t>(g.reg[0xD3]&1u);
+    s.clear_mask=static_cast<std::uint8_t>((g.reg[0xD3]>>8u)&7u);
     s.depth_test_enabled=static_cast<std::uint8_t>(g.reg[0x23]&1u);
     s.depth_function=static_cast<std::uint8_t>(g.reg[0xDE]&7u);
     s.depth_write_disabled=static_cast<std::uint8_t>(g.reg[0xE7]&1u);
