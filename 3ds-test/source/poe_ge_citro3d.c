@@ -294,7 +294,12 @@ int poe_ge_c3d_bind_psp_texture(PoeGeC3DRenderer *r,const uint8_t *rgba,
         r->texture=NULL;
         r->texture_scale_u=r->texture_scale_v=1.0f;
     }
-    poe_ge_c3d_set_texgen(r,&s->matrices.texgen);
+    /* Through vertices already carry texel coordinates. The GE texture
+     * matrix is not active in this mode; applying it can collapse every
+     * sprite onto one texel. Direct UVs also arrive scaled by the decoder. */
+    const int through = s->has_vertex_type && (s->vertex_type & 0x800000u);
+    const int direct_uv = s->has_texture_map_mode && (s->texture_map_mode & 3u) == 0u;
+    poe_ge_c3d_set_texgen(r, (through || direct_uv) ? NULL : &s->matrices.texgen);
     poe_ge_c3d_set_psp_state(r,s,target_w,target_h,depth_test);
     if(r->texture) poe_ge_c3d_apply_psp_texture_function(s);
     else poe_ge_c3d_bind_texture(r,NULL,0,POE_GE_C3D_VERTEX);
