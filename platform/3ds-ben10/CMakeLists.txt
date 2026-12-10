@@ -295,3 +295,13 @@ if(BEN10_BUILD_VOLATILE_HLE_SELFTEST)
     NAME "PSP volatile RAM HLE test" DESCRIPTION "Synthetic ARM11 regression" AUTHOR "Runtime diagnostics")
   ctr_create_3dsx(arm11_volatile_hle SMDH "${CMAKE_CURRENT_BINARY_DIR}/volatile-hle.smdh" OUTPUT "volatile-hle.3dsx")
 endif()
+
+# Synthetic PSP UMD and module lifecycle regression; no generated game code.
+option(BEN10_BUILD_UMD_UTILITY_SELFTEST "Build UMD utility lifecycle selftest" OFF)
+if(BEN10_BUILD_UMD_UTILITY_SELFTEST)
+  add_executable(arm11_umd_utility "${BEN10_ROOT}/tests/arm11_umd_utility.cpp")
+  target_link_libraries(arm11_umd_utility PRIVATE ben10_hle ben10_psp_core ben10_ge_cpu ctru m)
+  ctr_generate_smdh(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/umd-utility.smdh"
+    NAME "PSP UMD utility test" DESCRIPTION "Synthetic ARM11 regression" AUTHOR "Runtime diagnostics")
+  ctr_create_3dsx(arm11_umd_utility SMDH "${CMAKE_CURRENT_BINARY_DIR}/umd-utility.smdh" OUTPUT "umd-utility.3dsx")
+endif()
