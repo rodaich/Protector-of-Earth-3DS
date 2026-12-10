@@ -301,8 +301,15 @@ int poe_ge_c3d_bind_psp_texture(PoeGeC3DRenderer *r,const uint8_t *rgba,
     const int direct_uv = s->has_texture_map_mode && (s->texture_map_mode & 3u) == 0u;
     poe_ge_c3d_set_texgen(r, (through || direct_uv) ? NULL : &s->matrices.texgen);
     poe_ge_c3d_set_psp_state(r,s,target_w,target_h,depth_test);
-    if(r->texture) poe_ge_c3d_apply_psp_texture_function(s);
-    else poe_ge_c3d_bind_texture(r,NULL,0,POE_GE_C3D_VERTEX);
+    if(r->texture) {
+        if(!poe_ge_c3d_apply_psp_texture_function(s)) {
+            /* Do not inherit a stale TEV configuration from the preceding
+             * primitive when TFUNC has not yet been initialized. */
+            PoeGeState defaults = {0};
+            defaults.has_texture_function = 1;
+            poe_ge_c3d_apply_psp_texture_function(&defaults);
+        }
+    } else poe_ge_c3d_bind_texture(r,NULL,0,POE_GE_C3D_VERTEX);
     return 1;
 }
 
@@ -501,10 +508,16 @@ int poe_ge_c3d_apply_psp_texture_function(const PoeGeState *s) {
     case 0: /* MODULATE */
         C3D_TexEnvSrc(env,C3D_RGB,GPU_TEXTURE0,GPU_PRIMARY_COLOR,0);
         C3D_TexEnvFunc(env,C3D_RGB,GPU_MODULATE); break;
-    case 1: /* DECAL: tex.rgb * tex.a + primary * (1-tex.a) */
-        C3D_TexEnvSrc(env,C3D_RGB,GPU_TEXTURE0,GPU_PRIMARY_COLOR,GPU_TEXTURE0);
-        C3D_TexEnvOpRgb(env,GPU_TEVOP_RGB_SRC_COLOR,GPU_TEVOP_RGB_SRC_COLOR,GPU_TEVOP_RGB_SRC_ALPHA);
-        C3D_TexEnvFunc(env,C3D_RGB,GPU_INTERPOLATE); break;
+    case 1: /* DECAL: texture alpha participates only with TCC=RGBA. */
+        if (tcc) {
+            C3D_TexEnvSrc(env,C3D_RGB,GPU_TEXTURE0,GPU_PRIMARY_COLOR,GPU_TEXTURE0);
+            C3D_TexEnvOpRgb(env,GPU_TEVOP_RGB_SRC_COLOR,GPU_TEVOP_RGB_SRC_COLOR,GPU_TEVOP_RGB_SRC_ALPHA);
+            C3D_TexEnvFunc(env,C3D_RGB,GPU_INTERPOLATE);
+        } else {
+            C3D_TexEnvSrc(env,C3D_RGB,GPU_TEXTURE0,0,0);
+            C3D_TexEnvFunc(env,C3D_RGB,GPU_REPLACE);
+        }
+        break;
     case 2: /* BLEND: env * tex.rgb + primary * (1-tex.rgb) */
         C3D_TexEnvSrc(env,C3D_RGB,GPU_CONSTANT,GPU_PRIMARY_COLOR,GPU_TEXTURE0);
         C3D_TexEnvOpRgb(env,GPU_TEVOP_RGB_SRC_COLOR,GPU_TEVOP_RGB_SRC_COLOR,GPU_TEVOP_RGB_SRC_COLOR);
@@ -527,6 +540,9 @@ int poe_ge_c3d_apply_psp_texture_function(const PoeGeState *s) {
         C3D_TexEnvSrc(env,C3D_Alpha,GPU_TEXTURE0,GPU_PRIMARY_COLOR,0);
         C3D_TexEnvFunc(env,C3D_Alpha,GPU_MODULATE);
     }
+    /* TFUNC bit 16 doubles RGB only, never the generated alpha. */
+    if(s->texture_function & 0x10000u)
+        C3D_TexEnvScale(env,C3D_RGB,GPU_TEVSCALE_2);
     C3D_DirtyTexEnv(env); return 1;
 }
 
