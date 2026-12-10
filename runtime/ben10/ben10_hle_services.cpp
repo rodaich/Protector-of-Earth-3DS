@@ -3,6 +3,7 @@
 #include "p3p3ds/kernel_state.hpp"
 #include "psprecomp/runtime.hpp"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -61,8 +62,27 @@ struct ExtraHleState {
     bool volatile_locked{};
     std::uint32_t volatile_ticket{};
     std::deque<VolatileWaiter> volatile_waiters;
+    std::vector<std::int32_t> umd_waiters;
     ExtraHleState() { power_callback_slots.fill(-1); }
 };
+
+// Fixed mounted-disc model. Hot swapping is deliberately not simulated here.
+std::uint32_t umd_drive_state(const p3p3ds::KernelState &kernel) {
+    const auto &umd = kernel.umd();
+    return !umd.medium_present() ? 0x01u : umd.activation_requested() ? 0x32u : 0x12u;
+}
+constexpr std::uint32_t kUmdWaitMask = 0x3Bu; // disc absent/present, not-ready/ready/readable
+constexpr std::uint32_t kUmdInvalidArgument = 0x80010016u;
+constexpr std::int32_t kUmdWaitCancel = static_cast<std::int32_t>(0x800201A9u);
+bool utility_module_known(std::uint32_t module) {
+    // Keep the existing virtual module-ID catalogue consistent for load/unload.
+    return (module >= 0x0100u && module <= 0x0108u) ||
+           (module >= 0x0200u && module <= 0x0203u) ||
+           (module >= 0x0300u && module <= 0x0308u) ||
+           (module >= 0x0400u && module <= 0x0402u) ||
+           module == 0x0500u || module == 0x0600u ||
+           module == 0x03FEu || module == 0x03FFu;
+}
 
 struct PendingSubInterrupt {
     std::uint32_t subintr{};
@@ -311,23 +331,31 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
     runtime.register_hle("sceUtility", 0x2A2B3DE0u,
         [state](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
             const auto module = ctx.gpr[4];
-            const bool known =
-                (module >= 0x0100u && module <= 0x0108u) ||
-                (module >= 0x0200u && module <= 0x0203u) ||
-                (module >= 0x0300u && module <= 0x0308u) ||
-                (module >= 0x0400u && module <= 0x0402u) ||
-                module == 0x0500u || module == 0x0600u ||
-                module == 0x03FEu || module == 0x03FFu;
-            if (!known || module >= state->utility_modules_loaded.size()) {
-                ctx.set_gpr(2, 0x8002013Au); // SCE_KERNEL_ERROR_ILLEGAL_ARGUMENT
+            if (!utility_module_known(module) || module >= state->utility_modules_loaded.size()) {
+                ctx.set_gpr(2, 0x80111101u); // SCE_ERROR_MODULE_BAD_ID
                 rt.event("utility_module_rejected", {{"module_id", module}});
                 return;
             }
             const bool already_loaded = state->utility_modules_loaded[module];
+            if (already_loaded) { ctx.set_gpr(2, 0x80111102u); return; }
             state->utility_modules_loaded[module] = true;
             ctx.set_gpr(2, kSuccess);
             rt.event("utility_module_virtualized", {
                 {"module_id", module}, {"already_loaded", already_loaded}});
+        });
+
+    runtime.register_hle("sceUtility", 0xE49BFE92u,
+        [state](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+            const auto module = ctx.gpr[4];
+            if (!utility_module_known(module) || module >= state->utility_modules_loaded.size()) {
+                ctx.set_gpr(2, 0x80111101u); return;
+            }
+            if (!state->utility_modules_loaded[module]) {
+                ctx.set_gpr(2, 0x80111103u); return; // SCE_ERROR_MODULE_NOT_LOADED
+            }
+            state->utility_modules_loaded[module] = false;
+            ctx.set_gpr(2, kSuccess);
+            rt.event("utility_module_unloaded", {{"module_id", module}});
         });
 
     // LoadExecForUser exit callback registration.
@@ -461,6 +489,91 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
     runtime.register_hle("scePower", 0x23C31FFEu, volatile_lock);
     runtime.register_hle("scePower", 0xFA97A599u, volatile_try_lock);
     runtime.register_hle("scePower", 0xB3EDD801u, volatile_unlock);
+
+    // Generic UMD waits, including timed/CB waits and cancellation.
+    // Reuse ThreadManager for result propagation and timeout; a waiter is
+    // only satisfied if an actual modeled drive state intersects its mask.
+    const auto umd_wait = [state, &kernel](bool timed, bool callbacks,
+        psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+        const auto mask = ctx.gpr[4];
+        if (!(mask & kUmdWaitMask)) { ctx.set_gpr(2, kUmdInvalidArgument); return; }
+        auto &tm = kernel.threads();
+        if (mask & umd_drive_state(kernel)) {
+            ctx.set_gpr(2, kSuccess);
+            // check_callbacks models sceKernelCheckCallback, so substitute
+            // this API's zero return in the saved callback continuation.
+            if (callbacks && tm.check_callbacks(rt, ctx)) {
+                auto *cur = tm.current_thread();
+                if (cur && cur->callback) cur->callback->resume.set_gpr(2, kSuccess);
+            }
+            return;
+        }
+        const auto *cur = tm.current_thread();
+        if (!cur || cur->callback) { ctx.set_gpr(2, kCannotWait); return; }
+        std::uint64_t deadline = p3p3ds::hle::kNoDeadline;
+        if (timed && ctx.gpr[5] != 0u) {
+            auto delay = ctx.gpr[5];
+            // Small UMD timers are quantized on the PSP.
+            if (!callbacks && delay <= 1u) delay = 25u;
+            else if (delay <= 209u) delay = 240u;
+            deadline = tm.now() + delay;
+        }
+        auto &waiters = state->umd_waiters;
+        // Clean entries which have timed out, terminated or been released.
+        waiters.erase(std::remove_if(waiters.begin(), waiters.end(), [&](auto uid) {
+            const auto *thread = tm.get_thread(uid);
+            return uid == cur->uid || !thread || thread->wait.type != p3p3ds::hle::WaitType::Umd;
+        }), waiters.end());
+        waiters.push_back(cur->uid);
+        p3p3ds::hle::WaitInfo wait{p3p3ds::hle::WaitType::Umd, 1, deadline, 0u, callbacks};
+        wait.a = mask;
+        tm.block_current(rt, ctx, wait);
+    };
+    const auto wake_umd = [state, &kernel](psprecomp::Runtime &rt, bool cancel) {
+        auto &tm = kernel.threads();
+        const auto drive = umd_drive_state(kernel);
+        auto &waiters = state->umd_waiters;
+        waiters.erase(std::remove_if(waiters.begin(), waiters.end(), [&](auto uid) {
+            const auto *thread = tm.get_thread(uid);
+            if (!thread || thread->wait.type != p3p3ds::hle::WaitType::Umd || thread->wait.object != 1)
+                return true;
+            if (!cancel && !(thread->wait.a & drive)) return false;
+            tm.wake(rt, uid, cancel ? kUmdWaitCancel : 0);
+            return true;
+        }), waiters.end());
+    };
+    runtime.register_hle("sceUmdUser", 0x8EF08FCEu, [umd_wait](auto &rt, auto &ctx) {
+        umd_wait(false, false, rt, ctx);
+    });
+    runtime.register_hle("sceUmdUser", 0x56202973u, [umd_wait](auto &rt, auto &ctx) {
+        umd_wait(true, false, rt, ctx);
+    });
+    runtime.register_hle("sceUmdUser", 0x4A9E5E29u, [umd_wait](auto &rt, auto &ctx) {
+        umd_wait(true, true, rt, ctx);
+    });
+    runtime.register_hle("sceUmdUser", 0x6AF9B50Au, [wake_umd, &kernel](auto &rt, auto &ctx) {
+        wake_umd(rt, true);
+        ctx.set_gpr(2, kSuccess);
+        kernel.threads().preempt_if_needed(rt, ctx);
+    });
+    // Extend the mounted-disc activation implementation so it can complete
+    // pending waits. No disc is manufactured if medium_present is false.
+    runtime.register_hle("sceUmdUser", 0xC6183D47u, [wake_umd, &kernel](auto &rt, auto &ctx) {
+        const auto mode = ctx.gpr[4], alias_ptr = ctx.gpr[5];
+        std::uint32_t result = kUmdInvalidArgument;
+        if (rt.memory().contains(alias_ptr, 7u)) {
+            try { result = kernel.umd().activate(mode, rt.memory().read_c_string(alias_ptr, 7u)); }
+            catch (const psprecomp::Error &) {}
+        }
+        ctx.set_gpr(2, result);
+        if (result != kSuccess) return;
+        const auto status = umd_drive_state(kernel);
+        const auto callback = kernel.umd().registered_callback();
+        if (callback) (void)kernel.threads().notify_callback(rt, callback, status);
+        wake_umd(rt, false);
+        rt.event("umd_activate", {{"mode",mode}, {"result",result}, {"status",status}});
+        kernel.threads().preempt_if_needed(rt, ctx);
+    });
 
     // IoFileMgrForUser::sceIoDevctl (NID 0x54F5FB11).
     // Devctl is driver-specific: never report success for an unknown command.
