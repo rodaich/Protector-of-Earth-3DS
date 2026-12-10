@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 
 namespace ben10::allegrex {
 namespace {
@@ -41,11 +42,12 @@ PspMemory::PspMemory()
     : ram_(kRamSize), vram_(kVramSize), scratch_(kScratchSize) {}
 
 std::uint32_t PspMemory::normalize_address(std::uint32_t address) {
-    // PSP KSEG0/KSEG1 aliases map to the same physical address.
-    if ((address & 0xE0000000u) == 0x80000000u ||
-        (address & 0xE0000000u) == 0xA0000000u)
+    // PSP cached/uncached user and kernel views share physical backing.
+    // Preserve the legacy KSEG1 mapping, then strip the PSP kernel
+    // (bit 31) and uncached (bit 30) flags for the remaining views.
+    if ((address & 0xE0000000u) == 0xA0000000u)
         return address & 0x1FFFFFFFu;
-    return address;
+    return address & 0x3FFFFFFFu;
 }
 
 bool PspMemory::locate(std::uint32_t address, std::size_t length,
@@ -173,7 +175,8 @@ bool PspMemory::write_block(std::uint32_t address,
     std::size_t offset = 0;
     if (!locate(address, length, region, offset))
         return false;
-    std::copy(data, data + length, region.data + offset);
+    // ram_data() may point into the destination region itself.
+    std::memmove(region.data + offset, data, length);
     return true;
 }
 
