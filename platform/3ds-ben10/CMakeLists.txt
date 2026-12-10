@@ -263,3 +263,15 @@ if(BEN10_BUILD_GE_COMBINER_SELFTEST)
     NAME "PSP texture function test" DESCRIPTION "Synthetic GPU regression" AUTHOR "Runtime diagnostics")
   ctr_create_3dsx(arm11_ge_combiner SMDH "${CMAKE_CURRENT_BINARY_DIR}/ge-combiner.smdh" OUTPUT "ge-combiner.3dsx")
 endif()
+
+# Generic GE batch state isolation regression.
+option(BEN10_BUILD_GE_BATCH_SELFTEST "Build GE batch state selftest" OFF)
+if(BEN10_BUILD_GE_BATCH_SELFTEST)
+  add_executable(arm11_ge_batch "${BEN10_ROOT}/tests/arm11_batch_state.cpp"
+    "${BEN10_ROOT}/3ds-test/source/poe_ge_citro3d.c"
+    "${BEN10_ROOT}/3ds-test/source/psp_ge_c3d_hle_callback.cpp")
+  target_link_libraries(arm11_ge_batch PRIVATE ben10_psp_core ben10_ge_cpu ben10_ge_shader_bin citro3d ctru m)
+  ctr_generate_smdh(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ge-batch.smdh"
+    NAME "PSP batch state test" DESCRIPTION "Synthetic GPU regression" AUTHOR "Runtime diagnostics")
+  ctr_create_3dsx(arm11_ge_batch SMDH "${CMAKE_CURRENT_BINARY_DIR}/ge-batch.smdh" OUTPUT "ge-batch.3dsx")
+endif()
