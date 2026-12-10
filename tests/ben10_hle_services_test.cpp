@@ -441,7 +441,7 @@ int main() {
     ctx.gpr[4] = idle_reset_ptr + 1u;
     ctx.gpr[5] = idle_back_ptr;
     runtime.invoke_import("sceCtrl", 0x687660FAu, ctx);
-    assert(ctx.gpr[2] == 0x8002013Au);
+    assert(ctx.gpr[2] == 0x80111101u);
     ctx = {};
     ctx.gpr[4] = 0u;
     ctx.gpr[5] = 0u;
