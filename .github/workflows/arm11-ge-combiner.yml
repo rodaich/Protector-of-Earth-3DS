@@ -25,6 +25,7 @@ jobs:
       - name: Cross-compile only the synthetic GE combiner regression
         shell: bash
         run: |
+          git config --global --add safe.directory "$PWD"
           if [ "${{ matrix.variant }}" = legacy ]; then
             git fetch --depth=1 origin 23e536802cb3a3a6ff3f92fa4055df8cdb8af04b
             git show 23e536802cb3a3a6ff3f92fa4055df8cdb8af04b:3ds-test/source/poe_ge_citro3d.c > 3ds-test/source/poe_ge_citro3d.c
