@@ -25,8 +25,11 @@ void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
         ++context->batches_published;
         context->batch_queue_high_water=std::max<std::uint64_t>(
             context->batch_queue_high_water,context->ready_batches.size());
-        building=PspGePreparedBatch{};
     }
+    /* Even an empty/clipped preceding primitive owns state. Clear it before
+     * assigning the next primitive; otherwise a texture can leak into an
+     * unrelated untextured draw when no vertices were emitted. */
+    building=PspGePreparedBatch{};
     building.state=state;
     if(texture.valid && texture.rgba && texture.size) {
         building.texture_rgba.assign(texture.rgba,texture.rgba+texture.size);
