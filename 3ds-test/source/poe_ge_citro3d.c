@@ -266,6 +266,8 @@ int poe_ge_c3d_bind_psp_texture(PoeGeC3DRenderer *r,const uint8_t *rgba,
     poe_ge_c3d_bind_texture(r, NULL, 0, POE_GE_C3D_VERTEX);
     return 1;
 #endif
+    /* A clear primitive never samples the previous texture. */
+    if(s->clear_mode){rgba=NULL;w=h=0;}
     if(rgba&&w&&h) {
         if(!r->owns_texture||r->texture_hash!=hash||r->texture_width!=w||r->texture_height!=h) {
             if(r->owns_texture) {
@@ -378,6 +380,22 @@ void poe_ge_c3d_apply_state(const PoeGeState *s, uint16_t w, uint16_t h,
         C3D_SetScissor(GPU_SCISSOR_NORMAL, 0, 0, w, h);
     }
     C3D_DepthMap(true, -1.0f, 0.0f);
+    if (s && s->clear_mode) {
+        /* GE clear primitives bypass alpha/blend/depth rejection and have
+         * independent RGB, alpha and depth write enables. PSP stencil lives
+         * in framebuffer alpha; this preserves that alpha channel but does
+         * not emulate the separate PICA stencil plane. */
+        unsigned mask=0u;
+        if(s->clear_mask&1u) mask|=GPU_WRITE_RED|GPU_WRITE_GREEN|GPU_WRITE_BLUE;
+        if(s->clear_mask&2u) mask|=GPU_WRITE_ALPHA;
+        if(s->clear_mask&4u) mask|=GPU_WRITE_DEPTH;
+        C3D_CullFace(GPU_CULL_NONE);
+        C3D_DepthTest(true,GPU_ALWAYS,(GPU_WRITEMASK)mask);
+        C3D_AlphaTest(false,GPU_ALWAYS,0);
+        C3D_AlphaBlend(GPU_BLEND_ADD,GPU_BLEND_ADD,GPU_ONE,GPU_ZERO,GPU_ONE,GPU_ZERO);
+        poe_ge_c3d_set_diagnostic_tev();
+        return;
+    }
     /* PSP GE ZTEST enum and PICA TESTFUNC order match the reference
      * P3P3DS backend; do not reverse the comparison a second time. */
     C3D_DepthTest(depth != 0 && s && s->depth_test_enabled,
