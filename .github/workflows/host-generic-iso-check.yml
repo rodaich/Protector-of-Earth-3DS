@@ -1,0 +1,62 @@
+name: Host generic PSP ISO compatibility regression
+on:
+  push:
+    branches: [feature/generic-psp-iso-launcher]
+    paths:
+      - 'platform/host-iso-check/**'
+      - '.github/workflows/host-generic-iso-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build host regression executable
+        run: |
+          cmake -S platform/host-iso-check -B build/host-iso -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/host-iso --parallel 4
+      - name: Prepare the owner-supplied ISO without modifying it
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full imagemagick tesseract-ocr
+          mkdir -p fixture/parts fixture/extracted
+          export BASE=https://raw.githubusercontent.com/rodaich/beniso/main
+          seq -f "%03g" 1 18 | xargs -P 4 -I '{}' bash -c '
+            p="ULUS10307.7z.$1"
+            curl --fail --location --retry 4 --retry-all-errors --connect-timeout 30 --output "fixture/parts/$p" "$BASE/$p"
+            test -s "fixture/parts/$p"
+          ' _ '{}'
+          cat fixture/parts/ULUS10307.7z.* > fixture/image.7z
+          7z x fixture/image.7z -ofixture/extracted -y >/dev/null
+          ISO="$(find fixture/extracted -type f -iname '*.iso' -print -quit)"
+          test -s "$ISO"
+          mv "$ISO" fixture/input.iso
+          chmod a-w fixture/input.iso
+          rm -rf fixture/parts fixture/extracted fixture/image.7z
+      - name: Execute guest and record actual framebuffer samples
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p evidence
+          timeout --kill-after=5s 240s build/host-iso/generic-iso-check fixture/input.iso evidence 2>&1 | tee evidence/host-log.txt || true
+          for f in evidence/frame-*.ppm; do
+            [ -f "$f" ] || continue
+            convert "$f" "${f%.ppm}.png"
+            echo "$f" >> evidence/ocr.txt
+            tesseract "${f%.ppm}.png" stdout --psm 11 2>/dev/null >> evidence/ocr.txt || true
+            rm -f "$f"
+          done
+          rm -rf evidence/ms0 fixture
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Host-Original-ISO-Regression
+          path: evidence/
+          if-no-files-found: warn
