@@ -485,6 +485,9 @@ target_include_directories(ben10_hle PUBLIC
   "${BEN10_ROOT}/third_party/P3P3DS/recomp/PSPRecomp/include"
 )
 target_link_libraries(ben10_hle PUBLIC ben10_psp_core ben10_ge_cpu)
+if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
+  target_compile_definitions(ben10_hle PRIVATE PSP_GRAPHICS_LOW_MEMORY=1)
+endif()
 
 ctr_add_shader_library(ben10_ge_shader "${BEN10_ROOT}/3ds-test/source/poe_ge.v.pica"
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/poe_ge.shbin")
