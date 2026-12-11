@@ -608,7 +608,11 @@ int main() {
     write_boot_report("native-build", "Runner compiled with the PSPRecomp module-info discovery/GP-zero compatibility patch enabled.");
     write_boot_report("startup", "CIA/3DSX process entered main(); initializing native services.");
 #ifdef PSP_GENERIC_ISO_LAUNCHER
+#ifdef PSP_GENERIC_AOT
+    std::printf("PSP ISO Launcher - native ARM11 AOT\n");
+#else
     std::printf("PSP ISO Launcher - Allegrex interpreter\n");
+#endif
     std::printf("Place your PSP ISO in %s\n\n", kRoot);
 #else
     std::printf("BEN 10 PSP2CTR — native runtime\n");
@@ -698,6 +702,11 @@ int main() {
         if (boot_path.empty()) throw std::runtime_error("No plaintext ELF/PRX boot executable in ISO. Encrypted executables are unsupported.");
         write_boot_report("boot-elf-found", boot_path.c_str());
         const auto runtime_boot_sha256 = ben10::sha256_hex(boot_bytes);
+#ifdef PSP_GENERIC_AOT
+        if (runtime_boot_sha256 != kExpectedBootSha256)
+            throw std::runtime_error("Selected ISO does not match this AOT build's boot ELF SHA-256.");
+        write_boot_report("boot-hash-valid", "ISO matches locally recompiled executable.");
+#endif
         auto elf = psprecomp::Elf32Image::from_bytes(std::move(boot_bytes), boot_path);
 #else
         write_boot_report("sd-scan", "Searching sdmc:/3ds/ben10/ for a .iso whose BOOT.BIN SHA-256 matches this build.");
@@ -854,7 +863,7 @@ int main() {
         runtime.cpu().gpr[30] = kStackPointer;
         runtime.cpu().gpr[31] = kThreadReturn;
 
-#ifndef PSP_GENERIC_ISO_LAUNCHER
+#if !defined(PSP_GENERIC_ISO_LAUNCHER) || defined(PSP_GENERIC_AOT)
         psprecomp::apply_generated_patches(runtime.memory());
         psprecomp::register_generated_functions(runtime);
         if (runtime.function_count() == 0u)
@@ -881,7 +890,7 @@ int main() {
 #endif
         }
         write_boot_import_report(iso_path, runtime_boot_sha256, entry, module_gp,
-#ifdef PSP_GENERIC_ISO_LAUNCHER
+#if defined(PSP_GENERIC_ISO_LAUNCHER) && !defined(PSP_GENERIC_AOT)
             relocation, 0u, imports);
 #else
             relocation, runtime.function_count(), imports);
@@ -899,7 +908,7 @@ int main() {
         kernel.input().source = input;
         psp_compat::SavedataPicker savedata_picker;
         write_boot_report("hle-registration-starting", "Registering PSP HLE modules and GE-to-PICA200 renderer.", &ge_context);
-#ifdef PSP_GENERIC_ISO_LAUNCHER
+#if defined(PSP_GENERIC_ISO_LAUNCHER) && !defined(PSP_GENERIC_AOT_PICA200)
         // Keep actual PSP GE rasterization and scan out its display buffer.
         // Avoid constructing a second scene or hashing textures again.
         ben10::register_psp_hle_modules(runtime, kernel, nullptr, nullptr, nullptr, nullptr,
@@ -912,7 +921,7 @@ int main() {
         ge_context.ge_worker_active = g_ge_worker_started;
         static p3p3ds::Interpreter interpreter;
         p3p3ds::install_interpreter_fallback(&interpreter);
-#ifdef PSP_GENERIC_ISO_LAUNCHER
+#if defined(PSP_GENERIC_ISO_LAUNCHER) && !defined(PSP_GENERIC_AOT)
         write_boot_report("interpreter-ready", "Allegrex interpreter with runtime ELF import bindings ready.", &ge_context);
 #else
         write_boot_report("interpreter-ready", "AOT function table and Allegrex interpreter fallback are ready.", &ge_context);
@@ -1013,7 +1022,7 @@ int main() {
 
         std::printf("ISO: %s\n", iso_path.c_str());
         std::printf("BOOT.BIN SHA-256: %s\n", runtime_boot_sha256.c_str());
-#ifdef PSP_GENERIC_ISO_LAUNCHER
+#if defined(PSP_GENERIC_ISO_LAUNCHER) && !defined(PSP_GENERIC_AOT)
         std::printf("Interpreter mode (no generated guest code)\n");
 #else
         std::printf("AOT functions: %lu\n", static_cast<unsigned long>(runtime.function_count()));
@@ -1023,7 +1032,7 @@ int main() {
         std::printf("Imports: %lu\n", static_cast<unsigned long>(kernel.modules().host_imports().size()));
         std::printf("Renderer: GE HLE -> PICA200 (top screen)\n");
         std::printf("START+SELECT exits.\n\n");
-#ifdef PSP_GENERIC_ISO_LAUNCHER
+#if defined(PSP_GENERIC_ISO_LAUNCHER) && !defined(PSP_GENERIC_AOT)
         write_boot_report("runtime-starting", "Entering original ELF through Allegrex interpreter.", &ge_context);
 #else
         write_boot_report("runtime-starting", "AOT/HLE/GE initialized; entering PSP guest execution.", &ge_context);
