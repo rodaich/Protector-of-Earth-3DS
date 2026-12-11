@@ -63,6 +63,10 @@ include("${BEN10_ROOT}/cmake/apply_psp_thread_lifecycle_patch.cmake")
 include("${BEN10_ROOT}/cmake/apply_psp_io_safety_patch.cmake")
 include("${BEN10_ROOT}/cmake/apply_psp_iso_bounds_patch.cmake")
 if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
+  option(PSP_FAST_GRAPHICS "Reduce opaque 3D fragment shading cost; preserve UI and depth" ON)
+  if(PSP_FAST_GRAPHICS)
+    add_compile_definitions(PSP_FAST_GRAPHICS=1)
+  endif()
   include("${BEN10_ROOT}/cmake/apply_psp_mpeg_decoder_patch.cmake")
   # Bound the decoded instruction cache on memory-constrained systems.
   # Consecutive PCs occupy distinct slots; both branch and delay slot remain valid.
@@ -197,7 +201,7 @@ if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
     set(_sw_count [=[    ++stats_.prims;]=])
     set(_sw_meter [=[    ++stats_.prims;
     // PSP_GENERIC_GE_WORK
-    if ((stats_.prims & 511u) == 0u) {
+    if ((stats_.prims & 8191u) == 0u) {
         if (std::FILE *report = std::fopen("sdmc:/3ds/psp-iso/boot-report.txt", "a")) {
             std::fprintf(report, "ge_work=prims:%llu vertices:%llu pixels:%llu\n",
                 static_cast<unsigned long long>(stats_.prims),
@@ -258,6 +262,9 @@ if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
         const auto *dp = target.depth_base ? target.depth_base + doff : pixel_ptr(c, target.depth_address + doff, 2u);]=])
     string(REPLACE "${_depth_old}" "${_depth_new}" _sw "${_sw}")
     file(WRITE "${_sw_cpp}" "${_sw}")
+  endif()
+  if(PSP_FAST_GRAPHICS)
+    include("${BEN10_ROOT}/cmake/apply_psp_fast_graphics_patch.cmake")
   endif()
   # PSP GE regular CALL has two hardware return registers. Extra regular
   # calls are ignored (SIGNAL calls are a separate firmware mechanism).
@@ -327,7 +334,7 @@ if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
         if(!skip_rasterization) {
             renderer_->draw(mem,regs_,static_cast<ge::Prim>(type),count,state_.vertex,state_.index);
             const auto prims=renderer_->stats().prims;
-            if ((prims&255u)==0u) {
+            if ((prims&4095u)==0u) {
 #ifdef __3DS__
                 auto *log=std::fopen("sdmc:/3ds/psp-iso/boot-report.txt","a");
 #else
