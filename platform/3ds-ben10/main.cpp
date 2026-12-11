@@ -132,7 +132,22 @@ constexpr std::uint32_t kTransferFlags =
 class ConsoleInput final : public p3p3ds::input::InputSource {
 public:
     p3p3ds::input::PadState sample(std::uint64_t) override { return pad; }
-    void poll() {
+    void load_replay(const char *path) {
+        FILE *file=std::fopen(path,"rb");
+        if(!file)return;
+        std::string contents;
+        std::array<char,1024> chunk{};
+        while(const auto n=std::fread(chunk.data(),1,chunk.size(),file)) {
+            if(contents.size()+n>65536u){std::fclose(file);throw std::runtime_error("Input replay exceeds 64 KiB");}
+            contents.append(chunk.data(),n);
+        }
+        std::fclose(file);
+        replay=std::make_unique<p3p3ds::input::InputScript>(p3p3ds::input::InputScript::parse(contents));
+        if(auto *log=std::fopen(PSP_REPORT_ROOT "/input-report.txt","w")){
+            std::fprintf(log,"replay-events=%zu\n",replay->event_count());std::fclose(log);
+        }
+    }
+    void poll(std::uint64_t frame=0) {
         hidScanInput();
         const u32 held = hidKeysHeld();
         using namespace p3p3ds::input::button;
@@ -160,8 +175,23 @@ public:
             std::clamp(128 + (static_cast<int>(pos.dx) * 127) / 156, 0, 255));
         pad.analog_y = static_cast<std::uint8_t>(
             std::clamp(128 + (static_cast<int>(pos.dy) * 127) / 156, 0, 255));
+        const auto physical=pad;
+        auto scripted=replay?replay->sample(frame):p3p3ds::input::PadState{};
+        pressed=scripted.buttons & ~prior_script.buttons;
+        prior_script=scripted;
+        pad.buttons|=scripted.buttons;
+        if(physical.analog_x==128 && physical.analog_y==128){pad.analog_x=scripted.analog_x;pad.analog_y=scripted.analog_y;}
+        if(!(pad==prior_pad)){
+            if(auto *log=std::fopen(PSP_REPORT_ROOT "/input-report.txt","a")){
+                std::fprintf(log,"frame=%llu buttons=%08lx physical=%08lx x=%u y=%u\n",(unsigned long long)frame,(unsigned long)pad.buttons,(unsigned long)physical.buttons,pad.analog_x,pad.analog_y);
+                std::fclose(log);
+            }
+            prior_pad=pad;
+        }
     }
-    p3p3ds::input::PadState pad{};
+    p3p3ds::input::PadState pad{}, prior_pad{}, prior_script{};
+    std::uint32_t pressed{};
+    std::unique_ptr<p3p3ds::input::InputScript> replay;
 };
 
 class NdspAudioOutput {
@@ -930,6 +960,9 @@ int main() {
 
         auto input = std::make_shared<ConsoleInput>();
         kernel.input().source = input;
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+        input->load_replay(PSP_REPORT_ROOT "/input-replay.txt");
+#endif
         psp_compat::SavedataPicker savedata_picker;
         write_boot_report("hle-registration-starting", "Registering PSP HLE modules and GE-to-PICA200 renderer.", &ge_context);
 #if defined(PSP_GENERIC_ISO_LAUNCHER) && !defined(PSP_GENERIC_AOT_PICA200)
@@ -998,12 +1031,16 @@ int main() {
             if(now_ms>=previous_vblank_ms) ge_context.performance.record_frame_interval(static_cast<double>(now_ms-previous_vblank_ms));
             previous_vblank_ms=now_ms;
             poe_ge_c3d_set_performance_mode(&renderer,ge_context.performance.performance_mode()?1:0);
-            input->poll();
+            input->poll(guest_vblanks);
             // Generic PSP system utility: show a neutral host-side slot picker
             // on the bottom console, and do not pass its navigation to the guest.
             auto &savedata = kernel.savedata();
             const auto *dialog = savedata.pending_dialog();
-            const u32 down = hidKeysDown();
+            u32 down = hidKeysDown();
+            if(input->pressed & p3p3ds::input::button::Cross) down |= KEY_A;
+            if(input->pressed & p3p3ds::input::button::Circle) down |= KEY_B;
+            if(input->pressed & p3p3ds::input::button::Up) down |= KEY_DUP;
+            if(input->pressed & p3p3ds::input::button::Down) down |= KEY_DDOWN;
             const auto choice = savedata_picker.step(dialog != nullptr,
                 dialog ? dialog->slots.size() : 0u,
                 dialog && dialog->focus >= 0 ? static_cast<std::size_t>(dialog->focus) : 0u,
