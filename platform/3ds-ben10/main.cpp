@@ -1144,52 +1144,35 @@ int main() {
 #ifdef PSP_GENERIC_ISO_LAUNCHER
         std::uint64_t guest_vblanks = 0;
         std::uint64_t perf_last_ms=osGetTime(), perf_last_vblank=0, perf_last_presented=0;
+        constexpr std::uint64_t host_vblank_ticks=268111856ull/60u;
+        std::uint64_t perf_last_callback_end=svcGetSystemTick();
+        std::uint64_t perf_guest_ticks=0, perf_ge_ticks=0, perf_present_ticks=0;
+        std::uint64_t perf_wait_ticks=0, perf_wait_skipped=0, perf_samples=0;
+        bool legacy_pacing=false;
+        if (FILE *flag=std::fopen(PSP_REPORT_ROOT "/frame-pacing-legacy.flag","rb")) {
+            std::fclose(flag);
+            legacy_pacing=true;
+        }
+        write_boot_report("frame-pacing-profile", legacy_pacing ?
+            "Legacy host VBlank waits enabled; timed callback stages enabled." :
+            "Skip redundant host VBlank wait only after a late successful PICA200 frame; timed callback stages enabled.");
 #endif
         kernel.display().on_vblank = [&](const p3p3ds::hle::DisplayFramebufInfo &info) {
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+            const auto callback_begin=svcGetSystemTick();
+            perf_guest_ticks+=callback_begin-perf_last_callback_end;
+            ++guest_vblanks;
+#endif
             // Fence the GE worker before touching guest framebuffer memory.
             kernel.ge().renderer().sync();
             kernel.ge().renderer().drain();
-            presenter.present(ge_context,target,runtime.memory(),info,kGeOutputClearColor);
 #ifdef PSP_GENERIC_ISO_LAUNCHER
-            if (++guest_vblanks == 1u || guest_vblanks % 120u == 0u) {
-                auto detail = "vblanks=" + std::to_string(guest_vblanks) +
-                    " gpu_frames=" + std::to_string(presenter.gpu_frames) +
-                    " scanout_frames=" + std::to_string(presenter.scanout_frames) +
-                    " instructions=" + std::to_string(interpreter.executed()) +
-                    " ge_worker_active=" + std::to_string(g_ge_worker_started ? 1 : 0) +
-                    " ge_worker_actual_core=" + std::to_string(checked_core(g_ge_worker_core_raw.load())) +
-                    " ge_worker_core_raw=" + std::to_string(g_ge_worker_core_raw.load()) +
-                    " ge_worker_ideal_core=" + std::to_string(g_ge_worker_ideal.load());
-                const auto perf_now=osGetTime();
-                const auto presented=presenter.gpu_frames+presenter.scanout_frames;
-                if(perf_now>perf_last_ms){
-                    const auto elapsed=perf_now-perf_last_ms;
-                    detail += " interval_ms=" + std::to_string(elapsed) +
-                        " guest_fps_x100=" + std::to_string((guest_vblanks-perf_last_vblank)*100000u/elapsed) +
-                        " presented_fps_x100=" + std::to_string((presented-perf_last_presented)*100000u/elapsed);
-                }
-                perf_last_ms=perf_now;perf_last_vblank=guest_vblanks;perf_last_presented=presented;
-                const auto heap = mallinfo();
-                detail += " heap_capacity=" + std::to_string(__ctru_heap_size) +
-                    " heap_used=" + std::to_string(heap.uordblks) +
-                    " heap_free=" + std::to_string(heap.fordblks) +
-                    " linear_free=" + std::to_string(linearSpaceFree()) +
-                    " audio_ready=" + std::to_string(audio_ready?1:0) +
-                    " audio_enqueue=" + std::to_string(audio_output.enqueue_calls()) +
-                    " audio_pcm_frames=" + std::to_string(audio_output.submitted_frames()) +
-                    " audio_dropped_frames=" + std::to_string(audio_output.dropped_frames());
-#ifdef PSP_ISO_CACHE
-                const auto cache = iso->cache_stats();
-                detail += " iso_cache_hits=" + std::to_string(cache.hits) +
-                    " iso_cache_misses=" + std::to_string(cache.misses) +
-                    " iso_disk_reads=" + std::to_string(cache.disk_reads) +
-                    " iso_disk_bytes=" + std::to_string(cache.disk_bytes) +
-                    " iso_requested_bytes=" + std::to_string(cache.requested_bytes) +
-                    " iso_cache_allocated=" + std::to_string(cache.allocated_bytes) +
-                    " iso_bypass_reads=" + std::to_string(cache.bypass_reads);
+            const auto ge_end=svcGetSystemTick();
+            perf_ge_ticks+=ge_end-callback_begin;
 #endif
-                write_boot_report("guest-vblank", detail.c_str());
-            }
+            const auto presentation=presenter.present(ge_context,target,runtime.memory(),info,kGeOutputClearColor);
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+            perf_present_ticks+=svcGetSystemTick()-ge_end;
 #endif
             const std::uint64_t now_ms=osGetTime();
             if(now_ms>=previous_vblank_ms) ge_context.performance.record_frame_interval(static_cast<double>(now_ms-previous_vblank_ms));
@@ -1242,7 +1225,83 @@ int main() {
                 runtime.stop("Quit by START+SELECT.");
                 throw psprecomp::FrontierHalt{};
             }
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+            // Do not add an entire hardware refresh wait to an already late
+            // guest interval. Keep pacing for fast intervals and preserve
+            // the existing double-buffered presentation path.
+            const auto wait_begin=svcGetSystemTick();
+            if (legacy_pacing || presentation!=ben10::PspPresentationResult::gpu ||
+                wait_begin-perf_last_callback_end < host_vblank_ticks) {
+                gspWaitForVBlank();
+                perf_wait_ticks+=svcGetSystemTick()-wait_begin;
+            } else {
+                ++perf_wait_skipped;
+            }
+            ++perf_samples;
+            const auto report_now=osGetTime();
+            if (guest_vblanks == 1u || guest_vblanks % 120u == 0u ||
+                report_now-perf_last_ms >= 3000u) {
+                auto detail = "vblanks=" + std::to_string(guest_vblanks) +
+                    " gpu_frames=" + std::to_string(presenter.gpu_frames) +
+                    " scanout_frames=" + std::to_string(presenter.scanout_frames) +
+                    " instructions=" + std::to_string(interpreter.executed()) +
+                    " ge_worker_active=" + std::to_string(g_ge_worker_started ? 1 : 0) +
+                    " ge_worker_actual_core=" + std::to_string(checked_core(g_ge_worker_core_raw.load())) +
+                    " ge_worker_core_raw=" + std::to_string(g_ge_worker_core_raw.load()) +
+                    " ge_worker_ideal_core=" + std::to_string(g_ge_worker_ideal.load());
+                const auto perf_now=osGetTime();
+                const auto presented=presenter.gpu_frames+presenter.scanout_frames;
+                if(perf_now>perf_last_ms){
+                    const auto elapsed=perf_now-perf_last_ms;
+                    detail += " interval_ms=" + std::to_string(elapsed) +
+                        " guest_fps_x100=" + std::to_string((guest_vblanks-perf_last_vblank)*100000u/elapsed) +
+                        " presented_fps_x100=" + std::to_string((presented-perf_last_presented)*100000u/elapsed);
+                }
+                const auto us_per_sample=[&](std::uint64_t ticks) {
+                    return perf_samples ? static_cast<std::uint64_t>(
+                        static_cast<double>(ticks)*1000000.0/268111856.0/perf_samples) : 0ull;
+                };
+                detail += " samples=" + std::to_string(perf_samples) +
+                    " avg_between_callbacks_us=" + std::to_string(us_per_sample(perf_guest_ticks)) +
+                    " avg_ge_fence_us=" + std::to_string(us_per_sample(perf_ge_ticks)) +
+                    " avg_present_us=" + std::to_string(us_per_sample(perf_present_ticks)) +
+                    " avg_host_vblank_wait_us=" + std::to_string(us_per_sample(perf_wait_ticks)) +
+                    " host_vblank_wait_skipped=" + std::to_string(perf_wait_skipped) +
+                    " interpreter_entries=" + std::to_string(interpreter.entries()) +
+                    " preserved_frames=" + std::to_string(presenter.preserved_frames) +
+                    " gpu_begin_failures=" + std::to_string(presenter.begin_failures) +
+                    " gpu_empty_frames=" + std::to_string(presenter.empty_gpu_frames) +
+                    " audio_worker_active=" + std::to_string(audio_output.worker_active()?1:0);
+                perf_last_ms=perf_now;perf_last_vblank=guest_vblanks;perf_last_presented=presented;
+                perf_guest_ticks=perf_ge_ticks=perf_present_ticks=perf_wait_ticks=0;
+                perf_wait_skipped=perf_samples=0;
+                const auto heap = mallinfo();
+                detail += " heap_capacity=" + std::to_string(__ctru_heap_size) +
+                    " heap_used=" + std::to_string(heap.uordblks) +
+                    " heap_free=" + std::to_string(heap.fordblks) +
+                    " linear_free=" + std::to_string(linearSpaceFree()) +
+                    " audio_ready=" + std::to_string(audio_ready?1:0) +
+                    " audio_enqueue=" + std::to_string(audio_output.enqueue_calls()) +
+                    " audio_pcm_frames=" + std::to_string(audio_output.submitted_frames()) +
+                    " audio_dropped_frames=" + std::to_string(audio_output.dropped_frames());
+#ifdef PSP_ISO_CACHE
+                const auto cache = iso->cache_stats();
+                detail += " iso_cache_hits=" + std::to_string(cache.hits) +
+                    " iso_cache_misses=" + std::to_string(cache.misses) +
+                    " iso_disk_reads=" + std::to_string(cache.disk_reads) +
+                    " iso_disk_bytes=" + std::to_string(cache.disk_bytes) +
+                    " iso_requested_bytes=" + std::to_string(cache.requested_bytes) +
+                    " iso_cache_allocated=" + std::to_string(cache.allocated_bytes) +
+                    " iso_bypass_reads=" + std::to_string(cache.bypass_reads);
+#endif
+                write_boot_report("guest-vblank", detail.c_str());
+
+            }
+            // Exclude periodic SD report writes from the next guest-work sample.
+            perf_last_callback_end=svcGetSystemTick();
+#else
             gspWaitForVBlank();
+#endif
         };
 
         std::printf("ISO: %s\n", iso_path.c_str());
@@ -1263,6 +1322,10 @@ int main() {
         write_boot_report("runtime-starting", "AOT/HLE/GE initialized; entering PSP guest execution.", &ge_context);
 #endif
         const std::uint64_t runtime_started_ticks = svcGetSystemTick();
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+        perf_last_callback_end=runtime_started_ticks;
+        perf_last_ms=osGetTime();
+#endif
         try { runtime.run(entry, ~0ull); }
         catch (const psprecomp::FrontierHalt &) {}
         const std::uint64_t runtime_elapsed_ticks = svcGetSystemTick() - runtime_started_ticks;
