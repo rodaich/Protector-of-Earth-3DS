@@ -161,7 +161,7 @@ namespace PspRecompBuilder {
             var list=new List<string>();foreach(string a in args)list.Add(Quote(a));
             Write("> "+exe+" "+String.Join(" ",list));
             var info=new ProcessStartInfo(exe,String.Join(" ",list)) {
-                UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+                UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
             };
             if(environment!=null)foreach(var pair in environment)info.EnvironmentVariables[pair.Key]=pair.Value;
             using(var p=new Process { StartInfo=info }) {
@@ -169,7 +169,7 @@ namespace PspRecompBuilder {
                 p.OutputDataReceived+=delegate(object sender,DataReceivedEventArgs e) { if(e.Data!=null) { if(stdout.Length<65536)stdout.AppendLine(e.Data);Write(e.Data); } };
                 p.ErrorDataReceived+=delegate(object sender,DataReceivedEventArgs e) { if(e.Data!=null)Write(e.Data); };
                 try { p.Start(); } catch(Exception ex) { throw new InvalidOperationException("Não foi possível iniciar "+exe+". Verifique a instalação e o PATH.",ex); }
-                p.BeginOutputReadLine();p.BeginErrorReadLine();p.WaitForExit();
+                p.BeginOutputReadLine();p.BeginErrorReadLine();p.StandardInput.Close();p.WaitForExit();
                 if(p.ExitCode!=0)throw new InvalidOperationException(exe+" falhou (código "+p.ExitCode+"). Consulte o log.");
                 return stdout.ToString();
             }
@@ -204,6 +204,8 @@ namespace PspRecompBuilder {
                     if(!File.Exists(Path.Combine(root,"tools","build_new3ds_windows.sh")))throw new InvalidOperationException("A pasta não contém o builder corrigido. Escolha uma pasta vazia.");
                     string current=Run("git",new[]{"-C",root,"rev-parse","--abbrev-ref","HEAD"}).Trim();
                     if(current!=Branch)throw new InvalidOperationException("A pasta usa a branch "+current+". Escolha uma pasta vazia para a branch New3DS.");
+                    // Preserve local changes; only fast-forward, never reset or stash user edits.
+                    Run("git",new[]{"-C",root,"pull","--ff-only","origin",Branch});
                     Run("git",new[]{"-C",root,"submodule","update","--init","--recursive"});
                     // Native MSYS2/UCRT64 shell; no containers or VM. All paths are arguments, never shell interpolation.
                     var env=new Dictionary<string,string>{{"MSYSTEM","UCRT64"},{"MSYS2_PATH_TYPE","strict"},{"CHERE_INVOKING","1"}};
