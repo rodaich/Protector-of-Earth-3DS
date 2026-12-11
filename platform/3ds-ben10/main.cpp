@@ -170,11 +170,11 @@ public:
         hidCircleRead(&pos);
         // Circle Pad reports approximately -156..156. Expand that full
         // physical range to PSP SceCtrlData's 0..255 range (128=center);
-        // preserve the native Y sign used by libctru's HID coordinates.
+        // PSP Ly increases downwards, unlike the libctru Circle Pad Y axis.
         pad.analog_x = static_cast<std::uint8_t>(
             std::clamp(128 + (static_cast<int>(pos.dx) * 127) / 156, 0, 255));
         pad.analog_y = static_cast<std::uint8_t>(
-            std::clamp(128 + (static_cast<int>(pos.dy) * 127) / 156, 0, 255));
+            std::clamp(128 - (static_cast<int>(pos.dy) * 127) / 156, 0, 255));
         const auto physical=pad;
         auto scripted=replay?replay->sample(frame):p3p3ds::input::PadState{};
         pressed=scripted.buttons & ~prior_script.buttons;
@@ -680,6 +680,9 @@ int main() {
     }
 #else
     write_boot_report("graphics-memory-mode", "EDRAM scanout only: no Citro3D render target, shader, VBO or texture cache allocated.");
+#ifdef PSP_FAST_GRAPHICS
+    write_boot_report("graphics-performance-profile", "Opaque 3D 2x2 shading; full coverage/depth, RGB fast path, 30 FPS target (not a guaranteed rate).");
+#endif
 #endif
     ben10::PspGeC3DStartupContext ge_context{};
     ge_context.renderer = target ? &renderer : nullptr;
@@ -1007,6 +1010,7 @@ int main() {
         ben10::PspDisplayPresenter presenter;
 #ifdef PSP_GENERIC_ISO_LAUNCHER
         std::uint64_t guest_vblanks = 0;
+        std::uint64_t perf_last_ms=osGetTime(), perf_last_vblank=0, perf_last_presented=0;
 #endif
         kernel.display().on_vblank = [&](const p3p3ds::hle::DisplayFramebufInfo &info) {
             // Fence the GE worker before touching guest framebuffer memory.
@@ -1019,6 +1023,15 @@ int main() {
                     " gpu_frames=" + std::to_string(presenter.gpu_frames) +
                     " scanout_frames=" + std::to_string(presenter.scanout_frames) +
                     " instructions=" + std::to_string(interpreter.executed());
+                const auto perf_now=osGetTime();
+                const auto presented=presenter.gpu_frames+presenter.scanout_frames;
+                if(perf_now>perf_last_ms){
+                    const auto elapsed=perf_now-perf_last_ms;
+                    detail += " interval_ms=" + std::to_string(elapsed) +
+                        " guest_fps_x100=" + std::to_string((guest_vblanks-perf_last_vblank)*100000u/elapsed) +
+                        " presented_fps_x100=" + std::to_string((presented-perf_last_presented)*100000u/elapsed);
+                }
+                perf_last_ms=perf_now;perf_last_vblank=guest_vblanks;perf_last_presented=presented;
                 const auto heap = mallinfo();
                 detail += " heap_capacity=" + std::to_string(__ctru_heap_size) +
                     " heap_used=" + std::to_string(heap.uordblks) +
