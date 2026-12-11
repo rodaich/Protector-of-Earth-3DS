@@ -899,8 +899,15 @@ int main() {
         kernel.input().source = input;
         psp_compat::SavedataPicker savedata_picker;
         write_boot_report("hle-registration-starting", "Registering PSP HLE modules and GE-to-PICA200 renderer.", &ge_context);
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+        // Keep actual PSP GE rasterization and scan out its display buffer.
+        // Avoid constructing a second scene or hashing textures again.
+        ben10::register_psp_hle_modules(runtime, kernel, nullptr, nullptr, nullptr, nullptr,
+            ge_context.ge_worker_hooks);
+#else
         if (!ben10::register_psp_hle_modules_citro3d(runtime, kernel, ge_context))
             throw std::runtime_error("Could not register the Ben 10 GE-to-PICA200 HLE renderer.");
+#endif
         write_boot_report("hle-registration-complete", "PSP HLE modules and GE-to-PICA200 renderer registered.", &ge_context);
         ge_context.ge_worker_active = g_ge_worker_started;
         static p3p3ds::Interpreter interpreter;
@@ -1089,7 +1096,7 @@ int main() {
     } catch (const std::exception &e) {
         write_boot_report("boot-error", e.what(), &ge_context);
         std::printf("\nBOOT ERROR: %s\n", e.what());
-        wait_for_exit("The PSP executable did not reach the guest runtime.");
+        wait_for_exit("PSP guest execution stopped because of a runtime error.");
     }
 
     std::filesystem::create_directories(kRoot);
