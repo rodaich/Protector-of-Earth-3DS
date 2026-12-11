@@ -39,12 +39,19 @@ jobs:
           cmake -S platform/3ds-ben10 -B build/arm11-avc -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DCMAKE_BUILD_TYPE=Release -DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON -DPSP_FAST_GRAPHICS=ON -DPSP_FFMPEG_PREFIX="$PWD/build/avcodec-arm11"
           cmake --build build/arm11-avc --target psp_iso_launcher_3dsx --parallel 4
           test -s build/arm11-avc/psp-iso-launcher.3dsx
+          ELF="$(find build/arm11-avc -maxdepth 1 -type f \( -name '*.elf' -o -name 'psp_iso_launcher' \) -print -quit)"
+          if [ -n "$ELF" ]; then
+            "$DEVKITARM/bin/arm-none-eabi-nm" -n "$ELF" > build/arm11-avc/arm11-symbols.txt
+            cp "$ELF" build/arm11-avc/psp-iso-launcher-symbols.elf
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
           name: Generic-PSP-Media-Launcher
           path: |
             build/arm11-avc/psp-iso-launcher.3dsx
+            build/arm11-avc/arm11-symbols.txt
+            build/arm11-avc/psp-iso-launcher-symbols.elf
             tools/build_psp_avcodec.sh
             build/ffmpeg-source/COPYING.LGPLv2.1
             build/ffmpeg-source/COPYING.LGPLv3
