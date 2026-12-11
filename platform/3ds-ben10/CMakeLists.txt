@@ -58,24 +58,24 @@ include("${BEN10_ROOT}/cmake/apply_psp_thread_lifecycle_patch.cmake")
 include("${BEN10_ROOT}/cmake/apply_psp_io_safety_patch.cmake")
 include("${BEN10_ROOT}/cmake/apply_psp_iso_bounds_patch.cmake")
 if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
-  # Keep stable decoded nodes for delay-slot references. A bounded hot-PC
-  # pointer cache avoids repeated unordered-map lookups while still comparing
-  # the real guest word on every fetch (self-modifying code remains correct).
+  # Bound the decoded instruction cache on memory-constrained systems.
+  # Consecutive PCs occupy distinct slots; both branch and delay slot remain valid.
+  # Every fetch still verifies the actual guest word (self-modifying code).
   set(_interp_h "${BEN10_P3P3DS_ROOT}/core/include/p3p3ds/interpreter.hpp")
   set(_interp_cpp "${BEN10_P3P3DS_ROOT}/core/src/interpreter.cpp")
   file(READ "${_interp_h}" _ih)
   file(READ "${_interp_cpp}" _ic)
   if(NOT _ih MATCHES "hot_decode_")
     set(_ih_old [=[    std::unordered_map<std::uint32_t, Cached> cache_;]=])
-    set(_ih_new [=[    std::unordered_map<std::uint32_t, Cached> cache_;
-    struct HotDecode { std::uint32_t pc{}; Cached *node{}; };
-    std::array<HotDecode, 4096> hot_decode_{};]=])
+    set(_ih_new [=[    struct HotDecode { std::uint32_t pc{}; bool valid{}; Cached node{}; };
+    using DecodeTable = std::array<HotDecode, 8192>;
+    std::unique_ptr<DecodeTable> hot_decode_;]=])
     string(FIND "${_ih}" "${_ih_old}" _ih_offset)
     if(_ih_offset EQUAL -1)
       message(FATAL_ERROR "Pinned interpreter header no longer matches hot-decode patch.")
     endif()
     string(REPLACE "${_ih_old}" "${_ih_new}" _ih "${_ih}")
-    string(REPLACE "#include <cstdint>" "#include <array>\n#include <cstdint>" _ih "${_ih}")
+    string(REPLACE "#include <cstdint>" "#include <array>\n#include <memory>\n#include <cstdint>" _ih "${_ih}")
     file(WRITE "${_interp_h}" "${_ih}")
   endif()
   if(NOT _ic MATCHES "hot_decode_")
@@ -87,16 +87,15 @@ if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
     }
     return it->second.decoded;]=])
     set(_ic_new [=[    const std::uint32_t word = memory.aot_load32(pc);
-    auto &hot = hot_decode_[(pc >> 2u) & (hot_decode_.size() - 1u)];
-    if (hot.node && hot.pc == pc && hot.node->word == word)
-        return hot.node->decoded;
-    auto [it, inserted] = cache_.try_emplace(pc);
-    if (inserted || it->second.word != word) {
-        it->second.word = word;
-        it->second.decoded = psprecomp::decode_allegrex(word);
+    if (!hot_decode_) hot_decode_ = std::make_unique<DecodeTable>();
+    auto &hot = (*hot_decode_)[(pc >> 2u) & (hot_decode_->size() - 1u)];
+    if (!hot.valid || hot.pc != pc || hot.node.word != word) {
+        hot.node.decoded = psprecomp::decode_allegrex(word);
+        hot.node.word = word;
+        hot.pc = pc;
+        hot.valid = true;
     }
-    hot = {pc, &it->second};
-    return it->second.decoded;]=])
+    return hot.node.decoded;]=])
     string(FIND "${_ic}" "${_ic_old}" _ic_offset)
     if(_ic_offset EQUAL -1)
       message(FATAL_ERROR "Pinned interpreter implementation no longer matches hot-decode patch.")
@@ -110,6 +109,7 @@ if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
     while (executed_ - start < max_instructions) {]=])
     string(REPLACE "${_bounds_old}" "${_bounds_new}" _ic "${_ic}")
     string(REPLACE "if (!rt.memory().contains(ctx.pc, 4u)) {" "if ((psprecomp::GuestMemory::canonical(ctx.pc) - psprecomp::GuestMemory::kPhysicalBase > ram_limit) && !memory.contains(ctx.pc, 4u)) {" _ic "${_ic}")
+    string(REPLACE "unordered_map node references stay valid across the second decode." "Adjacent instruction addresses have distinct cache slots." _ic "${_ic}")
     file(WRITE "${_interp_cpp}" "${_ic}")
   endif()
   # Generic dispatches are sparse (HLE and dynamic exports). A conservative
