@@ -5,9 +5,33 @@
 #include <cstdio>
 #include <cstring>
 namespace ben10 {
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+namespace {
+constexpr std::size_t kMaxQueuedGpuVertices = 32768;
+constexpr std::size_t kMaxQueuedGpuBatches = 256;
+constexpr std::size_t kMaxQueuedGpuTextureBytes = 8u << 20;
+void fall_back_to_guest_scanout(PspGeC3DStartupContext &context) {
+    // Do not render a partial native frame. SoftwareRenderer has already
+    // processed each draw into guest VRAM before invoking these callbacks.
+    std::lock_guard<std::mutex> lock(context.batch_mutex);
+    context.ready_batches.clear();
+    context.building_batch = PspGePreparedBatch{};
+    context.software_scanout_pending = true;
+    ++context.software_scanout_fallbacks;
+}
+}
+#endif
 void psp_ge_c3d_triangle_sink(void *user,const PoeGePipelineVertex *a,const PoeGePipelineVertex *b,const PoeGePipelineVertex *c) {
     auto *context=static_cast<PspGeC3DStartupContext *>(user);
     if(!context || !a || !b || !c)return;
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+    if (context->software_scanout_pending) return;
+    if (context->queued_gpu_vertices + 3u > kMaxQueuedGpuVertices) {
+        fall_back_to_guest_scanout(*context);
+        return;
+    }
+    context->queued_gpu_vertices += 3u;
+#endif
     auto &vertices=context->building_batch.vertices;
     vertices.push_back(*a); vertices.push_back(*b); vertices.push_back(*c);
     ++context->triangles_emitted;
@@ -18,6 +42,22 @@ void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
     const PspGeHleTextureView &texture) {
     auto *context=static_cast<PspGeC3DStartupContext *>(user);
     if(!context)return;
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+    if (context->software_scanout_pending) return;
+    // Shared immutable textures are charged once; borrowed textures are
+    // copied by this callback and therefore charged on each use.
+    const void *owner = texture.owner ? texture.owner.get() : nullptr;
+    const auto &owners = context->queued_gpu_texture_owners;
+    const bool seen = owner && std::find(owners.begin(), owners.end(), owner) != owners.end();
+    const std::size_t charge = texture.valid && !seen ? texture.size : 0;
+    if (context->ready_batches.size() >= kMaxQueuedGpuBatches ||
+        charge > kMaxQueuedGpuTextureBytes - context->queued_gpu_texture_bytes) {
+        fall_back_to_guest_scanout(*context);
+        return;
+    }
+    context->queued_gpu_texture_bytes += charge;
+    if (texture.valid && owner && !seen) context->queued_gpu_texture_owners.push_back(owner);
+#endif
     auto &building=context->building_batch;
     if(!building.vertices.empty()) {
         building.sequence=context->next_batch_sequence++;
@@ -171,6 +211,7 @@ void psp_ge_c3d_write_calibration_report(std::FILE *out,const PspGeC3DStartupCon
     std::fprintf(out,"texture_shared_views=%llu\ntexture_copied_views=%llu\ntexture_bytes_avoided=%llu\ntexture_bytes_copied=%llu\n",
         (unsigned long long)c.texture_shared_views,(unsigned long long)c.texture_copied_views,
         (unsigned long long)c.texture_bytes_avoided,(unsigned long long)c.texture_bytes_copied);
+    std::fprintf(out,"software_scanout_fallbacks=%llu\n",(unsigned long long)c.software_scanout_fallbacks);
     std::fprintf(out,"batch_state_binds=%llu\nbatch_state_reuse=%llu\nbatch_state_bind_failures=%llu\n",
         (unsigned long long)c.batch_state_binds,(unsigned long long)c.batch_state_reuse,
         (unsigned long long)c.batch_state_bind_failures);
