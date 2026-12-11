@@ -260,7 +260,7 @@ if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
   file(READ "${_ge_compat_cpp}" _ge_compat)
   if(NOT _ge_compat MATCHES "PSP_GENERIC_GE_CALL_DEPTH")
     string(REPLACE "        if(l.call_stack.size()>=32) { rt.stop(\"GE call stack overflow\"); return; }" "        // PSP_GENERIC_GE_CALL_DEPTH\n        if(l.call_stack.size()>=2u) break;" _ge_compat "${_ge_compat}")
-    string(REPLACE "        else state_.vertex+=count*layout.size;" "        else state_.vertex+=count*layout.size*(layout.through?1u:std::max(1u,layout.morphs));" _ge_compat "${_ge_compat}")
+    string(REPLACE "        else state_.vertex+=count*layout.size;" "        else state_.vertex+=count*layout.size*(layout.through?1u:std::max<std::uint32_t>(1u,layout.morphs));" _ge_compat "${_ge_compat}")
     file(WRITE "${_ge_compat_cpp}" "${_ge_compat}")
   endif()
   # The BBOX command consumes vertex/index data even if the object remains
@@ -275,10 +275,10 @@ if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
         const auto count=arg&0xFFFFu;
         if(!count) break;
         const auto layout=ge::vertex_layout(regs_.reg[0x12]);
-        const auto stride=layout.size*(layout.through?1u:std::max(1u,layout.morphs));
+        const auto stride=layout.size*(layout.through?1u:std::max<std::uint32_t>(1u,layout.morphs));
         const auto index_bytes=layout.index_format==1u?1u:2u;
         const bool valid=layout.index_format?
-            mem.contains(state_.vertex,std::max(1u,stride)) && mem.contains(state_.index,count*index_bytes):
+            mem.contains(state_.vertex,std::max<std::uint32_t>(1u,stride)) && mem.contains(state_.index,count*index_bytes):
             stride!=0u && mem.contains(state_.vertex,count*stride);
         if(!valid) break;
         if(count==8u && !layout.through && !layout.index_format &&
