@@ -345,6 +345,20 @@ if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
     string(REPLACE "${_trace_old}" "${_trace_new}" _ge_compat "${_ge_compat}")
     file(WRITE "${_ge_compat_cpp}" "${_ge_compat}")
   endif()
+  # OFFSETADDR starts at zero for a newly enqueued list, and is restored
+  # when that list resumes. BASE/register state remains global.
+  set(_ge_header "${BEN10_P3P3DS_ROOT}/core/include/p3p3ds/hle/ge.hpp")
+  file(READ "${_ge_header}" _ge_h)
+  if(NOT _ge_h MATCHES "list_offset")
+    string(REPLACE "    std::uint32_t previous{}, finish_token{};" "    std::uint32_t previous{}, finish_token{}, list_offset{};" _ge_h "${_ge_h}")
+    file(WRITE "${_ge_header}" "${_ge_h}")
+  endif()
+  file(READ "${_ge_compat_cpp}" _ge_compat)
+  if(NOT _ge_compat MATCHES "PSP_GENERIC_LIST_OFFSET")
+    string(REPLACE "        if(l.status==GeStatus::Paused) return;" "        if(l.status==GeStatus::Paused) return;\n        // PSP_GENERIC_LIST_OFFSET\n        state_.offset=l.list_offset;" _ge_compat "${_ge_compat}")
+    string(REPLACE "            execute(rt,l,word);\n            l.previous=op;" "            execute(rt,l,word);\n            l.list_offset=state_.offset;\n            l.previous=op;" _ge_compat "${_ge_compat}")
+    file(WRITE "${_ge_compat_cpp}" "${_ge_compat}")
+  endif()
   # Generic dispatches are sparse (HLE and dynamic exports). A conservative
   # presence filter avoids a map/table function call on most interpreted PCs.
   # Low address bits are alias-invariant; collisions only cause extra lookups.
