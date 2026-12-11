@@ -203,6 +203,14 @@ if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
     string(REPLACE "${_sw_count}" "${_sw_meter}" _sw "${_sw}")
     file(WRITE "${_sw_cpp}" "${_sw}")
   endif()
+  # Double-buffered PSP games alternate addresses every frame. Do not let
+  # verbose console output consume ARM11 time in a normal launcher build.
+  set(_display_cpp "${BEN10_P3P3DS_ROOT}/core/src/hle/display.cpp")
+  file(READ "${_display_cpp}" _display)
+  if(NOT _display MATCHES "PSP_GENERIC_QUIET_SCANOUT")
+    string(REPLACE "                std::cout << \"[DISPLAY] PSP framebuffer request: addr=0x\"" "                // PSP_GENERIC_QUIET_SCANOUT\n                if (rt.frontier_diagnostics) std::cout << \"[DISPLAY] PSP framebuffer request: addr=0x\"" _display "${_display}")
+    file(WRITE "${_display_cpp}" "${_display}")
+  endif()
   # Generic dispatches are sparse (HLE and dynamic exports). A conservative
   # presence filter avoids a map/table function call on most interpreted PCs.
   # Low address bits are alias-invariant; collisions only cause extra lookups.
