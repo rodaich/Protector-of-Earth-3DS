@@ -4,6 +4,8 @@ on:
     branches: [feature/generic-psp-iso-launcher]
     paths:
       - 'platform/host-iso-check/**'
+      - 'platform/3ds-ben10/CMakeLists.txt'
+      - 'runtime/ben10/**'
       - '.github/workflows/host-generic-iso-check.yml'
   workflow_dispatch:
 permissions:
