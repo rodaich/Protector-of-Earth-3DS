@@ -4,6 +4,7 @@
 #include "poe_ge_texture.h"
 #include "psprecomp/guest_memory.hpp"
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <span>
 #include <cmath>
@@ -28,7 +29,7 @@ public:
         const auto info=p3p3ds::ge::texture_info(regs);
         const std::uint32_t w=info.width,h=info.height,bw=info.stride?info.stride:info.width;
         const std::uint8_t fmt=static_cast<std::uint8_t>(info.format);
-        if (!w || !h || w>1024u || h>1024u || bw<w || fmt>10u) { valid_=false; return view; }
+        if (!w || !h || w>1024u || h>1024u || bw<w || fmt>10u) { return view; }
         const std::size_t blocks_y=(h+3u)/4u;
         std::size_t source_size=0;
         if (fmt>=8u) {
@@ -42,7 +43,7 @@ public:
             source_size=info.swizzled?((row+15u)/16u)*((h+7u)/8u)*128u:row*h;
         }
         if (!source_size || source_size>(16u<<20) || !memory.contains(info.address,source_size)) {
-            valid_=false; return view;
+            return view;
         }
         std::vector<std::uint8_t> source_fallback;
         const std::uint8_t *source=memory.raw_pointer(info.address,source_size);
@@ -54,7 +55,7 @@ public:
         const std::uint8_t clut_format=static_cast<std::uint8_t>(info.clut_format);
         const bool indexed=fmt>=4u && fmt<=7u;
         const std::size_t clut_bytes=indexed?std::min<std::size_t>(regs.clut_words*4u,sizeof(regs.clut)):0u;
-        if(indexed && (clut_format>3u || clut_bytes==0u)){valid_=false;return view;}
+        if(indexed && (clut_format>3u || clut_bytes==0u)){return view;}
         std::uint64_t key=1469598103934665603ull;
         auto hash_bytes=[&](const std::uint8_t *p,std::size_t n) {
             for(std::size_t i=0;i<n;++i){key^=p[i];key*=1099511628211ull;}
@@ -63,10 +64,17 @@ public:
         if(clut_bytes) hash_bytes(reinterpret_cast<const std::uint8_t*>(regs.clut.data()),clut_bytes);
         const std::uint32_t meta[]={info.address,w,h,bw,fmt,clut_format,
             state.clut_shift,state.clut_mask,state.clut_start,
-            static_cast<std::uint32_t>(info.swizzled)};
+            static_cast<std::uint32_t>(info.swizzled),
+            static_cast<std::uint32_t>(source_size),static_cast<std::uint32_t>(clut_bytes)};
         hash_bytes(reinterpret_cast<const std::uint8_t*>(meta),sizeof(meta));
-        if (valid_ && key==hash_ && width_==w && height_==h)
-            return {rgba_.data(),rgba_.size(),width_,height_,hash_,true};
+        // Retain a small working set, but hash each draw: guest writes and
+        // CLUT changes need no separate dirty notification.
+        for(auto &entry:entries_) {
+            if(entry.valid && entry.hash==key && entry.width==w && entry.height==h) {
+                entry.stamp=++clock_;
+                return {entry.rgba.data(),entry.rgba.size(),entry.width,entry.height,key,true,true};
+            }
+        }
         std::vector<std::uint8_t> clut;
         if(clut_bytes) {
             clut.resize(clut_bytes);
@@ -78,22 +86,47 @@ public:
                 clut[i*4u+3u]=static_cast<std::uint8_t>(word>>24u);
             }
         }
-        rgba_.resize(static_cast<std::size_t>(w)*h*4u);
+        const std::size_t needed=static_cast<std::size_t>(w)*h*4u;
+        if(needed>budget_)return view;
+        auto evict=[&](Entry &entry) {
+            bytes_-=entry.rgba.size();
+            std::vector<std::uint8_t>().swap(entry.rgba);
+            entry.valid=false;
+        };
+        auto oldest=[&]() -> Entry* {
+            Entry *victim=nullptr;
+            for(auto &entry:entries_)
+                if(entry.valid && (!victim || entry.stamp<victim->stamp))victim=&entry;
+            return victim;
+        };
+        while(bytes_+needed>budget_)evict(*oldest());
+        Entry *slot=nullptr;
+        for(auto &entry:entries_)if(!entry.valid){slot=&entry;break;}
+        if(!slot){slot=oldest();evict(*slot);}
+        slot->rgba.resize(needed);
         const std::uint32_t clut_entries=clut.empty()?0u:
             static_cast<std::uint32_t>(clut.size()/(clut_format<=2u?2u:4u));
         const auto result=poe_ge_texture_decode_ex(source,source_size,w,h,bw,fmt,
             info.swizzled?1:0,clut.empty()?nullptr:clut.data(),clut.size(),clut_format,
             clut_entries,state.clut_shift,state.clut_mask,state.clut_start,
-            rgba_.data(),rgba_.size());
-        if(result!=POE_GE_TEX_OK){rgba_.clear();valid_=false;return view;}
-        hash_=key;width_=static_cast<std::uint16_t>(w);height_=static_cast<std::uint16_t>(h);valid_=true;
-        return {rgba_.data(),rgba_.size(),width_,height_,hash_,true};
+            slot->rgba.data(),slot->rgba.size());
+        if(result!=POE_GE_TEX_OK){std::vector<std::uint8_t>().swap(slot->rgba);return view;}
+        slot->hash=key;slot->width=static_cast<std::uint16_t>(w);
+        slot->height=static_cast<std::uint16_t>(h);slot->stamp=++clock_;slot->valid=true;
+        bytes_+=needed;
+        return {slot->rgba.data(),slot->rgba.size(),slot->width,slot->height,key,true,false};
     }
 private:
-    std::vector<std::uint8_t> rgba_;
-    std::uint64_t hash_{};
-    std::uint16_t width_{},height_{};
-    bool valid_{};
+    struct Entry {
+        std::vector<std::uint8_t> rgba;
+        std::uint64_t hash{},stamp{};
+        std::uint16_t width{},height{};
+        bool valid{};
+    };
+    static constexpr std::size_t budget_=4u<<20;
+    std::array<Entry,8> entries_{};
+    std::size_t bytes_{};
+    std::uint64_t clock_{};
 };
 
 class PspGeHleRenderer final : public p3p3ds::ge::GeRenderer {
