@@ -26,10 +26,13 @@ public:
         PspGeHleTextureView view{};
         const auto layout=p3p3ds::ge::vertex_layout(regs.reg[0x12]);
         if (!p3p3ds::ge::draw_is_textured(regs,layout)) return view;
+        view.native_unavailable=true;
         const auto info=p3p3ds::ge::texture_info(regs);
         const std::uint32_t w=info.width,h=info.height,bw=info.stride?info.stride:info.width;
         const std::uint8_t fmt=static_cast<std::uint8_t>(info.format);
         if (!w || !h || w>1024u || h>1024u || bw<w || fmt>10u) { return view; }
+        // Reject oversized decoded textures before hashing or copying their source.
+        if(static_cast<std::size_t>(w)*h*4u>budget_) return view;
         const std::size_t blocks_y=(h+3u)/4u;
         std::size_t source_size=0;
         if (fmt>=8u) {
@@ -124,8 +127,13 @@ private:
         std::uint16_t width{},height{};
         bool valid{};
     };
+#ifdef PSP_GRAPHICS_LOW_MEMORY
+    static constexpr std::size_t budget_=2u<<20;
+    std::array<Entry,4> entries_{};
+#else
     static constexpr std::size_t budget_=4u<<20;
     std::array<Entry,8> entries_{};
+#endif
     std::size_t bytes_{};
     std::uint64_t clock_{};
 };
@@ -149,6 +157,9 @@ public:
         if (state_callback_) {
             texture=texture_cache_.update(memory,regs,state);
             state_callback_(state_user_,memory,regs,state,texture);
+#ifdef PSP_GRAPHICS_LOW_MEMORY
+            if (texture.native_unavailable) return;
+#endif
         }
         if (count==0u) return;
         p3p3ds::ge::decode_screen_vertices(memory, regs, count, vertex_address,
