@@ -1,0 +1,232 @@
+name: New3DS PSPRecomp isolated comparison
+on:
+  push:
+    branches: [performance/psp-recomp-new3ds]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 165
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        profile: [interpreter, aot-scanout, aot-pica]
+    env:
+      PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install emulator and capture dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth mesa-utils libgl1-mesa-dri libopengl0 libjack-jackd2-0 libpulse0 libasound2t64 libpipewire-0.3-0t64 libxcb-cursor0 imagemagick p7zip-full xdotool tesseract-ocr python3-pil
+          curl -fL --retry 3 https://github.com/azahar-emu/azahar/releases/download/2127.1/azahar.AppImage -o azahar.AppImage
+          chmod +x azahar.AppImage
+          ./azahar.AppImage --appimage-extract >/dev/null
+      - name: Mount owner supplied disc image read only
+        run: |
+          set -euo pipefail
+          mkdir -p input/parts input/extracted azahar-data/azahar-emu/sdmc/3ds/psp-iso
+          export BASE=https://raw.githubusercontent.com/rodaich/beniso/main
+          seq -f "%03g" 1 18 | xargs -P 4 -I '{}' bash -c '
+            set -e
+            p="ULUS10307.7z.$1"
+            curl -fL --retry 4 --retry-all-errors -o "input/parts/$p" "$BASE/$p"
+            test -s "input/parts/$p"
+          ' _ '{}'
+          cat input/parts/ULUS10307.7z.* > input/owner.7z
+          7z x input/owner.7z -oinput/extracted -y >/dev/null
+          ISO="$(find input/extracted -type f -iname '*.iso' -print -quit)"
+          test -s "$ISO"
+          mv "$ISO" azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
+          chmod a-w azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
+          rm -rf input
+          # QA only: exercise the generic input interface with a deterministic
+          # guest-vblank schedule. No game data, code or assets are changed.
+          python3 - <<'PY'
+          from pathlib import Path
+          out=Path("azahar-data/azahar-emu/sdmc/3ds/psp-iso/input-replay.txt")
+          old_b,old_xy="",None
+          with out.open("w") as f:
+              for n in range(1,12001):
+                  buttons=[]
+                  if 240<=n<3000 and n%120<10:
+                      buttons.append("START" if 1560<=n<2400 and (n//120)%2 else "CROSS")
+                  xy=(128,128)
+                  if n>=3000:
+                      # Independent phases: shoulder/selection input first; then
+                      # sustained progression and jump/attack probes. No guest
+                      # state injection, no unlocking stages and no fake frames.
+                      if n<3720:
+                          phase=(n-3000)%180
+                          if phase<12: buttons.append("UP")
+                          if 35<=phase<47: buttons.append("R")
+                          if 90<=phase<102: buttons.append("DOWN")
+                          if 125<=phase<137: buttons.append("R")
+                          if 150<=phase<165: buttons.append("SQUARE")
+                      else:
+                          phase=(n-3720)%720
+                          xy=(246,128) if phase<560 else (128,35) if phase<640 else (128,128)
+                          if phase%60<12: buttons.append("SQUARE")
+                          if 25<=phase%90<40: buttons.append("CROSS")
+                          if 10<=phase%240<22: buttons.append("TRIANGLE")
+                          if 640<=phase<655: buttons.append("UP")
+                          if 670<=phase<685: buttons.append("R")
+                      # No periodic Cross confirmations during active play.
+                      if "CROSS" in buttons and n<3720: buttons.remove("CROSS")
+                  b="+".join(buttons) or "none"
+                  if b!=old_b: f.write(f"{n} {b}\n"); old_b=b
+                  if xy!=old_xy: f.write(f"{n} stick {xy[0]} {xy[1]}\n"); old_xy=xy
+              f.write("12001 none\n12001 stick 128 128\n")
+          PY
+      - name: Build matched native ARM11 runtime
+        run: |
+          set -euo pipefail
+          mkdir -p evidence build/psp-input
+          ISO="$PWD/azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso"
+          sha256sum "$ISO" | cut -d' ' -f1 > evidence/iso-sha256.txt
+          7z x "$ISO" 'PSP_GAME/SYSDIR/BOOT.BIN' -obuild/psp-input -y >/dev/null
+          test -s build/psp-input/PSP_GAME/SYSDIR/BOOT.BIN
+          sha256sum build/psp-input/PSP_GAME/SYSDIR/BOOT.BIN | cut -d' ' -f1 > evidence/boot-sha256.txt
+          printf '%s\n' "$PROFILE" > evidence/profile.txt
+          docker run --rm -v "$PWD:/work" -w /work -e PROFILE devkitpro/devkitarm:latest bash -lc '
+            set -euo pipefail
+            git config --global --add safe.directory /work
+            dkp-pacman -S --needed --noconfirm 3ds-dev
+            apt-get update
+            apt-get install -y curl xz-utils make g++ cmake git
+            curl -fL --retry 3 https://ffmpeg.org/releases/ffmpeg-7.1.2.tar.xz -o /tmp/ffmpeg.tar.xz
+            mkdir -p build/ffmpeg-source
+            tar -xJf /tmp/ffmpeg.tar.xz --strip-components=1 -C build/ffmpeg-source
+            bash tools/build_psp_avcodec.sh build/ffmpeg-source build/avcodec-arm11 4
+            opts=(-DPSP_GENERIC_AOT=OFF -DPSP_GENERIC_AOT_PICA200=OFF)
+            if [ "$PROFILE" != interpreter ]; then
+              cmake -S . -B build/host -DBUILD_TESTING=OFF -DBEN10_BUILD_PSPRECOMP_TESTS=OFF -DBEN10_BUILD_REUSABLE_PSP_HLE=OFF
+              cmake --build build/host --target psp_recomp --parallel 2
+              PSP_RECOMP="$(find build/host -type f -name psp_recomp -perm -111 | head -n 1)"
+              test -x "$PSP_RECOMP"
+              "$PSP_RECOMP" "$PWD/build/psp-input/PSP_GAME/SYSDIR/BOOT.BIN" --auto "$PWD/build/psp-aot" 0x08804000 16384
+              opts=(-DPSP_GENERIC_AOT=ON -DPSP_GENERIC_AOT_PICA200=OFF -DBEN10_AOT_DIR="$PWD/build/psp-aot" -DBEN10_EXPECTED_BOOT_SHA256="$(cat evidence/boot-sha256.txt)" -DBEN10_LOAD_BASE=0x08804000)
+              if [ "$PROFILE" = aot-pica ]; then opts+=(-DPSP_GENERIC_AOT_PICA200=ON); fi
+            fi
+            cmake -S platform/3ds-ben10 -B build/psp-profile -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DCMAKE_BUILD_TYPE=Release -DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON -DPSP_FAST_GRAPHICS=ON -DPSP_FFMPEG_PREFIX="$PWD/build/avcodec-arm11" "${opts[@]}"
+            cmake --build build/psp-profile --target psp_iso_launcher_3dsx --parallel 3
+            test -s build/psp-profile/psp-iso-launcher.3dsx
+          '
+          sudo rm -rf build/psp-input build/psp-aot
+      - name: Capture actual boot, video, title and controller response
+        run: |
+          mkdir -p evidence azahar-config
+          export LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb
+          export XDG_DATA_HOME="$PWD/azahar-data" XDG_CONFIG_HOME="$PWD/azahar-config"
+          mkdir -p "$XDG_CONFIG_HOME/azahar-emu"
+          printf '[System]\nis_new_3ds=true\nis_new_3ds\\default=false\n' > "$XDG_CONFIG_HOME/azahar-emu/qt-config.ini"
+          export LAUNCHER="$PWD/build/psp-profile/psp-iso-launcher.3dsx"
+          test -s "$LAUNCHER"
+          timeout --kill-after=5s 6450s xvfb-run -a -s '-screen 0 1280x800x24' bash <<'AZAHAR'
+          set -eu
+          "$PWD/squashfs-root/AppRun" "$LAUNCHER" > evidence/console.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; sleep 1; kill -KILL "$pid" 2>/dev/null || true' EXIT
+          report="$XDG_DATA_HOME/azahar-emu/sdmc/3ds/psp-iso/boot-report.txt"
+          for n in $(seq 1 6000); do
+            kill -0 "$pid" 2>/dev/null || break
+            if [ -f "$report" ] && grep -Eq '^stage=(boot-error|runtime-stopped)$' "$report"; then break; fi
+            if [ "$n" -ge 30 ] && [ $((n % 30)) -eq 0 ]; then
+              timeout 5s import -window root "evidence/screen-$n.png" || true
+              if [ -f "evidence/screen-$n.png" ]; then
+                # Stylized white text on a busy title background defeats
+                # raw OCR. Isolate neutral bright letters, then enlarge.
+                python3 - "evidence/screen-$n.png" <<'PY'
+          from PIL import Image
+          import sys
+          im=Image.open(sys.argv[1]).convert("RGB")
+          for name,rect in [("whole",(440,205,840,434)),("prompt",(560,375,730,420))]:
+              crop=im.crop(rect)
+              binary=Image.new("L",crop.size)
+              binary.putdata([0 if min(p)>180 and max(p)-min(p)<65 else 255 for p in crop.getdata()])
+              binary.resize((crop.width*4,crop.height*4)).save("/tmp/"+name+".png")
+          PY
+                timeout 5s tesseract /tmp/whole.png stdout --psm 11 > /tmp/ocr.txt 2>/dev/null || true
+                timeout 5s tesseract /tmp/prompt.png stdout --psm 7 >> /tmp/ocr.txt 2>/dev/null || true
+                labels="$(grep -Eio 'continue|press start|new game|load game|main menu|options|play game|story mode|extras|settings|difficulty|select|keep playing|game paused|yes|omnitrix|transform|boss|mission|level complete|checkpoint|combo' /tmp/ocr.txt | sort -fu | paste -sd, - || true)"
+                echo "sample=$n labels=$labels" | tee -a evidence/recognized-text.txt
+                win="$(xdotool search --onlyvisible --name 'Azahar' 2>/dev/null | tail -1 || true)"
+                if [ -n "$win" ]; then
+                  xdotool windowfocus "$win" || true
+                  if grep -Eiq 'press start' /tmp/ocr.txt; then
+                    cp "evidence/screen-$n.png" evidence/title-screen.png
+                    xdotool keydown m; sleep 2; xdotool keyup m
+                    xdotool key Return || true
+                  elif grep -Eiq 'continue|new game|play game|story mode|difficulty|keep playing|select|yes' /tmp/ocr.txt; then
+                    xdotool keydown a; sleep 2; xdotool keyup a
+                  elif [ -f evidence/title-screen.png ]; then
+                    # Generic control probe after title is confirmed. Capture
+                    # before and after actual input; avoid repeated Start pauses.
+                    xdotool keydown Right; sleep 2; xdotool keyup Right
+                    xdotool keydown x; sleep 1; xdotool keyup x
+                  fi
+                fi
+              fi
+            fi
+            sleep 1
+          done
+          [ ! -f "$report" ] || cp "$report" evidence/boot-report.txt
+          [ ! -f "$(dirname "$report")/input-report.txt" ] || cp "$(dirname "$report")/input-report.txt" evidence/input-report.txt
+          [ ! -f "$(dirname "$report")/media-report.txt" ] || cp "$(dirname "$report")/media-report.txt" evidence/media-report.txt
+          timeout 5s import -window root evidence/final-screen.png || true
+          AZAHAR
+      - name: Remove disc and collect evidence
+        if: always()
+        run: |
+          mkdir -p evidence
+          sudo rm -rf build/psp-input build/psp-aot build/psp-profile
+          rm -rf input azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
+          find azahar-data -name boot-report.txt -exec cp {} evidence/boot-report.txt \; 2>/dev/null || true
+          find azahar-data -name input-report.txt -exec cp {} evidence/input-report.txt \; 2>/dev/null || true
+          find azahar-data -name media-report.txt -exec cp {} evidence/media-report.txt \; 2>/dev/null || true
+          python3 - <<'PY'
+          from pathlib import Path
+          import re,json
+          p=Path("evidence")
+          boot=(p/"boot-report.txt").read_text() if (p/"boot-report.txt").exists() else ""
+          inp=(p/"input-report.txt").read_text() if (p/"input-report.txt").exists() else ""
+          media=(p/"media-report.txt").read_text() if (p/"media-report.txt").exists() else ""
+          masks=[int(v,16) for v in re.findall(r"buttons=([0-9A-Fa-f]+)",inp)]
+          def last(key):
+              values=re.findall(key+r"=(\d+)",boot)
+              return int(values[-1]) if values else 0
+          # A command is not proof of transformation, and OCR alone is not
+          # proof of a boss or phase transition. Keep acceptance pending review.
+          summary={"profile": (p/"profile.txt").read_text().strip() if (p/"profile.txt").exists() else "unknown",
+                   "new3ds_reported":"new3ds=1" in boot,
+                   "core_affinity":re.findall(r"requested=\d+ created=\d+ joined=\d+ actual=-?\d+",boot),
+                   "guest_fps_x100_samples":[int(v) for v in re.findall(r"guest_fps_x100=(\d+)",boot)],
+                   "presented_fps_x100_samples":[int(v) for v in re.findall(r"presented_fps_x100=(\d+)",boot)],
+                   "runtime_entered":"stage=runtime-starting" in boot,
+                   "vblanks":last("vblanks"),"scanout_frames":last("scanout_frames"),
+                   "r_trigger_samples":sum(bool(v&0x200) for v in masks),
+                   "triangle_samples":sum(bool(v&0x1000) for v in masks),
+                   "audio_pcm_frames":last("audio_pcm_frames"),
+                   "audio_dropped_frames":last("audio_dropped_frames"),
+                   "atrac_decoded_reports":media.count("atrac=decoded"),
+                   "atrac_open_failures":media.count("atrac=open-failed"),
+                   "mpeg_audio_decoded_reports":media.count("mpeg_audio=decoded"),
+                   "screens":len(list(p.glob("screen-*.png"))),
+                   "transformations":"requires_visual_review",
+                   "boss":"requires_visual_review","phase_transition":"requires_visual_review"}
+          (p/"validation-summary.json").write_text(json.dumps(summary,indent=2))
+          print(json.dumps(summary,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: New3DS-${{ matrix.profile }}-evidence
+          path: evidence/
+          retention-days: 7
+          if-no-files-found: warn
+
