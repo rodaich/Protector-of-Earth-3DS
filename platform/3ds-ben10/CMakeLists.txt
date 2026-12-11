@@ -152,6 +152,37 @@ if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
     string(REPLACE "${_geometry_old}" "${_geometry_new}" _geometry "${_geometry}")
     file(WRITE "${_geometry_cpp}" "${_geometry}")
   endif()
+  # Reject occluded fragments before interpolation/texture sampling. Clear
+  # operations, disabled depth tests and invalid depth pointers keep old path.
+  set(_sw_cpp "${BEN10_P3P3DS_ROOT}/core/src/ge/software_renderer.cpp")
+  file(READ "${_sw_cpp}" _sw)
+  if(NOT _sw MATCHES "PSP_GENERIC_EARLY_DEPTH")
+    set(_sw_old [=[    auto sprite = [&](const Vertex &a, const Vertex &b) {]=])
+    set(_sw_new [=[    // PSP_GENERIC_EARLY_DEPTH: read-only equivalent of write_pixel's test.
+    const bool early_depth = c.enabled(0x23) && !(c.r(0xD3) & 1u);
+    const auto depth_function = c.r(0xDE);
+    auto depth_pass = [&](std::int32_t x, std::int32_t y, float z) {
+        if (!early_depth || x < 0 || y < 0) return true;
+        const auto *dp = pixel_ptr(c, target.depth_address +
+            (static_cast<std::uint32_t>(y) * target.depth_stride + static_cast<std::uint32_t>(x)) * 2u, 2u);
+        if (!dp) return true;
+        std::uint16_t dz;
+        std::memcpy(&dz, dp, 2);
+        const auto zi = static_cast<std::uint16_t>(std::clamp(z, 0.0f, 65535.0f));
+        return compare(depth_function, zi, dz);
+    };
+    auto sprite = [&](const Vertex &a, const Vertex &b) {]=])
+    string(FIND "${_sw}" "${_sw_old}" _sw_offset)
+    if(_sw_offset EQUAL -1)
+      message(FATAL_ERROR "Pinned software rasterizer no longer matches depth patch.")
+    endif()
+    string(REPLACE "${_sw_old}" "${_sw_new}" _sw "${_sw}")
+    string(REPLACE "                const float u = a.u + (x + 0.5f - a.x) * du, v = a.v + (y + 0.5f - a.y) * dv;" "                if (!depth_pass(x,y,b.z)) continue;\n                const float u = a.u + (x + 0.5f - a.x) * du, v = a.v + (y + 0.5f - a.y) * dv;" _sw "${_sw}")
+    string(REPLACE "                std::array<std::uint8_t, 4> color = d.color;" "                const float z = w0 * a.z + w1 * b.z + w2 * d.z;\n                if (!depth_pass(x,y,z)) continue;\n                std::array<std::uint8_t, 4> color = d.color;" _sw "${_sw}")
+    string(REPLACE "                float u, v;\n                if (layout.through)" "                float u=0.0f, v=0.0f;\n                if (tex == nullptr) {}\n                else if (layout.through)" _sw "${_sw}")
+    string(REPLACE "shade(c, tex, color, u, v), w0 * a.z + w1 * b.z + w2 * d.z, stats_);" "shade(c, tex, color, u, v), z, stats_);" _sw "${_sw}")
+    file(WRITE "${_sw_cpp}" "${_sw}")
+  endif()
   # Generic dispatches are sparse (HLE and dynamic exports). A conservative
   # presence filter avoids a map/table function call on most interpreted PCs.
   # Low address bits are alias-invariant; collisions only cause extra lookups.
