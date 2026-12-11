@@ -14,13 +14,13 @@ namespace {
 const char *report="sdmc:/3ds/dxt-hle/report.txt";
 void require(bool b,const char *why){if(!b)throw std::runtime_error(why);}
 void mark(const char *s){auto *f=std::fopen(report,"a");require(f,"report");std::fprintf(f,"%s\n",s);std::fclose(f);}
-struct Capture {unsigned calls{},valid{};std::uint8_t first[4]{};};
+struct Capture {unsigned calls{},valid{};bool hit{};std::uint8_t first[4]{};};
 void triangle(void*,const PoeGePipelineVertex*,const PoeGePipelineVertex*,const PoeGePipelineVertex*){}
 void state(void *user,psprecomp::GuestMemory&,const p3p3ds::ge::GeRegisters&,const PoeGeState&,const ben10::PspGeHleTextureView &tex){
     auto &c=*static_cast<Capture*>(user);++c.calls;
     if(!tex.valid)return;
     require(tex.width==4&&tex.height==4&&tex.size==64,"texture dimensions");
-    ++c.valid;std::memcpy(c.first,tex.rgba,4);
+    ++c.valid;c.hit=tex.cache_hit;std::memcpy(c.first,tex.rgba,4);
 }
 void run(){
     auto rt=std::make_unique<psprecomp::Runtime>();
@@ -51,6 +51,35 @@ void run(){
         std::memcpy(decoded[i],capture.first,3);
         char line[32];std::snprintf(line,sizeof line,"PASS format=%u",fmt);mark(line);std::puts(line);
     }
+    // Alternate independent source addresses; a guest write at the same
+    // address must invalidate the old decoded pixels immediately.
+    unsigned calls=0;
+    auto sample=[&](unsigned address,unsigned color,bool hit){
+        mem.store32(0x08000000u+address,0u);
+        mem.store32(0x08000000u+address+4u,color);
+        unsigned list=0x08006000u+0x100u*calls++,cursor=list;
+        auto command=[&](uint32_t op,uint32_t arg){mem.store32(cursor,(op<<24)|arg);cursor+=4;};
+        command(0x10,0x80000);command(0x12,0x183);command(0x01,0x300);
+        command(0x1E,1);command(0xA0,address);command(0xA8,0x080004);
+        command(0xB8,0x202);command(0xC2,0);command(0xC3,8);
+        command(0x04,0x00030003);command(0x0C,0);
+        const unsigned previous=capture.valid;
+        psprecomp::AllegrexContext ctx{};ctx.gpr[4]=list;ctx.gpr[6]=0xffffffffu;
+        rt->invoke_import("sceGe_user",0xAB49E76Au,ctx);
+        require(static_cast<int32_t>(ctx.gpr[2])>0&&capture.valid==previous+1,"cache sample enqueue");
+        require(capture.hit==hit,"cache hit/miss mismatch");
+        const unsigned index=color==0xf800u?0u:(color==0x07e0u?1u:2u);
+        require(std::memcmp(capture.first,rgb[index],3)==0&&capture.first[3]==255,"cache pixel mismatch");
+    };
+    sample(0x10000,0xf800,false);sample(0x11000,0x07e0,false);
+    sample(0x10000,0xf800,true);sample(0x11000,0x07e0,true);
+    mark("PASS alternating decoded texture reuse");
+    sample(0x10000,0x001f,false);sample(0x10000,0x001f,true);
+    mark("PASS guest texture mutation");
+    for(unsigned i=0;i<8;i++)sample(0x12000+i*0x1000,0xf800,false);
+    sample(0x10000,0x001f,false);
+    sample(0x10000,0x001f,true);
+    mark("PASS decoded texture LRU eviction");
     unsigned frames=0;
     while(aptMainLoop()){
         hidScanInput();if(hidKeysDown()&KEY_START)break;
