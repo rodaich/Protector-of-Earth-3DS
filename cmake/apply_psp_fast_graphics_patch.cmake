@@ -39,6 +39,59 @@ if(NOT _fast MATCHES "PSP_FAST_GRAPHICS_TILE")
 #endif
     const auto old = read_color(cp,t.format);
     auto out = c.enabled(0x21) ? blend(c, color, old) : color;]=])
+  # Clear rectangles dominate many GE lists. A contiguous row permits an
+  # exact packed fill without redoing address validation, register reads,
+  # pixel unpack/pack and depth conversion for every pixel. Wrapped rows,
+  # textured clears and invalid spans fall through to the reference path.
+  _psp_fast_replace([=[        const float du = (x1 != x0) ? (b.u - a.u) / (b.x - a.x) : 0.0f, dv = (y1 != y0) ? (b.v - a.v) / (b.y - a.y) : 0.0f;]=] [=[
+#ifdef PSP_FAST_GRAPHICS
+        const auto clear = c.r(0xD3);
+        if ((clear & 1u) && !tex) {
+            const auto left = std::max<std::int32_t>({0,ix0,target.x1});
+            const auto right = std::min(ix1,target.x2+1);
+            const auto top = std::max<std::int32_t>({0,iy0,target.y1});
+            const auto bottom = std::min(iy1,target.y2+1);
+            const auto bpp = target.format == 3u ? 4u : 2u;
+            const auto rgb = target.format == 3u ? 0x00FFFFFFu : target.format == 2u ? 0x0FFFu :
+                target.format == 1u ? 0x7FFFu : 0xFFFFu;
+            const auto alpha = target.format == 3u ? 0xFF000000u : target.format == 2u ? 0xF000u :
+                target.format == 1u ? 0x8000u : 0u;
+            const auto mask = ((clear & 0x100u) ? rgb : 0u) | ((clear & 0x200u) ? alpha : 0u);
+            const auto packed = pack(b.color,target.format);
+            const auto depth = static_cast<std::uint16_t>(std::clamp(b.z,0.0f,65535.0f));
+            for (auto y=top; y<bottom && left<right; ++y) {
+                const auto n=static_cast<std::uint32_t>(right-left);
+                auto *cp=pixel_ptr(c,target.color_address+(static_cast<std::uint32_t>(y)*target.color_stride+static_cast<std::uint32_t>(left))*bpp,n*bpp);
+                auto *dp=(clear & 0x400u) ? pixel_ptr(c,target.depth_address+(static_cast<std::uint32_t>(y)*target.depth_stride+static_cast<std::uint32_t>(left))*2u,n*2u) : nullptr;
+                if (!cp || ((clear & 0x400u) && !dp)) {
+                    for(auto x=left;x<right;++x) write_pixel(c,target,x,y,b.color,b.z,stats_);
+                    continue;
+                }
+                if (bpp==4u) {
+                    for(std::uint32_t j=0;j<n;++j) {
+                        if(mask) {
+                            std::uint32_t v=packed;
+                            if(mask!=0xFFFFFFFFu) { std::uint32_t old; std::memcpy(&old,cp+j*4u,4); v=(old&~mask)|(packed&mask); }
+                            std::memcpy(cp+j*4u,&v,4);
+                        }
+                        if(dp) std::memcpy(dp+j*2u,&depth,2);
+                    }
+                } else {
+                    for(std::uint32_t j=0;j<n;++j) {
+                        if(mask) {
+                            auto v=static_cast<std::uint16_t>(packed);
+                            if(mask!=0xFFFFu) { std::uint16_t old; std::memcpy(&old,cp+j*2u,2); v=static_cast<std::uint16_t>((old&~mask)|(packed&mask)); }
+                            std::memcpy(cp+j*2u,&v,2);
+                        }
+                        if(dp) std::memcpy(dp+j*2u,&depth,2);
+                    }
+                }
+                stats_.pixels += n;
+            }
+            return;
+        }
+#endif
+        const float du = (x1 != x0) ? (b.u - a.u) / (b.x - a.x) : 0.0f, dv = (y1 != y0) ? (b.v - a.v) / (b.y - a.y) : 0.0f;]=])
   # Preserve exact pixel centers/depth and restrict coarse shading to
   # opaque 3D primitives. Small triangles naturally get full detail.
   _psp_fast_replace([=[    auto triangle = [&](const Vertex &a, const Vertex &b, const Vertex &d) {]=] [=[
