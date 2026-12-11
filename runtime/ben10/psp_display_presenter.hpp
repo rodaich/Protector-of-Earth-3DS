@@ -1,0 +1,65 @@
+#pragma once
+#include "psp_scanout.h"
+#include "psp_ge_c3d_context.hpp"
+#include "p3p3ds/hle/display.hpp"
+#include <span>
+namespace ben10 {
+enum class PspPresentationResult { gpu, scanout, preserved, retry };
+/* On the main thread only, after fencing and draining the guest GE worker.
+ * No idle Citro3D command list remains open across guest VBlanks. */
+struct PspDisplayPresenter {
+    std::uint64_t gpu_frames{},scanout_frames{},preserved_frames{},begin_failures{},empty_gpu_frames{};
+    template<class Memory>
+    PspPresentationResult present(PspGeC3DStartupContext &context,C3D_RenderTarget *target,
+        Memory &memory,const p3p3ds::hle::DisplayFramebufInfo &info,uint32_t clear_color) {
+        bool pending=false;
+        {
+            std::lock_guard<std::mutex> lock(context.batch_mutex);
+            pending=!context.ready_batches.empty()||!context.building_batch.vertices.empty();
+        }
+        if(pending) {
+            if(!poe_ge_c3d_begin_frame(context.renderer,target)){
+                ++begin_failures;return PspPresentationResult::retry;
+            }
+            C3D_RenderTargetClear(target,C3D_CLEAR_ALL,clear_color,0);
+            psp_ge_c3d_present_prepared_batches(context);
+            if(poe_ge_c3d_end_frame(context.renderer)){
+                ++gpu_frames;return PspPresentationResult::gpu;
+            }
+            // Even a rejected/empty batch owns an opened command list.
+            C3D_FrameEnd(0);
+            ++empty_gpu_frames;
+        }
+        // CPU-written display buffers and decoded video frames have no GE
+        // geometry. Use only a valid active guest display descriptor; if
+        // it is absent or malformed retain the previously presented image.
+        if(!info.active||!info.topaddr||info.mode!=0||info.width!=480||info.height!=272||
+           info.bufferwidth<480||info.bufferwidth>2048||info.bufferwidth%64||
+           info.pixelformat<0||info.pixelformat>3||(info.topaddr&15u)){
+            ++preserved_frames;return PspPresentationResult::preserved;
+        }
+        const std::size_t bytes=static_cast<std::size_t>(info.bufferwidth)*272u*
+            (info.pixelformat==3?4u:2u);
+        if(!memory.contains(info.topaddr,bytes)){
+            ++preserved_frames;return PspPresentationResult::preserved;
+        }
+        std::vector<std::uint8_t> fallback;
+        const auto *src=memory.raw_pointer(info.topaddr,bytes);
+        if(!src){
+            fallback.resize(bytes);memory.copy_out(info.topaddr,std::span<std::uint8_t>(fallback));
+            src=fallback.data();
+        }
+        // Never write a native framebuffer while a preceding GPU transfer
+        // can still be using it.
+        C3D_FrameSync();
+        u16 w=0,h=0;auto *fb=gfxGetFramebuffer(GFX_TOP,GFX_LEFT,&w,&h);
+        if(w!=240||h!=400||!psp_scanout(src,bytes,info.bufferwidth,info.pixelformat,fb,400u*240u*3u)){
+            ++preserved_frames;return PspPresentationResult::preserved;
+        }
+        // Do not swap the bottom screen's independent console.
+        GSPGPU_FlushDataCache(fb,400u*240u*3u);
+        gfxScreenSwapBuffers(GFX_TOP,false);
+        ++scanout_frames;return PspPresentationResult::scanout;
+    }
+};
+}
