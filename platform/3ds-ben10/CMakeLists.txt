@@ -263,6 +263,55 @@ if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
     string(REPLACE "        else state_.vertex+=count*layout.size;" "        else state_.vertex+=count*layout.size*(layout.through?1u:std::max(1u,layout.morphs));" _ge_compat "${_ge_compat}")
     file(WRITE "${_ge_compat_cpp}" "${_ge_compat}")
   endif()
+  # The BBOX command consumes vertex/index data even if the object remains
+  # visible. Use conservative XY frustum rejection for ordinary eight-corner
+  # boxes; uncertain formats remain visible (never drop ambiguous geometry).
+  file(READ "${_ge_compat_cpp}" _ge_compat)
+  if(NOT _ge_compat MATCHES "PSP_GENERIC_BBOX")
+    string(REPLACE "#include <cstring>" "#include <cstring>\n#include <cmath>" _ge_compat "${_ge_compat}")
+    set(_bb_old [=[    case 0x07: l.bbox_failed=false; break; // [INFERRED] bounding boxes treated as visible]=])
+    set(_bb_new [=[    case 0x07: { // PSP_GENERIC_BBOX
+        l.bbox_failed=false;
+        const auto count=arg&0xFFFFu;
+        if(!count) break;
+        const auto layout=ge::vertex_layout(regs_.reg[0x12]);
+        const auto stride=layout.size*(layout.through?1u:std::max(1u,layout.morphs));
+        const auto index_bytes=layout.index_format==1u?1u:2u;
+        const bool valid=layout.index_format?
+            mem.contains(state_.vertex,std::max(1u,stride)) && mem.contains(state_.index,count*index_bytes):
+            stride!=0u && mem.contains(state_.vertex,count*stride);
+        if(!valid) break;
+        if(count==8u && !layout.through && !layout.index_format &&
+           !layout.weights && layout.morphs==1u && layout.pos_format) {
+            std::vector<ge::ScreenVertex> corners;
+            ge::decode_screen_vertices(mem,regs_,count,state_.vertex,state_.index,corners);
+            const auto reg=[&](unsigned n){return regs_.reg[n]&0xFFFFFFu;};
+            const float sx=std::fabs(ge::ge_float(reg(0x42))), sy=std::fabs(ge::ge_float(reg(0x43)));
+            const float cx=ge::ge_float(reg(0x45))-static_cast<float>(reg(0x4C)&0xFFFFu)/16.0f;
+            const float cy=ge::ge_float(reg(0x46))-static_cast<float>(reg(0x4D)&0xFFFFu)/16.0f;
+            bool left=true,right=true,above=true,below=true;
+            bool certain=corners.size()==8u && std::isfinite(sx) && std::isfinite(sy) &&
+                std::isfinite(cx) && std::isfinite(cy) && sx>0.0f && sy>0.0f;
+            for(const auto &v:corners) {
+                if(v.clipped || !std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.w) || v.w<=0.0f) {
+                    certain=false; break;
+                }
+                left &= v.x<cx-sx-1.0f; right &= v.x>cx+sx+1.0f;
+                above &= v.y<cy-sy-1.0f; below &= v.y>cy+sy+1.0f;
+            }
+            l.bbox_failed=certain && (left||right||above||below);
+        }
+        if(layout.index_format) state_.index+=count*index_bytes;
+        else state_.vertex+=count*stride;
+        break;
+    }]=])
+    string(FIND "${_ge_compat}" "${_bb_old}" _bb_offset)
+    if(_bb_offset EQUAL -1)
+      message(FATAL_ERROR "Pinned GE bounding box source no longer matches patch.")
+    endif()
+    string(REPLACE "${_bb_old}" "${_bb_new}" _ge_compat "${_ge_compat}")
+    file(WRITE "${_ge_compat_cpp}" "${_ge_compat}")
+  endif()
   # Generic dispatches are sparse (HLE and dynamic exports). A conservative
   # presence filter avoids a map/table function call on most interpreted PCs.
   # Low address bits are alias-invariant; collisions only cause extra lookups.
