@@ -72,7 +72,7 @@ public:
         for(auto &entry:entries_) {
             if(entry.valid && entry.hash==key && entry.width==w && entry.height==h) {
                 entry.stamp=++clock_;
-                return {entry.rgba.data(),entry.rgba.size(),entry.width,entry.height,key,true,true};
+                return {entry.rgba->data(),entry.rgba->size(),entry.width,entry.height,key,true,true,entry.rgba};
             }
         }
         std::vector<std::uint8_t> clut;
@@ -89,8 +89,8 @@ public:
         const std::size_t needed=static_cast<std::size_t>(w)*h*4u;
         if(needed>budget_)return view;
         auto evict=[&](Entry &entry) {
-            bytes_-=entry.rgba.size();
-            std::vector<std::uint8_t>().swap(entry.rgba);
+            bytes_-=entry.rgba->size();
+            entry.rgba.reset();
             entry.valid=false;
         };
         auto oldest=[&]() -> Entry* {
@@ -103,22 +103,23 @@ public:
         Entry *slot=nullptr;
         for(auto &entry:entries_)if(!entry.valid){slot=&entry;break;}
         if(!slot){slot=oldest();evict(*slot);}
-        slot->rgba.resize(needed);
+        auto decoded=std::make_shared<std::vector<std::uint8_t>>(needed);
         const std::uint32_t clut_entries=clut.empty()?0u:
             static_cast<std::uint32_t>(clut.size()/(clut_format<=2u?2u:4u));
         const auto result=poe_ge_texture_decode_ex(source,source_size,w,h,bw,fmt,
             info.swizzled?1:0,clut.empty()?nullptr:clut.data(),clut.size(),clut_format,
             clut_entries,state.clut_shift,state.clut_mask,state.clut_start,
-            slot->rgba.data(),slot->rgba.size());
-        if(result!=POE_GE_TEX_OK){std::vector<std::uint8_t>().swap(slot->rgba);return view;}
+            decoded->data(),decoded->size());
+        if(result!=POE_GE_TEX_OK)return view;
+        slot->rgba=std::move(decoded);
         slot->hash=key;slot->width=static_cast<std::uint16_t>(w);
         slot->height=static_cast<std::uint16_t>(h);slot->stamp=++clock_;slot->valid=true;
         bytes_+=needed;
-        return {slot->rgba.data(),slot->rgba.size(),slot->width,slot->height,key,true,false};
+        return {slot->rgba->data(),slot->rgba->size(),slot->width,slot->height,key,true,false,slot->rgba};
     }
 private:
     struct Entry {
-        std::vector<std::uint8_t> rgba;
+        std::shared_ptr<const std::vector<std::uint8_t>> rgba;
         std::uint64_t hash{},stamp{};
         std::uint16_t width{},height{};
         bool valid{};
