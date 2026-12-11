@@ -21,7 +21,9 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
           if (!(Test-Path $csc)) { throw 'Windows .NET Framework compiler not installed' }
-          & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /out:dist/PSPRecompBuilder.exe tools/windows-builder/Program.cs
+          $src = (Resolve-Path "tools\\windows-builder\\Program.cs").Path
+          $out = Join-Path (Resolve-Path dist).Path "PSPRecompBuilder.exe"
+          & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/out:$out" "$src"
           if ($LASTEXITCODE -ne 0) { throw "C# compiler failed: $LASTEXITCODE" }
           if (!(Test-Path dist/PSPRecompBuilder.exe)) { throw 'No executable' }
           Get-FileHash dist/PSPRecompBuilder.exe -Algorithm SHA256 | Format-List | Out-File dist/SHA256.txt -Encoding utf8
