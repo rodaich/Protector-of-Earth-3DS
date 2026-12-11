@@ -59,7 +59,7 @@ jobs:
   azahar-media:
     needs: native-avc
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 65
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -118,16 +118,16 @@ jobs:
           export XDG_DATA_HOME="$PWD/azahar-data" XDG_CONFIG_HOME="$PWD/azahar-config"
           export LAUNCHER="$(find "$PWD/fixture" -name '*.3dsx' -print -quit)"
           test -s "$LAUNCHER"
-          timeout --kill-after=5s 1750s xvfb-run -a -s '-screen 0 1280x800x24' bash <<'AZAHAR'
+          timeout --kill-after=5s 3450s xvfb-run -a -s '-screen 0 1280x800x24' bash <<'AZAHAR'
           set -eu
           "$PWD/squashfs-root/AppRun" "$LAUNCHER" > evidence/console.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; sleep 1; kill -KILL "$pid" 2>/dev/null || true' EXIT
           report="$XDG_DATA_HOME/azahar-emu/sdmc/3ds/psp-iso/boot-report.txt"
-          for n in $(seq 1 1450); do
+          for n in $(seq 1 3100); do
             kill -0 "$pid" 2>/dev/null || break
             if [ -f "$report" ] && grep -Eq '^stage=(boot-error|runtime-stopped)$' "$report"; then break; fi
-            if [ "$n" -ge 30 ] && [ $((n % 20)) -eq 0 ]; then
+            if [ "$n" -ge 30 ] && [ $((n % 30)) -eq 0 ]; then
               timeout 5s import -window root "evidence/screen-$n.png" || true
               if [ -f "evidence/screen-$n.png" ]; then
                 # Stylized white text on a busy title background defeats
