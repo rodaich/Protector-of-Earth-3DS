@@ -332,6 +332,15 @@ endif()
 # Generic display presentation transition regression; no generated game code.
 option(BEN10_BUILD_DISPLAY_PRESENTER_SELFTEST "Build generic display presenter test" OFF)
 if(BEN10_BUILD_DISPLAY_PRESENTER_SELFTEST)
+  # Compile the integration translation unit only; do not link an executable
+  # requiring generated PSP game functions.
+  add_library(arm11_presenter_integration_check OBJECT main.cpp)
+  target_include_directories(arm11_presenter_integration_check PRIVATE
+    "$<TARGET_PROPERTY:ben10_native,INCLUDE_DIRECTORIES>")
+  target_compile_definitions(arm11_presenter_integration_check PRIVATE
+    "$<TARGET_PROPERTY:ben10_native,COMPILE_DEFINITIONS>")
+  target_link_libraries(arm11_presenter_integration_check PRIVATE
+    ben10_hle ben10_psp_core ben10_ge_cpu ben10_ge_shader_bin citro3d ctru m)
   add_executable(arm11_display_presenter "${BEN10_ROOT}/tests/arm11_display_presenter.cpp"
     "${BEN10_ROOT}/3ds-test/source/poe_ge_citro3d.c"
     "${BEN10_ROOT}/3ds-test/source/psp_ge_c3d_hle_callback.cpp")
