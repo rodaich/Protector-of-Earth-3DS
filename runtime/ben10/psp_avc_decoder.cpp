@@ -1,15 +1,19 @@
 #include "psp_avc_decoder.hpp"
+#include "psp_atrac_stream.hpp"
 #include "p3p3ds/kernel_state.hpp"
 #include "p3p3ds/hle/mpeg.hpp"
 #include "psprecomp/guest_memory.hpp"
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavutil/pixfmt.h>
+#include <libavutil/channel_layout.h>
+#include <libavutil/samplefmt.h>
 }
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <cmath>
 #include <memory>
 namespace ben10 {
 namespace {
@@ -17,7 +21,38 @@ class AvcDecoder final : public p3p3ds::hle::MpegDecoder {
     AVCodecContext *codec_{};
     AVFrame *frame_{};
     AVPacket *packet_{};
-    p3p3ds::hle::BlankMpegDecoder audio_;
+    AVCodecContext *audio_codec_{};
+    AVFrame *audio_frame_{};
+    AVPacket *audio_packet_{};
+    unsigned audio_block_{}, audio_errors_{};
+    std::uint64_t audio_decoded_{}, audio_nonzero_{};
+    std::int64_t last_audio_pts_{-1};
+    void audio_report(const char *status,int code) {
+        if(auto *f=std::fopen("sdmc:/3ds/psp-iso/media-report.txt","a")){
+            std::fprintf(f,"mpeg_audio=%s code=%d decoded=%llu nonzero_samples=%llu\n",
+                status,code,(unsigned long long)audio_decoded_,(unsigned long long)audio_nonzero_);
+            std::fclose(f);
+        }
+    }
+    bool configure_audio(unsigned block) {
+        if(audio_codec_ && audio_block_==block)return true;
+        avcodec_free_context(&audio_codec_);
+        const auto *decoder=avcodec_find_decoder(AV_CODEC_ID_ATRAC3P);
+        if(!decoder)return false;
+        audio_codec_=avcodec_alloc_context3(decoder);
+        if(!audio_frame_)audio_frame_=av_frame_alloc();
+        if(!audio_packet_)audio_packet_=av_packet_alloc();
+        if(!audio_codec_||!audio_frame_||!audio_packet_){avcodec_free_context(&audio_codec_);return false;}
+        audio_codec_->thread_count=1;
+        audio_codec_->sample_rate=44100;
+        audio_codec_->block_align=block;
+        av_channel_layout_default(&audio_codec_->ch_layout,2);
+        if(avcodec_open2(audio_codec_,decoder,nullptr)<0){avcodec_free_context(&audio_codec_);return false;}
+        audio_block_=block; last_audio_pts_=-1;return true;
+    }
+    void audio_error(const char *status,int code) {
+        if(audio_errors_++<16)audio_report(status,code);
+    }
     unsigned errors_{};
     std::uint64_t decoded_{};
     static constexpr unsigned max_packet=2u*1024u*1024u;
@@ -75,6 +110,7 @@ public:
     }
     ~AvcDecoder() override {
         av_packet_free(&packet_);av_frame_free(&frame_);avcodec_free_context(&codec_);
+        av_packet_free(&audio_packet_);av_frame_free(&audio_frame_);avcodec_free_context(&audio_codec_);
     }
     bool ready() const {return codec_&&frame_&&packet_;}
     bool decode_video(const p3p3ds::hle::MpegAccessUnit &au,psprecomp::GuestMemory &mem,
@@ -103,9 +139,43 @@ public:
         return dest&&write_frame(mem,dest,stride,format);
     }
     void decode_audio(const p3p3ds::hle::MpegAccessUnit &au,psprecomp::GuestMemory &mem,std::uint32_t dest) override {
-        // Audio is a separate codec; retain the existing timed silent output
-        // until ATRAC3plus support is wired in and verified.
-        audio_.decode_audio(au,mem,dest);
+        // PSMF access units carry an eight-byte framing header before ATRAC3plus.
+        constexpr unsigned pcm_bytes=2048u*2u*2u;
+        auto *out=mem.raw_pointer(dest,pcm_bytes);
+        if(!out)return;
+        std::memset(out,0,pcm_bytes);
+        const auto block=atrac_detail::psmf_atrac_payload(au.data.data(),au.data.size());
+        if(!block){audio_error("header",-1);return;}
+        if(!configure_audio(block)){audio_error("configure",-1);return;}
+        if(au.pts>=0 && last_audio_pts_>=0 && au.pts<last_audio_pts_)avcodec_flush_buffers(audio_codec_);
+        if(au.pts>=0)last_audio_pts_=au.pts;
+        av_packet_unref(audio_packet_);av_frame_unref(audio_frame_);
+        int rc=av_new_packet(audio_packet_,static_cast<int>(block));
+        if(rc<0){audio_error("allocate",rc);return;}
+        std::memcpy(audio_packet_->data,au.data.data()+8,block);
+        rc=avcodec_send_packet(audio_codec_,audio_packet_);
+        if(rc<0){audio_error("send",rc);return;}
+        rc=avcodec_receive_frame(audio_codec_,audio_frame_);
+        if(rc<0){audio_error("receive",rc);return;}
+        const int n=audio_frame_->nb_samples, channels=audio_frame_->ch_layout.nb_channels, fmt=audio_frame_->format;
+        if(n<=0||n>2048||channels<1||channels>2||
+            (fmt!=AV_SAMPLE_FMT_FLTP&&fmt!=AV_SAMPLE_FMT_FLT&&fmt!=AV_SAMPLE_FMT_S16P&&fmt!=AV_SAMPLE_FMT_S16)){
+            audio_error("format",fmt);return;
+        }
+        for(int i=0;i<n;++i)for(int ch=0;ch<2;++ch){
+            const auto src_ch=std::min(ch,channels-1);
+            int16_t val=0;
+            if(fmt==AV_SAMPLE_FMT_FLT||fmt==AV_SAMPLE_FMT_FLTP){
+                const float x=fmt==AV_SAMPLE_FMT_FLTP?reinterpret_cast<const float*>(audio_frame_->extended_data[src_ch])[i]:
+                    reinterpret_cast<const float*>(audio_frame_->extended_data[0])[i*channels+src_ch];
+                val=static_cast<int16_t>(std::isfinite(x)?std::clamp(x*32768.f,-32768.f,32767.f):0.f);
+            }else val=fmt==AV_SAMPLE_FMT_S16P?reinterpret_cast<const int16_t*>(audio_frame_->extended_data[src_ch])[i]:
+                reinterpret_cast<const int16_t*>(audio_frame_->extended_data[0])[i*channels+src_ch];
+            const unsigned at=(i*2+ch)*2;
+            out[at]=uint8_t(val);out[at+1]=uint8_t(uint16_t(val)>>8);
+            audio_nonzero_+=val!=0;
+        }
+        if(++audio_decoded_==1||audio_decoded_%60==0)audio_report("decoded",0);
     }
 };
 }
@@ -117,3 +187,4 @@ bool install_psp_avc_decoder(p3p3ds::KernelState &kernel) {
     return true;
 }
 }
+
