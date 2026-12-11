@@ -23,7 +23,8 @@ static bool frame(ben10::PspGeC3DStartupContext&c,C3D_RenderTarget*t,psprecomp::
     s.has_vertex_type=1;s.vertex_type=0x800000;
     p3p3ds::ge::GeRegisters regs{};
     uint8_t rgba[8*8*4];for(unsigned i=0;i<64;i++){rgba[i*4]=255;rgba[i*4+1]=0;rgba[i*4+2]=0;rgba[i*4+3]=255;}
-    ben10::PspGeHleTextureView red{rgba,sizeof rgba,8,8,1,true},none{};
+    auto owner=std::make_shared<const std::vector<uint8_t>>(rgba,rgba+sizeof rgba);
+    ben10::PspGeHleTextureView red{owner->data(),sizeof rgba,8,8,1,true,false,owner},none{};
     if(!poe_ge_c3d_begin_frame(c.renderer,t))return false;
     C3D_RenderTargetClear(t,C3D_CLEAR_ALL,0x000000FF,0);
     auto state=[&](const ben10::PspGeHleTextureView&tex){ben10::psp_ge_c3d_hle_state_callback(&c,mem,regs,s,tex);};
@@ -32,7 +33,13 @@ static bool frame(ben10::PspGeC3DStartupContext&c,C3D_RenderTarget*t,psprecomp::
     state(red);quad(c,160,0,0,255);
     state(none); // second empty primitive, then a visible untextured draw
     state(none);quad(c,320,255,255,0);
+    if(c.ready_batches.size()!=2||c.ready_batches[1].texture_snapshot!=owner||
+       !c.ready_batches[1].texture_rgba.empty())return false;
+    std::weak_ptr<const std::vector<uint8_t>> retained=owner;
+    owner.reset();red.owner.reset();
+    if(retained.expired()||c.ready_batches[1].texture_data()[0]!=255)return false;
     ben10::psp_ge_c3d_present_prepared_batches(c);
+    if(!retained.expired())return false;
     return poe_ge_c3d_end_frame(c.renderer);
 }
 static bool cache_frame(PoeGeC3DRenderer&r,C3D_RenderTarget*t,bool first){
@@ -76,13 +83,27 @@ int main(){
     auto rt=std::make_unique<psprecomp::Runtime>();
     ben10::PspGeC3DStartupContext c;c.renderer=&r;c.target_width=240;c.target_height=400;c.depth_test=0;
     if(!cache_frame(r,t,true)||!cache_frame(r,t,false)){mark("failed-cache");return 1;}
+    // A borrowed caller's bytes must still be copied defensively.
+    {
+        ben10::PspGeC3DStartupContext borrowed;
+        PoeGeState s{};p3p3ds::ge::GeRegisters regs{};
+        uint8_t rgba[]={255,0,0,255};
+        ben10::PspGeHleTextureView view{rgba,4,1,1,500,true};
+        ben10::psp_ge_c3d_hle_state_callback(&borrowed,rt->memory(),regs,s,view);
+        rgba[0]=0;
+        if(borrowed.building_batch.texture_data()[0]!=255||
+           borrowed.texture_copied_views!=1||borrowed.texture_bytes_copied!=4){mark("failed-borrowed");return 1;}
+        mark("PASS borrowed texture defensive copy");
+    }
     unsigned frames=0;
     while(aptMainLoop()){
         hidScanInput();if(hidKeysDown()&KEY_START)break;
         if(!frame(c,t,rt->memory())){mark("failed-frame");break;}
         if(++frames==60){
             if(c.batches_presented!=180||c.batch_sequence_gaps){mark("failed-sequence");break;}
-            mark("PASS submitted batch sequence");mark("all-pass");
+            mark("PASS submitted batch sequence");
+            if(c.texture_shared_views!=120||c.texture_copied_views||c.texture_bytes_avoided!=30720){mark("failed-shared");break;}
+            mark("PASS 120 shared views zero copies 30720 bytes avoided");mark("all-pass");
         }
     }
     poe_ge_c3d_destroy(&r);C3D_RenderTargetDelete(t);C3D_Fini();gfxExit();return 0;
