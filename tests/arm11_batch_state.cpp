@@ -35,6 +35,36 @@ static bool frame(ben10::PspGeC3DStartupContext&c,C3D_RenderTarget*t,psprecomp::
     ben10::psp_ge_c3d_present_prepared_batches(c);
     return poe_ge_c3d_end_frame(c.renderer);
 }
+static bool cache_frame(PoeGeC3DRenderer&r,C3D_RenderTarget*t,bool first){
+    PoeGeState s;poe_ge_state_reset(&s);s.viewport_valid=1;s.has_texture_function=1;
+    s.texture_function=3;s.has_vertex_type=1;s.vertex_type=0x800000;
+    if(!poe_ge_c3d_begin_frame(&r,t))return false;
+    C3D_RenderTargetClear(t,C3D_CLEAR_ALL,0x000000FF,0);
+    uint8_t rgba[8*8*4];
+    auto draw=[&](uint64_t hash,unsigned red,unsigned green,unsigned blue,unsigned x){
+        for(unsigned i=0;i<64;i++){rgba[i*4]=red;rgba[i*4+1]=green;rgba[i*4+2]=blue;rgba[i*4+3]=255;}
+        if(!poe_ge_c3d_bind_psp_texture(&r,rgba,8,8,hash,&s,240,400,0))return false;
+        auto a=v(x,0,255,255,255),b=v(x+40,0,255,255,255),c=v(x,272,255,255,255),d=v(x+40,272,255,255,255);
+        poe_ge_c3d_emit_triangle(&r,&a,&b,&c);
+        poe_ge_c3d_emit_triangle(&r,&c,&b,&d);
+        return true;
+    };
+    if(first){
+        const auto uploads=r.texture_uploads,hits=r.texture_cache_hits;
+        if(!draw(101,255,0,0,0)||!draw(102,0,255,0,40)||!draw(101,255,0,0,80))return false;
+        if(r.texture_uploads!=uploads+2||r.texture_cache_hits!=hits+1)return false;
+        mark("PASS alternating GPU texture reuse");
+        for(unsigned i=0;i<7;++i)if(!draw(103+i,i*30,0,255,120+i*40))return false;
+        if(r.retired_count!=1||r.texture_evictions!=1||r.texture_cache_bytes!=8*256u||r.retired_bytes!=256u)return false;
+        mark("PASS in-flight texture retirement");
+    }else{
+        if(r.retired_count||r.retired_bytes)return false;
+        const auto hits=r.texture_cache_hits,uploads=r.texture_uploads;
+        if(!draw(109,180,0,255,0)||r.texture_cache_hits!=hits+1||r.texture_uploads!=uploads)return false;
+        mark("PASS synchronized retirement and persistent GPU hit");
+    }
+    return poe_ge_c3d_end_frame(&r);
+}
 int main(){
     gfxInitDefault();consoleInit(GFX_BOTTOM,nullptr);
     mkdir("sdmc:/3ds",0777);mkdir("sdmc:/3ds/ge-batch",0777);remove(REPORT);
@@ -45,6 +75,7 @@ int main(){
     C3D_RenderTargetSetOutput(t,GFX_TOP,GFX_LEFT,TRANSFER);
     auto rt=std::make_unique<psprecomp::Runtime>();
     ben10::PspGeC3DStartupContext c;c.renderer=&r;c.target_width=240;c.target_height=400;c.depth_test=0;
+    if(!cache_frame(r,t,true)||!cache_frame(r,t,false)){mark("failed-cache");return 1;}
     unsigned frames=0;
     while(aptMainLoop()){
         hidScanInput();if(hidKeysDown()&KEY_START)break;
