@@ -5,6 +5,7 @@ on:
     paths:
       - 'runtime/ben10/psp_avc_decoder.*'
       - 'runtime/ben10/psp_atrac_hle.hpp'
+      - 'platform/3ds-ben10/main.cpp'
       - 'tools/build_psp_avcodec.sh'
       - '.github/workflows/generic-avc-arm11.yml'
   workflow_dispatch:
@@ -49,7 +50,7 @@ jobs:
   azahar-media:
     needs: native-avc
     runs-on: ubuntu-latest
-    timeout-minutes: 28
+    timeout-minutes: 35
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -80,6 +81,27 @@ jobs:
           mv "$ISO" azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
           chmod a-w azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
           rm -rf input
+          # QA only: exercise the generic input interface with a deterministic
+          # guest-vblank schedule. No game data, code or assets are changed.
+          python3 - <<'PY'
+          from pathlib import Path
+          out=Path("azahar-data/azahar-emu/sdmc/3ds/psp-iso/input-replay.txt")
+          old_b,old_xy="",None
+          with out.open("w") as f:
+              for n in range(1,6001):
+                  buttons=[]
+                  if n>=240 and n%120<10:
+                      buttons.append("START" if 1560<=n<2400 and (n//120)%2 else "CROSS")
+                  xy=(128,128)
+                  if n>=3000:
+                      phase=(n-3000)%480
+                      xy=(240,128) if phase<100 else (128,40) if phase<200 else (30,128) if phase<300 else (128,225) if phase<400 else (128,128)
+                      if phase%40<8: buttons.append("SQUARE")
+                  b="+".join(buttons) or "none"
+                  if b!=old_b: f.write(f"{n} {b}\n"); old_b=b
+                  if xy!=old_xy: f.write(f"{n} stick {xy[0]} {xy[1]}\n"); old_xy=xy
+              f.write("6001 none\n6001 stick 128 128\n")
+          PY
       - name: Capture actual boot, video, title and controller response
         run: |
           mkdir -p evidence azahar-config
@@ -87,20 +109,32 @@ jobs:
           export XDG_DATA_HOME="$PWD/azahar-data" XDG_CONFIG_HOME="$PWD/azahar-config"
           export LAUNCHER="$(find "$PWD/fixture" -name '*.3dsx' -print -quit)"
           test -s "$LAUNCHER"
-          timeout --kill-after=5s 1200s xvfb-run -a -s '-screen 0 1280x800x24' bash <<'AZAHAR'
+          timeout --kill-after=5s 1750s xvfb-run -a -s '-screen 0 1280x800x24' bash <<'AZAHAR'
           set -eu
           "$PWD/squashfs-root/AppRun" "$LAUNCHER" > evidence/console.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; sleep 1; kill -KILL "$pid" 2>/dev/null || true' EXIT
           report="$XDG_DATA_HOME/azahar-emu/sdmc/3ds/psp-iso/boot-report.txt"
-          for n in $(seq 1 1020); do
+          for n in $(seq 1 1450); do
             kill -0 "$pid" 2>/dev/null || break
             if [ -f "$report" ] && grep -Eq '^stage=(boot-error|runtime-stopped)$' "$report"; then break; fi
             if [ "$n" -ge 30 ] && [ $((n % 20)) -eq 0 ]; then
               timeout 5s import -window root "evidence/screen-$n.png" || true
               if [ -f "evidence/screen-$n.png" ]; then
-                convert "evidence/screen-$n.png" -crop 360x200+460+220 +repage -resize 1080x600 /tmp/crop.png
-                timeout 5s tesseract /tmp/crop.png stdout --psm 11 > /tmp/ocr.txt 2>/dev/null || true
+                # Stylized white text on a busy title background defeats
+                # raw OCR. Isolate neutral bright letters, then enlarge.
+                python3 - "evidence/screen-$n.png" <<'PY'
+          from PIL import Image
+          import sys
+          im=Image.open(sys.argv[1]).convert("RGB")
+          for name,rect in [("whole",(440,205,840,434)),("prompt",(560,375,730,420))]:
+              crop=im.crop(rect)
+              binary=Image.new("L",crop.size)
+              binary.putdata([0 if min(p)>180 and max(p)-min(p)<65 else 255 for p in crop.getdata()])
+              binary.resize((crop.width*4,crop.height*4)).save("/tmp/"+name+".png")
+          PY
+                timeout 5s tesseract /tmp/whole.png stdout --psm 11 > /tmp/ocr.txt 2>/dev/null || true
+                timeout 5s tesseract /tmp/prompt.png stdout --psm 7 >> /tmp/ocr.txt 2>/dev/null || true
                 labels="$(grep -Eio 'continue|press start|new game|load game|main menu|options|play game|story mode|extras|settings|difficulty|select|keep playing|game paused|yes' /tmp/ocr.txt | sort -fu | paste -sd, - || true)"
                 echo "sample=$n labels=$labels" | tee -a evidence/recognized-text.txt
                 win="$(xdotool search --onlyvisible --name 'Azahar' 2>/dev/null | tail -1 || true)"
@@ -124,6 +158,7 @@ jobs:
             sleep 1
           done
           [ ! -f "$report" ] || cp "$report" evidence/boot-report.txt
+          [ ! -f "$(dirname "$report")/input-report.txt" ] || cp "$(dirname "$report")/input-report.txt" evidence/input-report.txt
           timeout 5s import -window root evidence/final-screen.png || true
           AZAHAR
       - name: Remove disc and collect evidence
@@ -131,6 +166,7 @@ jobs:
         run: |
           rm -rf input azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
           find azahar-data -name boot-report.txt -exec cp {} evidence/boot-report.txt \; 2>/dev/null || true
+          find azahar-data -name input-report.txt -exec cp {} evidence/input-report.txt \; 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
