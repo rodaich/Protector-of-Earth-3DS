@@ -23,17 +23,22 @@ struct PspDisplayPresenter {
             std::lock_guard<std::mutex> lock(context.batch_mutex);
             pending=!context.ready_batches.empty()||!context.building_batch.vertices.empty();
         }
-        if(pending) {
+        if(pending && context.renderer && target) {
             if(!poe_ge_c3d_begin_frame(context.renderer,target)){
                 ++begin_failures;return PspPresentationResult::retry;
             }
             C3D_RenderTargetClear(target,C3D_CLEAR_ALL,clear_color,0);
+            const auto old_texture_failures=context.renderer->texture_failures;
+            const auto old_overflow=context.renderer->vbo_overflow_triangles;
             psp_ge_c3d_present_prepared_batches(context);
-            if(poe_ge_c3d_end_frame(context.renderer)){
+            const bool rendered=poe_ge_c3d_end_frame(context.renderer)!=0;
+            if(rendered && context.renderer->texture_failures==old_texture_failures &&
+                context.renderer->vbo_overflow_triangles==old_overflow){
                 ++gpu_frames;return PspPresentationResult::gpu;
             }
-            // Even a rejected/empty batch owns an opened command list.
-            C3D_FrameEnd(0);
+            // If a bounded native cache/VBO failed, present the complete
+            // guest EDRAM instead of keeping a partial native frame.
+            if(!rendered) C3D_FrameEnd(0);
             ++empty_gpu_frames;
         }
         // CPU-written display buffers and decoded video frames have no GE
@@ -57,7 +62,7 @@ struct PspDisplayPresenter {
         }
         // Never write a native framebuffer while a preceding GPU transfer
         // can still be using it.
-        C3D_FrameSync();
+        if(context.renderer) C3D_FrameSync();
         u16 w=0,h=0;auto *fb=gfxGetFramebuffer(GFX_TOP,GFX_LEFT,&w,&h);
         if(w!=240||h!=400||!psp_scanout(src,bytes,info.bufferwidth,info.pixelformat,fb,400u*240u*3u)){
             ++preserved_frames;return PspPresentationResult::preserved;
