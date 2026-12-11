@@ -42,4 +42,4 @@ fi
 # CMake and Python are native Windows executables; use Windows-style paths.
 export DEVKITPRO="$(cygpath -m "$dkp")" DEVKITARM="$(cygpath -m "$dkp/devkitARM")"
 # Avoid an inherited CMake generator from a former Windows/Docker checkout.
-python tools/build_psp_aot.py "$(cygpath -m "$iso")" --out build/psp-aot-local --devkitpro "$DEVKITPRO" --7z "$(cygpath -m "$sevenzip")" --ffmpeg-prefix "$(cygpath -m "$PWD/build/windows-avcodec")" "${args[@]}"
+python tools/build_psp_aot.py "$(cygpath -m "$iso")" --out build/psp-aot-local --devkitpro "$DEVKITPRO" --7z "$(cygpath -m "$sevenzip")" --ffmpeg-prefix "$(cygpath -m "$PWD/build/windows-avcodec")" "${args[@]}" </dev/null
