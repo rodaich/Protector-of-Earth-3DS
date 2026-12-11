@@ -120,8 +120,14 @@ def main():
         profile += "-worker"
     if args.iso_cache:
         profile += "-cache"
-    arm = work / ("arm-" + profile)
-    run("cmake", "-S", ROOT / "platform/3ds-ben10", "-B", arm,
+    arm_cmake = os.environ.get("PSP_ARM_CMAKE_WRAPPER")
+    def run_arm(*args):
+        if arm_cmake:
+            run(os.environ["PSP_MSYS_BASH"], arm_cmake, *args)
+        else:
+            run("cmake", *args)
+    arm = work / ("arm-" + profile + ("-msys" if arm_cmake else ""))
+    run_arm("-S", ROOT / "platform/3ds-ben10", "-B", arm,
         "-DCMAKE_TOOLCHAIN_FILE=" + str(toolchain), "-DCMAKE_BUILD_TYPE=Release",
         "-DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON", "-DPSP_GENERIC_AOT=ON",
         "-DPSP_GENERIC_AOT_PICA200=" + ("OFF" if args.software_ge else "ON"),
@@ -131,7 +137,7 @@ def main():
         "-DBEN10_AOT_DIR=" + str(generated), "-DBEN10_EXPECTED_BOOT_SHA256=" + digest,
         "-DBEN10_LOAD_BASE=" + BASE,
         "-DPSP_FFMPEG_PREFIX=" + (str(args.ffmpeg_prefix.resolve(strict=True)) if args.ffmpeg_prefix else ""))
-    run("cmake", "--build", arm, "--target", "psp_iso_launcher_3dsx", "--parallel", args.jobs)
+    run_arm("--build", arm, "--target", "psp_iso_launcher_3dsx", "--parallel", args.jobs)
     executable = arm / "psp-iso-launcher.3dsx"
     if not executable.is_file() or not executable.stat().st_size:
         raise ValueError("No valid 3DSX produced")
