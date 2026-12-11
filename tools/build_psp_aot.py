@@ -13,6 +13,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import traceback
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "0x08804000"
@@ -23,7 +24,7 @@ MAX_ELF = 64 * 1024 * 1024
 def run(*args):
     cmd = [str(a) for a in args]
     print("+", subprocess.list2cmdline(cmd), flush=True)
-    subprocess.run(cmd, check=True)
+    subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL)
 
 
 def elf_valid(data):
@@ -35,7 +36,7 @@ def extract_boot(iso, sevenzip):
     # Extract only a fixed path, never expand an entire disc to the filesystem.
     for name in BOOT_PATHS:
         with subprocess.Popen([sevenzip, "x", "-so", "-y", str(iso), name],
-                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
             data = proc.stdout.read(MAX_ELF + 1)
             if len(data) > MAX_ELF:
                 proc.kill()
@@ -84,6 +85,7 @@ def main():
     os.environ["DEVKITPRO"] = str(dkp)
     os.environ.setdefault("DEVKITARM", str(dkp / "devkitARM"))
     out.mkdir(parents=True, exist_ok=True)
+    print('Extracting boot executable with 7-Zip...', flush=True)
     name, data = extract_boot(iso, args.sevenzip)
     digest = hashlib.sha256(data).hexdigest()
     work = out / digest
@@ -151,5 +153,6 @@ if __name__ == "__main__":
     try:
         main()
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        traceback.print_exc()
         print("Build failed:", exc, file=sys.stderr)
         sys.exit(1)
