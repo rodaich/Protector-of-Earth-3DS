@@ -14,7 +14,11 @@ void psp_ge_c3d_write_calibration_report(std::FILE *out,const PspGeC3DStartupCon
 struct PspGePreparedBatch {
     std::uint64_t sequence{}, presentation_frame{};
     PoeGeState state{};
-    std::vector<std::uint8_t> texture_rgba;
+    std::vector<std::uint8_t> texture_rgba; // fallback for borrowed views
+    std::shared_ptr<const std::vector<std::uint8_t>> texture_snapshot;
+    const std::uint8_t *texture_data() const {
+        return texture_snapshot ? texture_snapshot->data() : (texture_rgba.empty()?nullptr:texture_rgba.data());
+    }
     std::uint16_t texture_width{}, texture_height{};
     std::uint64_t texture_hash{};
     std::vector<PoeGePipelineVertex> vertices;
@@ -35,6 +39,7 @@ struct PspGeC3DStartupContext {
     int depth_test{1};
     PspGePerformanceGovernor performance{};
     std::uint64_t draws{}, triangles_emitted{}, vertices_submitted{}, textured_draws{}, texture_hash_changes{}, depth_test_draws{}, scissored_draws{};
+    std::uint64_t texture_shared_views{},texture_copied_views{},texture_bytes_avoided{},texture_bytes_copied{};
     std::uint64_t primitive_draws[7]{};
     std::uint64_t last_texture_hash{};
     std::uint16_t min_scissor_x{},min_scissor_y{},max_scissor_x{},max_scissor_y{};
