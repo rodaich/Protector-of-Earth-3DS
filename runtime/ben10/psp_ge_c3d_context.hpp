@@ -31,6 +31,7 @@ struct PspGeC3DStartupContext {
     std::mutex batch_mutex;
     std::uint64_t next_batch_sequence{}, presentation_frame_id{}, last_presented_sequence{};
     std::uint64_t batch_sequence_gaps{};
+    std::uint64_t batch_state_binds{},batch_state_reuse{},batch_state_bind_failures{};
     bool has_presented_sequence{};
     std::uint64_t batches_published{}, batches_presented{}, batch_queue_high_water{};
     std::uint64_t ge_worker_busy_ticks{}, ge_worker_queue_wait_ticks{};
