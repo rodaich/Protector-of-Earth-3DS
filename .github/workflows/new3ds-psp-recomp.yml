@@ -1,7 +1,7 @@
-name: New3DS PSPRecomp ISO cache comparison
+name: Native New3DS builder and core-2 worker regression
 on:
   push:
-    branches: [performance/psp-recomp-new3ds-cache]
+    branches: [performance/psp-recomp-new3ds-native]
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        profile: [interpreter, aot-scanout, aot-pica]
+        profile: [aot-scanout, aot-pica-worker, aot-pica-worker-cache]
     env:
       PROFILE: ${{ matrix.profile }}
     steps:
@@ -92,41 +92,33 @@ jobs:
                   if xy!=old_xy: f.write(f"{n} stick {xy[0]} {xy[1]}\n"); old_xy=xy
               f.write("12001 none\n12001 stick 128 128\n")
           PY
-      - name: Build matched native ARM11 runtime
+      - name: Build local 3DSX through the same user-facing builder
         run: |
           set -euo pipefail
-          mkdir -p evidence build/psp-input
+          mkdir -p evidence build/psp-profile
           ISO="$PWD/azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso"
           sha256sum "$ISO" | cut -d' ' -f1 > evidence/iso-sha256.txt
-          7z x "$ISO" 'PSP_GAME/SYSDIR/BOOT.BIN' -obuild/psp-input -y >/dev/null
-          test -s build/psp-input/PSP_GAME/SYSDIR/BOOT.BIN
-          sha256sum build/psp-input/PSP_GAME/SYSDIR/BOOT.BIN | cut -d' ' -f1 > evidence/boot-sha256.txt
           printf '%s\n' "$PROFILE" > evidence/profile.txt
           docker run --rm -v "$PWD:/work" -w /work -e PROFILE devkitpro/devkitarm:latest bash -lc '
             set -euo pipefail
             git config --global --add safe.directory /work
             dkp-pacman -S --needed --noconfirm 3ds-dev
             apt-get update
-            apt-get install -y curl xz-utils make g++ cmake git
-            curl -fL --retry 3 https://ffmpeg.org/releases/ffmpeg-7.1.2.tar.xz -o /tmp/ffmpeg.tar.xz
-            mkdir -p build/ffmpeg-source
-            tar -xJf /tmp/ffmpeg.tar.xz --strip-components=1 -C build/ffmpeg-source
-            bash tools/build_psp_avcodec.sh build/ffmpeg-source build/avcodec-arm11 4
-            opts=(-DPSP_GENERIC_AOT=OFF -DPSP_GENERIC_AOT_PICA200=OFF)
-            if [ "$PROFILE" != interpreter ]; then
-              cmake -S . -B build/host -DBUILD_TESTING=OFF -DBEN10_BUILD_PSPRECOMP_TESTS=OFF -DBEN10_BUILD_REUSABLE_PSP_HLE=OFF
-              cmake --build build/host --target psp_recomp --parallel 2
-              PSP_RECOMP="$(find build/host -type f -name psp_recomp -perm -111 | head -n 1)"
-              test -x "$PSP_RECOMP"
-              "$PSP_RECOMP" "$PWD/build/psp-input/PSP_GAME/SYSDIR/BOOT.BIN" --auto "$PWD/build/psp-aot" 0x08804000 16384
-              opts=(-DPSP_GENERIC_AOT=ON -DPSP_GENERIC_AOT_PICA200=OFF -DBEN10_AOT_DIR="$PWD/build/psp-aot" -DBEN10_EXPECTED_BOOT_SHA256="$(cat evidence/boot-sha256.txt)" -DBEN10_LOAD_BASE=0x08804000)
-              if [ "$PROFILE" = aot-pica ]; then opts+=(-DPSP_GENERIC_AOT_PICA200=ON); fi
-            fi
-            cmake -S platform/3ds-ben10 -B build/psp-profile -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DCMAKE_BUILD_TYPE=Release -DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON -DPSP_FAST_GRAPHICS=ON -DPSP_ISO_CACHE=ON -DPSP_FFMPEG_PREFIX="$PWD/build/avcodec-arm11" "${opts[@]}"
-            cmake --build build/psp-profile --target psp_iso_launcher_3dsx --parallel 3
-            test -s build/psp-profile/psp-iso-launcher.3dsx
+            apt-get install -y curl xz-utils make g++ cmake git python3 p7zip-full
+            case "$PROFILE" in
+              aot-scanout) opts=(--software-ge); output=psp-aot-software ;;
+              aot-pica-worker) opts=(--ge-worker); output=psp-aot-pica200-worker ;;
+              aot-pica-worker-cache) opts=(--ge-worker --iso-cache); output=psp-aot-pica200-worker-cache ;;
+              *) exit 2 ;;
+            esac
+            bash tools/build_new3ds_native.sh "$PWD/azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso" --jobs 3 "${opts[@]}"
+            f="$(find build/psp-aot-local -name "$output.3dsx" -print -quit)"
+            test -s "$f"
+            cp "$f" build/psp-profile/psp-iso-launcher.3dsx
+            cp "${f%.3dsx}.json" evidence/builder-manifest.json
+            python3 -c "import json; print(json.load(open(\"evidence/builder-manifest.json\"))[\"boot_sha256\"])" > evidence/boot-sha256.txt
           '
-          sudo rm -rf build/psp-input build/psp-aot
+          sudo rm -rf build/psp-aot-local
       - name: Capture actual boot, video, title and controller response
         run: |
           mkdir -p evidence azahar-config
@@ -193,7 +185,7 @@ jobs:
         if: always()
         run: |
           mkdir -p evidence
-          sudo rm -rf build/psp-input build/psp-aot build/psp-profile
+          sudo rm -rf build/psp-input build/psp-aot build/psp-aot-local build/psp-profile
           rm -rf input azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
           find azahar-data -name boot-report.txt -exec cp {} evidence/boot-report.txt \; 2>/dev/null || true
           find azahar-data -name input-report.txt -exec cp {} evidence/input-report.txt \; 2>/dev/null || true
@@ -217,6 +209,9 @@ jobs:
                    "guest_fps_x100_samples":[int(v) for v in re.findall(r"guest_fps_x100=(\d+)",boot)],
                    "presented_fps_x100_samples":[int(v) for v in re.findall(r"presented_fps_x100=(\d+)",boot)],
                    "runtime_entered":"stage=runtime-starting" in boot,
+                   "ge_worker_started":"stage=ge-worker-started" in boot,
+                   "ge_worker_core_valid":bool(re.search(r"ge_worker_actual_core=[0-3](?: |$)",boot)),
+                   "ge_worker_active":last("ge_worker_active"),
                    "iso_cache_hits":last("iso_cache_hits"),
                    "iso_cache_misses":last("iso_cache_misses"),
                    "iso_disk_reads":last("iso_disk_reads"),
@@ -241,7 +236,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: New3DS-cache-${{ matrix.profile }}-evidence
+          name: New3DS-native-${{ matrix.profile }}-evidence
           path: evidence/
           retention-days: 7
           if-no-files-found: warn
