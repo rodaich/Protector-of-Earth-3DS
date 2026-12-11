@@ -5,6 +5,7 @@ on:
     paths:
       - 'tools/windows-builder/**'
       - 'tools/build_new3ds_windows.sh'
+      - 'tools/build_psp_aot.py'
       - '.github/workflows/windows-recomp-builder.yml'
   workflow_dispatch:
 permissions:
@@ -40,6 +41,35 @@ jobs:
           if ($p.HasExited) { throw "Application exited during startup: $($p.ExitCode)" }
           Stop-Process -Id $p.Id -Force
           Write-Host 'WinForms executable opened and remained running.'
+      - name: Regression test GUI subprocess and synthetic boot extraction
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          @'
+          import pathlib, sys, struct, tempfile, zipfile, shutil
+          root = pathlib.Path(__file__).resolve().parent
+          sys.path.insert(0, str(root / "tools"))
+          from build_psp_aot import run, extract_boot
+          assert sys.stdin.read() == ""
+          run(sys.executable, "-c", "import sys; assert sys.stdin.read() == ''")
+          sevenzip = shutil.which("7z") or r"C:\Program Files\7-Zip\7z.exe"
+          with tempfile.TemporaryDirectory() as d:
+              archive = pathlib.Path(d) / "synthetic.iso"
+              data = bytearray(52)
+              data[:7] = b"\x7fELF\x01\x01\x01"
+              struct.pack_into("<H", data, 18, 8)
+              with zipfile.ZipFile(archive, "w") as z:
+                  z.writestr("PSP_GAME/SYSDIR/BOOT.BIN", data)
+              name, result = extract_boot(archive, sevenzip)
+              assert name.endswith("BOOT.BIN") and result == data
+          print("SUBPROCESS_CHECK_OK", flush=True)
+          '@ | Set-Content -Encoding UTF8 regression-probe.py
+          $python = (Get-Command python.exe).Source
+          $script = (Resolve-Path regression-probe.py).Path
+          $exe = (Resolve-Path dist/PSPRecompBuilder-NoDocker.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--check-subprocess', ('"' + $python + '"'), ('"' + $script + '"')) -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Detached subprocess regression failed ($($p.ExitCode))" }
+          Write-Host 'GUI-launched Python and 7-Zip synthetic fixture extraction passed.'
       - uses: actions/upload-artifact@v4
         with:
           name: PSPRecompBuilder-NoDocker-Windows-x64
