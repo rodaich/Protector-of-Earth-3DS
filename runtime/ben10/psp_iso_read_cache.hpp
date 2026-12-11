@@ -12,7 +12,12 @@ namespace p3p3ds::vfs {
 class IsoReadCache {
 public:
     static constexpr std::size_t block_size = 32u * 1024u;
+#ifdef PSP_ISO_CACHE_SETS
+    static constexpr std::size_t sets = PSP_ISO_CACHE_SETS;
+#else
     static constexpr std::size_t sets = 32;
+#endif
+    static_assert(sets==32 || sets==64 || sets==128 || sets==256);
     static constexpr std::size_t ways = 2;
     static constexpr std::size_t max_bytes = block_size * sets * ways;
     struct Stats {

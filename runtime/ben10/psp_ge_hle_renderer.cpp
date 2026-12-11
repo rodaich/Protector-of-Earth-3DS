@@ -9,6 +9,7 @@
 #include <span>
 #include <cmath>
 #include <memory>
+#include <new>
 #include <cstdio>
 namespace ben10 {
 namespace {
@@ -59,19 +60,29 @@ public:
         const bool indexed=fmt>=4u && fmt<=7u;
         const std::size_t clut_bytes=indexed?std::min<std::size_t>(regs.clut_words*4u,sizeof(regs.clut)):0u;
         if(indexed && (clut_format>3u || clut_bytes==0u)){return view;}
+        const std::array<std::uint32_t,12> meta={info.address,w,h,bw,fmt,clut_format,
+            state.clut_shift,state.clut_mask,state.clut_start,
+            static_cast<std::uint32_t>(info.swizzled),
+            static_cast<std::uint32_t>(source_size),static_cast<std::uint32_t>(clut_bytes)};
+        const auto *palette=reinterpret_cast<const std::uint8_t*>(regs.clut.data());
+        // An exact bounded snapshot avoids the scalar 64-bit hash loop for
+        // unchanged textures. Comparing all bytes preserves guest writes
+        // and palette invalidation; large textures keep the previous path.
+        for(auto &entry:entries_) {
+            if(entry.valid && entry.snapshot && entry.meta==meta &&
+               std::memcmp(entry.snapshot.get(),source,source_size)==0 &&
+               (!clut_bytes || std::memcmp(entry.snapshot.get()+source_size,palette,clut_bytes)==0)) {
+                entry.stamp=++clock_;
+                return {entry.rgba->data(),entry.rgba->size(),entry.width,entry.height,entry.hash,true,true,entry.rgba};
+            }
+        }
         std::uint64_t key=1469598103934665603ull;
         auto hash_bytes=[&](const std::uint8_t *p,std::size_t n) {
             for(std::size_t i=0;i<n;++i){key^=p[i];key*=1099511628211ull;}
         };
         hash_bytes(source,source_size);
-        if(clut_bytes) hash_bytes(reinterpret_cast<const std::uint8_t*>(regs.clut.data()),clut_bytes);
-        const std::uint32_t meta[]={info.address,w,h,bw,fmt,clut_format,
-            state.clut_shift,state.clut_mask,state.clut_start,
-            static_cast<std::uint32_t>(info.swizzled),
-            static_cast<std::uint32_t>(source_size),static_cast<std::uint32_t>(clut_bytes)};
-        hash_bytes(reinterpret_cast<const std::uint8_t*>(meta),sizeof(meta));
-        // Retain a small working set, but hash each draw: guest writes and
-        // CLUT changes need no separate dirty notification.
+        if(clut_bytes) hash_bytes(palette,clut_bytes);
+        hash_bytes(reinterpret_cast<const std::uint8_t*>(meta.data()),meta.size()*sizeof(meta[0]));
         for(auto &entry:entries_) {
             if(entry.valid && entry.hash==key && entry.width==w && entry.height==h) {
                 entry.stamp=++clock_;
@@ -94,6 +105,7 @@ public:
         auto evict=[&](Entry &entry) {
             bytes_-=entry.rgba->size();
             entry.rgba.reset();
+            entry.snapshot.reset();
             entry.valid=false;
         };
         auto oldest=[&]() -> Entry* {
@@ -115,6 +127,16 @@ public:
             decoded->data(),decoded->size());
         if(result!=POE_GE_TEX_OK)return view;
         slot->rgba=std::move(decoded);
+        slot->meta=meta;
+        // At most 128 KiB per entry (1 MiB total), and allocation failure
+        // simply leaves the original hash route active.
+        if (source_size+clut_bytes <= 128u*1024u) {
+            slot->snapshot.reset(new(std::nothrow) std::uint8_t[source_size+clut_bytes]);
+            if (slot->snapshot) {
+                std::memcpy(slot->snapshot.get(),source,source_size);
+                if(clut_bytes) std::memcpy(slot->snapshot.get()+source_size,palette,clut_bytes);
+            }
+        }
         slot->hash=key;slot->width=static_cast<std::uint16_t>(w);
         slot->height=static_cast<std::uint16_t>(h);slot->stamp=++clock_;slot->valid=true;
         bytes_+=needed;
@@ -123,6 +145,8 @@ public:
 private:
     struct Entry {
         std::shared_ptr<const std::vector<std::uint8_t>> rgba;
+        std::unique_ptr<std::uint8_t[]> snapshot;
+        std::array<std::uint32_t,12> meta{};
         std::uint64_t hash{},stamp{};
         std::uint16_t width{},height{};
         bool valid{};

@@ -1,0 +1,55 @@
+name: PSP Recomp Builder V3 performance
+on:
+  push:
+    branches: [performance/psp-recomp-windows-nodocker]
+    paths:
+      - 'tools/windows-builder/Program.cs'
+      - 'tools/build_psp_aot.py'
+      - 'runtime/ben10/psp_iso_read_cache.hpp'
+      - 'runtime/ben10/psp_ge_hle_renderer.cpp'
+      - 'platform/3ds-ben10/**'
+      - 'tests/psp_iso_cache_v3_test.cpp'
+      - '.github/workflows/psp-recomp-builder-v3.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-builder:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile Windows GUI
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /target:winexe /platform:x64 /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:dist/PSPRecompBuilder-NoDocker-v3.exe tools/windows-builder/Program.cs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-FileHash dist/PSPRecompBuilder-NoDocker-v3.exe -Algorithm SHA256 | Format-List | Out-File dist/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PSPRecompBuilder-NoDocker-v3
+          path: dist/
+          if-no-files-found: error
+  host-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m py_compile tools/build_psp_aot.py
+          for sets in 32 64 128 256; do
+            g++ -std=c++17 -Wall -Wextra -Werror -fsanitize=undefined -DPSP_ISO_CACHE_SETS=$sets tests/psp_iso_cache_v3_test.cpp -o /tmp/cache-test
+            /tmp/cache-test
+          done
+  native-compile:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: |
+          dkp-pacman -S --needed --noconfirm 3ds-dev
+          cmake -S platform/3ds-ben10 -B build/arm11 -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DCMAKE_BUILD_TYPE=Release -DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON -DPSP_ISO_CACHE=ON -DPSP_ISO_CACHE_MIB=4
+          cmake --build build/arm11 --target psp_iso_launcher_3dsx --parallel 2

@@ -572,6 +572,31 @@ void write_boot_report(const char *stage, const char *detail,
     }
 }
 
+// Keep gameplay samples in a bounded ring. Boot checkpoints remain on disk.
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+static std::array<std::string,120> perf_report_ring;
+static std::size_t perf_report_head=0, perf_report_count=0;
+static bool perf_report_live=false;
+void record_perf_report(std::string detail) {
+    if (perf_report_live) { write_boot_report("guest-vblank",detail.c_str()); return; }
+    perf_report_ring[perf_report_head]=std::move(detail);
+    perf_report_head=(perf_report_head+1)%perf_report_ring.size();
+    perf_report_count=std::min(perf_report_count+1,perf_report_ring.size());
+}
+void flush_perf_reports() {
+    if (!perf_report_count) return;
+    if (FILE *file=std::fopen(PSP_REPORT_ROOT "/boot-report.txt","a")) {
+        const auto first=(perf_report_head+perf_report_ring.size()-perf_report_count)%perf_report_ring.size();
+        for(std::size_t i=0;i<perf_report_count;++i) {
+            const auto &sample=perf_report_ring[(first+i)%perf_report_ring.size()];
+            std::fprintf(file,"stage=guest-vblank\ndetail=%s\n",sample.c_str());
+        }
+        std::fclose(file);
+        perf_report_count=0;
+    }
+}
+#endif
+
 void reset_boot_report() {
     std::filesystem::create_directories(std::string(kRoot));
     if (FILE *file = std::fopen(PSP_REPORT_ROOT "/boot-report.txt", "w")) {
@@ -696,6 +721,25 @@ static void report_new3ds_cpu_profile() {
         " main_core=" + std::to_string(checked_core(raw_main_core)) +
         " main_core_raw=" + std::to_string(raw_main_core);
     write_boot_report("new3ds-platform", model.c_str());
+    if(R_SUCCEEDED(model_result) && is_new) {
+        // Relative CPU throughput probe, not a direct MHz measurement.
+        auto measure=[]() {
+            volatile std::uint32_t value=0x12345678u;
+            const auto start=svcGetSystemTick();
+            for(unsigned i=0;i<250000u;++i) value=value*1664525u+1013904223u;
+            return svcGetSystemTick()-start;
+        };
+        osSetSpeedupEnable(false);
+        svcSleepThread(10000000LL);
+        const auto base=measure();
+        osSetSpeedupEnable(true);
+        svcSleepThread(10000000LL);
+        const auto fast=measure();
+        const std::string clocks="baseline_ticks="+std::to_string(base)+
+            " boost_ticks="+std::to_string(fast)+
+            " throughput_ratio_x100="+std::to_string(fast?base*100u/fast:0u);
+        write_boot_report("new3ds-clock-probe",clocks.c_str());
+    }
     struct Probe { std::atomic<int> raw{-1}, ideal{-1}; };
     static Probe samples[3];
     for (int core = 0; core < 3; ++core) {
@@ -1148,6 +1192,13 @@ int main() {
         std::uint64_t perf_last_callback_end=svcGetSystemTick();
         std::uint64_t perf_guest_ticks=0, perf_ge_ticks=0, perf_present_ticks=0;
         std::uint64_t perf_wait_ticks=0, perf_wait_skipped=0, perf_samples=0;
+        if (FILE *flag=std::fopen(PSP_REPORT_ROOT "/report-live.flag","rb")) {
+            std::fclose(flag);
+            perf_report_live=true;
+        }
+        write_boot_report("perf-report-policy", perf_report_live ?
+            "Live SD logging enabled by flag; use only to diagnose hangs." :
+            "Gameplay samples buffered in RAM, flushed on clean exit (START+SELECT).");
         bool legacy_pacing=false;
         if (FILE *flag=std::fopen(PSP_REPORT_ROOT "/frame-pacing-legacy.flag","rb")) {
             std::fclose(flag);
@@ -1294,7 +1345,7 @@ int main() {
                     " iso_cache_allocated=" + std::to_string(cache.allocated_bytes) +
                     " iso_bypass_reads=" + std::to_string(cache.bypass_reads);
 #endif
-                write_boot_report("guest-vblank", detail.c_str());
+                record_perf_report(std::move(detail));
 
             }
             // Exclude periodic SD report writes from the next guest-work sample.
@@ -1330,6 +1381,7 @@ int main() {
         catch (const psprecomp::FrontierHalt &) {}
         const std::uint64_t runtime_elapsed_ticks = svcGetSystemTick() - runtime_started_ticks;
 #ifdef PSP_GENERIC_ISO_LAUNCHER
+        flush_perf_reports();
         const auto stats = "instructions=" + std::to_string(interpreter.executed()) +
             " interpreter_entries=" + std::to_string(interpreter.entries());
         write_boot_report("interpreter-summary", stats.c_str(), &ge_context);
@@ -1391,6 +1443,9 @@ int main() {
             " enqueue_wall_ms=" + std::to_string(audio_output.enqueue_ticks() * tick_to_ms);
         write_boot_report("audio-summary", audio_summary.c_str(), &ge_context);
     } catch (const std::exception &e) {
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+        flush_perf_reports();
+#endif
         write_boot_report("boot-error", e.what(), &ge_context);
         std::printf("\nBOOT ERROR: %s\n", e.what());
         wait_for_exit("PSP guest execution stopped because of a runtime error.");

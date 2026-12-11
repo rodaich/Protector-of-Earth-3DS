@@ -65,7 +65,11 @@ def main():
     parser.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1))
     parser.add_argument("--software-ge", action="store_true", help="Use EDRAM scanout instead of experimental PICA200 front-end")
     parser.add_argument("--ge-worker", action="store_true", help="Experimental GE worker requesting New3DS core 2; PICA200 only")
-    parser.add_argument("--iso-cache", action="store_true", help="Enable bounded 2 MiB ISO read cache")
+    parser.add_argument("--iso-cache", action="store_true", help="Enable bounded ISO read cache")
+    parser.add_argument("--iso-cache-mib", type=int, choices=(2,4,8,16), default=4,
+                        help="Maximum lazy cache allocation in MiB (default 4)")
+    parser.add_argument("--aot-opt", choices=("size","speed"), default="size",
+                        help="AOT optimization experiment: size or speed")
     parser.add_argument("--recompiler", type=Path, help="Use an existing compatible PSPRecomp executable")
     parser.add_argument("--ffmpeg-prefix", type=Path, help="Optional locally built ARM11 static libavcodec prefix for real AVC video")
     args = parser.parse_args()
@@ -121,26 +125,33 @@ def main():
         profile += "-worker"
     if args.iso_cache:
         profile += "-cache"
+    if args.iso_cache and args.iso_cache_mib != 4:
+        profile += "-mib" + str(args.iso_cache_mib)
+    if args.aot_opt != "size":
+        profile += "-o2"
     arm_cmake = os.environ.get("PSP_ARM_CMAKE_WRAPPER")
     def run_arm(*args):
         if arm_cmake:
             run(os.environ["PSP_MSYS_BASH"], arm_cmake, *args)
         else:
             run("cmake", *args)
+    build_variant = profile + "-mib" + str(args.iso_cache_mib if args.iso_cache else 0) + "-" + args.aot_opt
     if arm_cmake:
         # Windows-native GNU binutils can fail on long absolute object paths.
         # Keep the ARM build tree short, independent of the long ISO hash path.
-        cache_key = hashlib.sha256((str(ROOT) + "|" + digest + "|" + profile + "|" + str(dkp)).encode("utf-8")).hexdigest()[:20]
+        cache_key = hashlib.sha256((str(ROOT) + "|" + digest + "|" + build_variant + "|" + str(dkp)).encode("utf-8")).hexdigest()[:20]
         arm = Path(tempfile.gettempdir()) / "pspr-arm" / cache_key
         print("Short ARM11 build directory:", arm, flush=True)
     else:
-        arm = work / ("arm-" + profile)
+        arm = work / ("arm-" + build_variant)
     run_arm("-S", ROOT / "platform/3ds-ben10", "-B", arm,
         "-DCMAKE_TOOLCHAIN_FILE=" + str(toolchain), "-DCMAKE_BUILD_TYPE=Release",
         "-DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON", "-DPSP_GENERIC_AOT=ON",
         "-DPSP_GENERIC_AOT_PICA200=" + ("OFF" if args.software_ge else "ON"),
         "-DPSP_NEW3DS_GE_WORKER=" + ("ON" if args.ge_worker else "OFF"),
         "-DPSP_ISO_CACHE=" + ("ON" if args.iso_cache else "OFF"),
+        "-DPSP_ISO_CACHE_MIB=" + str(args.iso_cache_mib),
+        "-DBEN10_AOT_OPT=" + ("-O2 -fno-gcse -fno-schedule-insns -fno-schedule-insns2" if args.aot_opt == "speed" else "-Os -fno-gcse -fno-schedule-insns -fno-schedule-insns2"),
         "-DPSP_FAST_GRAPHICS=ON",
         "-DBEN10_AOT_DIR=" + str(generated), "-DBEN10_EXPECTED_BOOT_SHA256=" + digest,
         "-DBEN10_LOAD_BASE=" + BASE,
@@ -154,6 +165,8 @@ def main():
     manifest = {"boot_path": name, "boot_sha256": digest, "load_base": BASE,
                 "aot_translation_units": len(units), "graphics": "software" if args.software_ge else "PICA200",
                 "ge_worker_requested": args.ge_worker, "iso_cache": args.iso_cache,
+                "iso_cache_mib": args.iso_cache_mib if args.iso_cache else 0,
+                "aot_opt": args.aot_opt, "performance_revision": 3,
                 "avc_decoder": bool(args.ffmpeg_prefix),
                 "3dsx_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
                 "3dsx": output.name, "iso_sd_directory": "/3ds/psp-iso/"}
