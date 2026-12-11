@@ -1,12 +1,21 @@
-name: New3DS PSPRecomp isolated comparison
+name: New3DS PSPRecomp ISO cache comparison
 on:
   push:
-    branches: [performance/psp-recomp-new3ds]
+    branches: [performance/psp-recomp-new3ds-cache]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  cache-integrity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify ISO cache read semantics
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined tests/test_iso_read_cache.cpp -o /tmp/test_iso_cache
+          /tmp/test_iso_cache
   compare:
+    needs: cache-integrity
     runs-on: ubuntu-latest
     timeout-minutes: 165
     strategy:
@@ -113,7 +122,7 @@ jobs:
               opts=(-DPSP_GENERIC_AOT=ON -DPSP_GENERIC_AOT_PICA200=OFF -DBEN10_AOT_DIR="$PWD/build/psp-aot" -DBEN10_EXPECTED_BOOT_SHA256="$(cat evidence/boot-sha256.txt)" -DBEN10_LOAD_BASE=0x08804000)
               if [ "$PROFILE" = aot-pica ]; then opts+=(-DPSP_GENERIC_AOT_PICA200=ON); fi
             fi
-            cmake -S platform/3ds-ben10 -B build/psp-profile -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DCMAKE_BUILD_TYPE=Release -DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON -DPSP_FAST_GRAPHICS=ON -DPSP_FFMPEG_PREFIX="$PWD/build/avcodec-arm11" "${opts[@]}"
+            cmake -S platform/3ds-ben10 -B build/psp-profile -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DCMAKE_BUILD_TYPE=Release -DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON -DPSP_FAST_GRAPHICS=ON -DPSP_ISO_CACHE=ON -DPSP_FFMPEG_PREFIX="$PWD/build/avcodec-arm11" "${opts[@]}"
             cmake --build build/psp-profile --target psp_iso_launcher_3dsx --parallel 3
             test -s build/psp-profile/psp-iso-launcher.3dsx
           '
@@ -208,6 +217,13 @@ jobs:
                    "guest_fps_x100_samples":[int(v) for v in re.findall(r"guest_fps_x100=(\d+)",boot)],
                    "presented_fps_x100_samples":[int(v) for v in re.findall(r"presented_fps_x100=(\d+)",boot)],
                    "runtime_entered":"stage=runtime-starting" in boot,
+                   "iso_cache_hits":last("iso_cache_hits"),
+                   "iso_cache_misses":last("iso_cache_misses"),
+                   "iso_disk_reads":last("iso_disk_reads"),
+                   "iso_disk_bytes":last("iso_disk_bytes"),
+                   "iso_requested_bytes":last("iso_requested_bytes"),
+                   "iso_cache_allocated":last("iso_cache_allocated"),
+                   "iso_bypass_reads":last("iso_bypass_reads"),
                    "vblanks":last("vblanks"),"scanout_frames":last("scanout_frames"),
                    "r_trigger_samples":sum(bool(v&0x200) for v in masks),
                    "triangle_samples":sum(bool(v&0x1000) for v in masks),
@@ -225,7 +241,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: New3DS-${{ matrix.profile }}-evidence
+          name: New3DS-cache-${{ matrix.profile }}-evidence
           path: evidence/
           retention-days: 7
           if-no-files-found: warn
