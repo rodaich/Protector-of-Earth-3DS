@@ -6,6 +6,7 @@
 
 #include "psp_ge_c3d_startup.hpp"
 #include "psp_display_presenter.hpp"
+#include "psp_memory_layout.hpp"
 #include "ben10_sha256.hpp"
 #include "ge_worker_launch.hpp"
 #include "savedata_picker.hpp"
@@ -763,6 +764,15 @@ int main() {
 #endif
             relocation.unsupported != 0u || relocation.invalid != 0u)
             throw std::runtime_error("BOOT.BIN relocation validation failed; refusing to start guest code.");
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+        const auto layout=ben10::configure_guest_memory(kernel,elf,kLoadBase);
+        char memory_detail[128]{};
+        std::snprintf(memory_detail,sizeof(memory_detail),"heap=%08lX..%08lX stack=%08lX..%08lX free=%lu",
+            static_cast<unsigned long>(layout.heap_begin),static_cast<unsigned long>(layout.heap_end),
+            static_cast<unsigned long>(layout.stack_begin),static_cast<unsigned long>(layout.stack_end),
+            static_cast<unsigned long>(kernel.sysmem().total_free_memory()));
+        write_boot_report("guest-memory-layout",memory_detail);
+#endif
         const auto module = elf.find_module_info(runtime.memory(), kLoadBase);
         if (!module) {
             throw std::runtime_error(
