@@ -54,6 +54,8 @@ struct VolatileWaiter {
 };
 struct ExtraHleState {
     SubInterruptTable sub_interrupts{};
+    std::uint64_t display_boundary{};
+    bool pending_clock_vblank{};
     std::uint32_t impose_language_mode{1u};
     std::uint32_t impose_button_mode{1u};
     std::array<bool, 0x700> utility_modules_loaded{};
@@ -84,6 +86,11 @@ bool utility_module_known(std::uint32_t module) {
            module == 0x0500u || module == 0x0600u ||
            module == 0x03FEu || module == 0x03FFu;
 }
+
+// PSPRecomp supports one active runtime per process; this hook follows that
+// same ownership, and registration resets it for every boot.
+std::weak_ptr<ExtraHleState> clock_state;
+p3p3ds::KernelState *clock_kernel{};
 
 struct PendingSubInterrupt {
     std::uint32_t subintr{};
@@ -119,12 +126,49 @@ void dispatch_vblank_callbacks(
         });
 }
 
+// A display refresh is a clock event, not something a PSP title must
+// explicitly request through WaitVblank. Keep existing wait semantics while
+// delivering clock boundaries during rendering/polling loops as well.
+void clocked_post_import(psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+    if (!clock_kernel) return;
+    auto state=clock_state.lock();
+    if (!state) return;
+    auto &kernel=*clock_kernel;
+    auto &tm=kernel.threads();
+    tm.on_syscall_return(rt,ctx);
+    if (rt.stopped()) return;
+    const auto boundary=tm.vblank_count();
+    if (boundary>state->display_boundary) {
+        state->display_boundary=boundary;
+        kernel.display().advance_vblank();
+        state->pending_clock_vblank=true;
+    }
+    if (!state->pending_clock_vblank || !kernel.interrupts_enabled()) return;
+    // The import may have switched PSP threads or launched another guest
+    // callback: defer interrupt delivery until an ordinary return boundary.
+    if (!psprecomp::runtime_thread_switch_generation_matches(psprecomp::runtime_import_entry_generation())
+        || ctx.pc!=psprecomp::runtime_dispatch_pc()) return;
+    state->pending_clock_vblank=false;
+    auto pending=std::make_shared<std::vector<PendingSubInterrupt>>();
+    const auto &entries=state->sub_interrupts[kVblankInterrupt];
+    for (std::uint32_t sub=0; sub<kSubInterruptCount; ++sub) {
+        const auto &entry=entries[sub];
+        if (entry.registered && entry.enabled)
+            pending->push_back({sub,entry.handler,entry.argument});
+    }
+    if (pending->empty()) return;
+    ctx.pc=ctx.gpr[31]; // save the continuation after this completed import
+    dispatch_vblank_callbacks(rt,kernel,ctx,pending,0u,[](auto &,auto &){});
+}
+
 void register_vblank_wait(psprecomp::Runtime &runtime, p3p3ds::KernelState &kernel,
                           std::uint32_t nid, bool callbacks,
                           const std::shared_ptr<ExtraHleState> &state) {
     runtime.register_hle("sceDisplay", nid,
         [&kernel, callbacks, state](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
             auto &tm = kernel.threads();
+            state->display_boundary=std::max(state->display_boundary,tm.vblank_count()+1u);
+            state->pending_clock_vblank=false;
             kernel.display().advance_vblank();
             auto pending = std::make_shared<std::vector<PendingSubInterrupt>>();
             if (kernel.interrupts_enabled()) {
@@ -165,6 +209,9 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
     // from the PSP display wait path at the VBlank boundary.
     constexpr std::uint32_t kUnknownSubInterrupt = 0x8002013Au; // SCE_KERNEL_ERROR_NOTFOUND
     const auto state = std::make_shared<ExtraHleState>();
+    clock_state=state;
+    clock_kernel=&kernel;
+    psprecomp::set_runtime_post_import_hook(&clocked_post_import);
 
     // Override the reusable display waits so registered PSP VBlank subinterrupt
     // handlers execute as guest callbacks before the waiting thread is resumed.
@@ -177,6 +224,8 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
             const auto count = static_cast<std::int32_t>(ctx.gpr[4]);
             if (count <= 0) { ctx.set_gpr(2, 0x800001FEu); return; }
             auto &tm = kernel.threads();
+            state->display_boundary=std::max(state->display_boundary,tm.vblank_count()+static_cast<std::uint64_t>(count));
+            state->pending_clock_vblank=false;
             auto pending = std::make_shared<std::vector<PendingSubInterrupt>>();
             for (std::int32_t frame = 0; frame < count; ++frame) {
                 kernel.display().advance_vblank();
