@@ -30,11 +30,11 @@ jobs:
           & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/out:$out" "$src"
           if ($LASTEXITCODE -ne 0) { throw "C# compiler failed: $LASTEXITCODE" }
           if (!(Test-Path dist/PSPRecompBuilder-NoDocker.exe)) { throw 'No executable' }
-          Get-FileHash dist/PSPRecompBuilder.exe -Algorithm SHA256 | Format-List | Out-File dist/SHA256.txt -Encoding utf8
+          Get-FileHash dist/PSPRecompBuilder-NoDocker.exe -Algorithm SHA256 | Format-List | Out-File dist/SHA256.txt -Encoding utf8
       - name: Smoke test GUI startup on Windows
         shell: powershell
         run: |
-          $p = Start-Process -FilePath (Resolve-Path dist/PSPRecompBuilder.exe) -PassThru
+          $p = Start-Process -FilePath (Resolve-Path dist/PSPRecompBuilder-NoDocker.exe) -PassThru
           Start-Sleep -Seconds 4
           $p.Refresh()
           if ($p.HasExited) { throw "Application exited during startup: $($p.ExitCode)" }
