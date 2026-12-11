@@ -123,5 +123,29 @@ if(NOT _source MATCHES "Restarting a stopped thread")
   endif()
   set(_source "${_patched}")
 endif()
+# A generic runtime can reserve a stack arena disjoint from the ELF-derived
+# SysMem user partition instead of assuming one title's static heap layout.
+file(READ "${_h}" _header)
+if(NOT _header MATCHES "set_stack_floor")
+  set(_old [=[    std::uint32_t next_stack_top_{0x09FF0000u};]=])
+  set(_new [=[    std::uint32_t next_stack_top_{0x09FF0000u};
+    std::uint32_t stack_floor_{0x09000000u};
+public:
+    void set_stack_floor(std::uint32_t floor) noexcept { stack_floor_ = floor; }
+private:]=])
+  string(REPLACE "${_old}" "${_new}" _patched "${_header}")
+  if(_patched STREQUAL _header)
+    message(FATAL_ERROR "Thread stack arena declaration drift")
+  endif()
+  file(WRITE "${_h}" "${_patched}")
+endif()
+if(NOT _source MATCHES "stack_top - aligned_stack_size < stack_floor_")
+  set(_old [=[stack_top - aligned_stack_size < 0x09000000u]=])
+  string(REPLACE "${_old}" "stack_top - aligned_stack_size < stack_floor_" _patched "${_source}")
+  if(_patched STREQUAL _source)
+    message(FATAL_ERROR "Thread stack arena guard drift")
+  endif()
+  set(_source "${_patched}")
+endif()
 file(WRITE "${_c}" "${_source}")
 message(STATUS "Applied generic PSP thread termination and callback cleanup")
