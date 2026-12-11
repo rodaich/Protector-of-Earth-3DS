@@ -846,7 +846,7 @@ int main() {
         write_boot_report("disc0-mounted", "PSP UMD filesystem mounted as disc0:.");
         std::filesystem::create_directories(std::string(kRoot) + "/ms0/PSP/SAVEDATA");
         kernel.io().mount("ms0:", std::make_shared<p3p3ds::vfs::HostFileSystem>(std::string(kRoot) + "/ms0"), true);
-        write_boot_report("ms0-mounted", "Writable PSP memory stick mounted under sdmc:/3ds/ben10/ms0.");
+        write_boot_report("ms0-mounted", "Writable PSP memory stick mounted below " PSP_REPORT_ROOT "/ms0.");
         kernel.savedata().root = std::string(kRoot) + "/ms0/PSP/SAVEDATA";
         kernel.threads().init_root_thread("root", entry, kStackPointer, module_gp);
 
@@ -887,6 +887,7 @@ int main() {
 #endif
 
         std::uint64_t previous_vblank_ms = osGetTime();
+#ifndef PSP_GENERIC_ISO_LAUNCHER
         if (!poe_ge_c3d_begin_frame(&renderer, target)) throw std::runtime_error("Could not begin the first PICA200 frame.");
         C3D_RenderTargetClear(target, C3D_CLEAR_ALL, kGeOutputClearColor, 0);
         write_boot_report("first-frame-ready", "Citro3D target and first PICA200 frame are ready.", &ge_context);
@@ -894,10 +895,6 @@ int main() {
         // Mandatory hardware proof: submit one known screen-space triangle before
         // guest execution. This isolates Citro3D/PICA200/presentation from PSP GE,
         // AOT execution, textures, and game-specific state.
-#ifdef PSP_GENERIC_ISO_LAUNCHER
-        if (!poe_ge_c3d_end_frame(&renderer))
-            throw std::runtime_error("Could not submit initial clear frame.");
-#else
         write_boot_report("diagnostic-triangle-starting",
             "Submitting a known cyan triangle directly through Citro3D.");
         poe_ge_c3d_draw_diagnostic_triangle(&renderer);
