@@ -253,6 +253,16 @@ if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
     string(REPLACE "${_depth_old}" "${_depth_new}" _sw "${_sw}")
     file(WRITE "${_sw_cpp}" "${_sw}")
   endif()
+  # PSP GE regular CALL has two hardware return registers. Extra regular
+  # calls are ignored (SIGNAL calls are a separate firmware mechanism).
+  # Advance non-indexed vertices by all morph targets, not just one.
+  set(_ge_compat_cpp "${BEN10_P3P3DS_ROOT}/core/src/hle/ge.cpp")
+  file(READ "${_ge_compat_cpp}" _ge_compat)
+  if(NOT _ge_compat MATCHES "PSP_GENERIC_GE_CALL_DEPTH")
+    string(REPLACE "        if(l.call_stack.size()>=32) { rt.stop(\"GE call stack overflow\"); return; }" "        // PSP_GENERIC_GE_CALL_DEPTH\n        if(l.call_stack.size()>=2u) break;" _ge_compat "${_ge_compat}")
+    string(REPLACE "        else state_.vertex+=count*layout.size;" "        else state_.vertex+=count*layout.size*(layout.through?1u:std::max(1u,layout.morphs));" _ge_compat "${_ge_compat}")
+    file(WRITE "${_ge_compat_cpp}" "${_ge_compat}")
+  endif()
   # Generic dispatches are sparse (HLE and dynamic exports). A conservative
   # presence filter avoids a map/table function call on most interpreted PCs.
   # Low address bits are alias-invariant; collisions only cause extra lookups.
