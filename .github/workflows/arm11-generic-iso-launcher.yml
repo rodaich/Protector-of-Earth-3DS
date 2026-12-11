@@ -1,0 +1,115 @@
+name: Generic PSP ISO launcher ARM11 boot in Azahar
+on:
+  push:
+    branches:
+      - feature/generic-psp-iso-launcher
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: dkp-pacman -S --needed --noconfirm 3ds-dev
+      - name: Build the generic launcher with no generated guest code
+        run: |
+          cmake -S platform/3ds-ben10 -B build/psp-iso -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/psp-iso --target psp_iso_launcher_3dsx --parallel 4
+          test -s build/psp-iso/psp-iso-launcher.3dsx
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PSP-ISO-Launcher-ARM11
+          path: build/psp-iso/psp-iso-launcher.3dsx
+          if-no-files-found: error
+  azahar:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PSP-ISO-Launcher-ARM11
+          path: fixture
+      - name: Install emulator dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth mesa-utils libgl1-mesa-dri libopengl0 libjack-jackd2-0 libpulse0 libasound2t64 libpipewire-0.3-0t64 libxcb-cursor0 imagemagick python3-pil p7zip-full
+      - name: Extract Azahar
+        run: |
+          curl --fail --location --retry 3 https://github.com/azahar-emu/azahar/releases/download/2127.1/azahar.AppImage -o azahar.AppImage
+          chmod +x azahar.AppImage
+          ./azahar.AppImage --appimage-extract >/dev/null
+      - name: Prepare owner-supplied ISO as read-only guest medium
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p input/parts input/extracted azahar-data/azahar-emu/sdmc/3ds/psp-iso
+          export BASE=https://raw.githubusercontent.com/rodaich/beniso/main
+          seq -f "%03g" 1 18 | xargs -P 4 -I '{}' bash -c '
+            set -e
+            p="ULUS10307.7z.$1"
+            curl --fail --location --retry 4 --retry-all-errors --connect-timeout 30 --output "input/parts/$p" "$BASE/$p"
+            test -s "input/parts/$p"
+          ' _ '{}'
+          cat input/parts/ULUS10307.7z.* > input/owner-supplied.7z
+          7z x input/owner-supplied.7z -o"input/extracted" -y >/dev/null
+          ISO="$(find input/extracted -type f -iname '*.iso' -print -quit)"
+          test -s "$ISO"
+          mv "$ISO" azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
+          chmod a-w azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
+          rm -rf input
+      - name: Execute the original ISO in the generic runtime
+        shell: bash
+        run: |
+          mkdir -p evidence azahar-config
+          export LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb
+          export XDG_DATA_HOME="$PWD/azahar-data" XDG_CONFIG_HOME="$PWD/azahar-config"
+          timeout --kill-after=5s 125s xvfb-run -a -s '-screen 0 1280x800x24' bash -c '
+            set -eu
+            "$PWD/squashfs-root/AppRun" "$PWD/fixture/psp-iso-launcher.3dsx" > evidence/console.log 2>&1 &
+            pid=$!
+            trap "kill $pid 2>/dev/null || true; sleep 1; kill -KILL $pid 2>/dev/null || true" EXIT
+            report="$XDG_DATA_HOME/azahar-emu/sdmc/3ds/psp-iso/boot-report.txt"
+            for n in $(seq 1 100); do
+              if [ -f "$report" ] && grep -Eq "^stage=(boot-error|runtime-stopped)$" "$report"; then break; fi
+              if ! kill -0 "$pid" 2>/dev/null; then break; fi
+              sleep 1
+            done
+            test -s "$report"
+            cp "$report" evidence/boot-report.txt
+            grep -E "^(stage=|detail=|aot_function_count=|static_import_count=)" "$report" || true
+            timeout 10s import -window root /tmp/guest-screen.png || true
+            grep -Fxq stage=runtime-starting "$report"
+            grep -Fxq aot_function_count=0 "$report"
+            grep -Fxq stage=guest-vblank "$report"
+          '
+      - name: Check actual screen and remove temporary game files
+        if: always()
+        run: |
+          mkdir -p evidence
+          if [ -f /tmp/guest-screen.png ]; then
+            /usr/bin/python3 - <<'PY' | tee evidence/screen-metrics.txt
+          from PIL import Image
+          crop=Image.open('/tmp/guest-screen.png').convert('RGB').crop((460,220,820,420))
+          nonblack=sum(max(p)>12 for p in crop.getdata())
+          print(f'nonblack_pixels={nonblack} total_pixels={crop.width*crop.height}')
+          PY
+          fi
+          rm -f /tmp/guest-screen.png
+          rm -rf input azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
+          find azahar-data -name boot-report.txt -exec cp {} evidence/boot-report.txt \; 2>/dev/null || true
+          if [ -f evidence/boot-report.txt ]; then
+            grep -E '^(stage=|detail=|aot_function_count=|static_import_count=)' evidence/boot-report.txt || true
+          fi
+          if [ -f evidence/console.log ]; then tail -80 evidence/console.log; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PSP-ISO-Launcher-Boot-Evidence
+          path: evidence/
+          if-no-files-found: error
