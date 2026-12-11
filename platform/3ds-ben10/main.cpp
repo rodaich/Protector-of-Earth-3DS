@@ -110,6 +110,9 @@ void __system_allocateHeaps(void) {
 namespace {
 Thread g_ge_worker_thread = nullptr;
 bool g_ge_worker_started = false;
+std::atomic<int> g_ge_worker_core_raw{-1};
+std::atomic<int> g_ge_worker_ideal{-1};
+static int checked_core(int raw) { return raw >= 0 && raw <= 3 ? raw : -1; }
 #ifndef BEN10_GE_WORKER_MODE
 #define BEN10_GE_WORKER_MODE 0
 #endif
@@ -684,19 +687,27 @@ static void report_new3ds_cpu_profile() {
     bool is_new = false;
     const Result model_result = APT_CheckNew3DS(&is_new);
     const Result cpu_limit = APT_SetAppCpuTimeLimit(30u);
+    const auto raw_main_core=svcGetProcessorID();
     const std::string model = "new3ds=" + std::to_string(R_SUCCEEDED(model_result) && is_new) +
         " model_result=" + std::to_string(static_cast<u32>(model_result)) +
         " cpu_limit_result=" + std::to_string(static_cast<u32>(cpu_limit)) +
-        " main_core=" + std::to_string(svcGetProcessorID());
+        " main_core=" + std::to_string(checked_core(raw_main_core)) +
+        " main_core_raw=" + std::to_string(raw_main_core);
     write_boot_report("new3ds-platform", model.c_str());
-    static std::atomic<int> actual[3];
+    struct Probe { std::atomic<int> raw{-1}, ideal{-1}; };
+    static Probe samples[3];
     for (int core = 0; core < 3; ++core) {
         if (core == 2 && !is_new) continue;
         if (core == 1 && R_FAILED(cpu_limit)) continue;
-        actual[core].store(-1);
+        samples[core].raw.store(-1);
+        samples[core].ideal.store(-1);
         Thread t = threadCreate([](void *p) {
-            static_cast<std::atomic<int> *>(p)->store(svcGetProcessorID());
-        }, &actual[core], 16u * 1024u, 0x30, core, false);
+            auto &sample=*static_cast<Probe *>(p);
+            sample.raw.store(svcGetProcessorID());
+            s32 ideal=-1;
+            if(R_SUCCEEDED(svcGetThreadIdealProcessor(&ideal,CUR_THREAD_HANDLE)))
+                sample.ideal.store(checked_core(ideal));
+        }, &samples[core], 16u * 1024u, 0x30, core, false);
         bool joined = false;
         if (t) {
             joined = R_SUCCEEDED(threadJoin(t, 500000000ULL));
@@ -705,7 +716,9 @@ static void report_new3ds_cpu_profile() {
         const std::string detail = "requested=" + std::to_string(core) +
             " created=" + std::to_string(t != nullptr) +
             " joined=" + std::to_string(joined) +
-            " actual=" + std::to_string(actual[core].load());
+            " actual=" + std::to_string(checked_core(samples[core].raw.load())) +
+            " actual_raw=" + std::to_string(samples[core].raw.load()) +
+            " ideal=" + std::to_string(samples[core].ideal.load());
         write_boot_report("new3ds-core-probe", detail.c_str());
     }
     // Core 3 is intentionally not requested: unavailable to a normal app.
@@ -775,6 +788,19 @@ int main() {
         write_boot_report("ge-worker-disabled", "BEN10_GE_WORKER_MODE=0: using the synchronous GE path.");
         return false;
 #else
+        bool is_new=false;
+        if(R_FAILED(APT_CheckNew3DS(&is_new)) || !is_new) {
+            write_boot_report("ge-worker-fallback-sync", "New3DS not confirmed; core 2 not requested.");
+            return false;
+        }
+        g_ge_worker_core_raw.store(-1);
+        g_ge_worker_ideal.store(-1);
+        g_ge_launch.on_started = [] {
+            g_ge_worker_core_raw.store(svcGetProcessorID());
+            s32 ideal=-1;
+            if(R_SUCCEEDED(svcGetThreadIdealProcessor(&ideal,CUR_THREAD_HANDLE)))
+                g_ge_worker_ideal.store(checked_core(ideal));
+        };
         g_ge_launch.entry = entry;
         g_ge_launch.arg = arg;
         g_ge_launch.state.store(ben10::GeWorkerLaunch::kPending);
@@ -785,7 +811,7 @@ int main() {
         case ben10::GeWorkerStart::Running:
             g_ge_worker_thread = static_cast<Thread>(handle);
             g_ge_worker_started = true;
-            write_boot_report("ge-worker-started", "GE worker is running on core 2.");
+            write_boot_report("ge-worker-started", "GE worker scheduled; requested core 2, actual affinity recorded separately.");
             return true;
         case ben10::GeWorkerStart::CreateFailed:
             write_boot_report("ge-worker-fallback-sync", "Core 2 thread creation failed; using the synchronous GE path.");
@@ -1102,7 +1128,11 @@ int main() {
                 auto detail = "vblanks=" + std::to_string(guest_vblanks) +
                     " gpu_frames=" + std::to_string(presenter.gpu_frames) +
                     " scanout_frames=" + std::to_string(presenter.scanout_frames) +
-                    " instructions=" + std::to_string(interpreter.executed());
+                    " instructions=" + std::to_string(interpreter.executed()) +
+                    " ge_worker_active=" + std::to_string(g_ge_worker_started ? 1 : 0) +
+                    " ge_worker_actual_core=" + std::to_string(checked_core(g_ge_worker_core_raw.load())) +
+                    " ge_worker_core_raw=" + std::to_string(g_ge_worker_core_raw.load()) +
+                    " ge_worker_ideal_core=" + std::to_string(g_ge_worker_ideal.load());
                 const auto perf_now=osGetTime();
                 const auto presented=presenter.gpu_frames+presenter.scanout_frames;
                 if(perf_now>perf_last_ms){
