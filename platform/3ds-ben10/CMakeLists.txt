@@ -112,6 +112,46 @@ if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
     string(REPLACE "unordered_map node references stay valid across the second decode." "Adjacent instruction addresses have distinct cache slots." _ic "${_ic}")
     file(WRITE "${_interp_cpp}" "${_ic}")
   endif()
+  # Direct texture reads retain the checked path for wrapped EDRAM.
+  set(_geometry_cpp "${BEN10_P3P3DS_ROOT}/core/src/ge/geometry.cpp")
+  file(READ "${_geometry_cpp}" _geometry)
+  if(NOT _geometry MATCHES "PSP_GENERIC_DIRECT_TEXEL")
+    set(_geometry_old [=[    if (!memory.contains(a, bpp >= 16 ? bpp / 8u : 1u)) return {0, 0, 0, 0};
+    std::uint32_t raw;
+    switch (bpp) {
+    case 4: raw = (memory.load8(a) >> ((xbits & 4u) ? 4 : 0)) & 0xF; break;
+    case 8: raw = memory.load8(a); break;
+    case 16: raw = memory.load16(a); break;
+    default: raw = memory.load32(a); break;
+    }
+]=])
+    set(_geometry_new [=[    // PSP_GENERIC_DIRECT_TEXEL: one bounds check for contiguous guest data.
+    const std::uint32_t bytes = bpp >= 16 ? bpp / 8u : 1u;
+    const auto *p = memory.raw_pointer(a, bytes);
+    std::uint32_t raw;
+    if (p != nullptr) {
+        raw = p[0];
+        if (bytes >= 2) raw |= static_cast<std::uint32_t>(p[1]) << 8u;
+        if (bytes == 4) raw |= (static_cast<std::uint32_t>(p[2]) << 16u) |
+                               (static_cast<std::uint32_t>(p[3]) << 24u);
+        if (bpp == 4) raw = (raw >> ((xbits & 4u) ? 4 : 0)) & 0xF;
+    } else {
+        if (!memory.contains(a, bytes)) return {0, 0, 0, 0};
+        switch (bpp) {
+        case 4: raw = (memory.load8(a) >> ((xbits & 4u) ? 4 : 0)) & 0xF; break;
+        case 8: raw = memory.load8(a); break;
+        case 16: raw = memory.load16(a); break;
+        default: raw = memory.load32(a); break;
+        }
+    }
+]=])
+    string(FIND "${_geometry}" "${_geometry_old}" _geometry_offset)
+    if(_geometry_offset EQUAL -1)
+      message(FATAL_ERROR "Pinned GE texel source no longer matches direct-read patch.")
+    endif()
+    string(REPLACE "${_geometry_old}" "${_geometry_new}" _geometry "${_geometry}")
+    file(WRITE "${_geometry_cpp}" "${_geometry}")
+  endif()
   # Generic dispatches are sparse (HLE and dynamic exports). A conservative
   # presence filter avoids a map/table function call on most interpreted PCs.
   # Low address bits are alias-invariant; collisions only cause extra lookups.
