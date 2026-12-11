@@ -48,7 +48,14 @@ u32 __stacksize__ = 1024u * 1024u;
 // commit budget and trigger USERBREAK_PANIC inside __system_allocateHeaps.
 // Zero selects libctru's adaptive split, including its 96 MiB app-heap cap.
 u32 __ctru_heap_size = 0u;
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+// Keep the general-purpose heap adaptive; reserve only the GPU/NDSP
+// linear arena. libctru assigns the entire remaining commit budget
+// to the regular heap when just the linear size is specified.
+u32 __ctru_linear_heap_size = 16u * 1024u * 1024u;
+#else
 u32 __ctru_linear_heap_size = 0u;
+#endif
 }
 
 namespace {
@@ -940,7 +947,8 @@ int main() {
                     " scanout_frames=" + std::to_string(presenter.scanout_frames) +
                     " instructions=" + std::to_string(interpreter.executed());
                 const auto heap = mallinfo();
-                detail += " heap_used=" + std::to_string(heap.uordblks) +
+                detail += " heap_capacity=" + std::to_string(__ctru_heap_size) +
+                    " heap_used=" + std::to_string(heap.uordblks) +
                     " heap_free=" + std::to_string(heap.fordblks) +
                     " linear_free=" + std::to_string(linearSpaceFree());
                 write_boot_report("guest-vblank", detail.c_str());
