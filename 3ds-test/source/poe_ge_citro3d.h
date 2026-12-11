@@ -29,9 +29,15 @@ extern "C" {
 #endif
 typedef enum { POE_GE_C3D_VERTEX=0, POE_GE_C3D_TEXTURE=1, POE_GE_C3D_MODULATE=2, POE_GE_C3D_ADD=3 } PoeGeC3DCombiner;
 typedef struct { float x,y,z,r,g,b,a,u,v; } PoeGeC3DVertex;
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+#define POE_GE_C3D_TEXTURE_SLOTS 4u
+#define POE_GE_C3D_TEXTURE_BUDGET (2u<<20)
+#define POE_GE_C3D_RETIRE_BUDGET (3u<<20)
+#else
 #define POE_GE_C3D_TEXTURE_SLOTS 8u
 #define POE_GE_C3D_TEXTURE_BUDGET (4u<<20)
 #define POE_GE_C3D_RETIRE_BUDGET (8u<<20)
+#endif
 typedef struct {
  C3D_Tex texture; uint64_t hash,stamp; size_t bytes;
  uint16_t width,height; int valid,used_this_frame;
