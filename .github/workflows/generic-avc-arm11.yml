@@ -49,7 +49,7 @@ jobs:
   azahar-media:
     needs: native-avc
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 28
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -87,13 +87,13 @@ jobs:
           export XDG_DATA_HOME="$PWD/azahar-data" XDG_CONFIG_HOME="$PWD/azahar-config"
           export LAUNCHER="$(find "$PWD/fixture" -name '*.3dsx' -print -quit)"
           test -s "$LAUNCHER"
-          timeout --kill-after=5s 850s xvfb-run -a -s '-screen 0 1280x800x24' bash <<'AZAHAR'
+          timeout --kill-after=5s 1200s xvfb-run -a -s '-screen 0 1280x800x24' bash <<'AZAHAR'
           set -eu
           "$PWD/squashfs-root/AppRun" "$LAUNCHER" > evidence/console.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; sleep 1; kill -KILL "$pid" 2>/dev/null || true' EXIT
           report="$XDG_DATA_HOME/azahar-emu/sdmc/3ds/psp-iso/boot-report.txt"
-          for n in $(seq 1 760); do
+          for n in $(seq 1 1020); do
             kill -0 "$pid" 2>/dev/null || break
             if [ -f "$report" ] && grep -Eq '^stage=(boot-error|runtime-stopped)$' "$report"; then break; fi
             if [ "$n" -ge 30 ] && [ $((n % 20)) -eq 0 ]; then
@@ -101,7 +101,7 @@ jobs:
               if [ -f "evidence/screen-$n.png" ]; then
                 convert "evidence/screen-$n.png" -crop 360x200+460+220 +repage -resize 1080x600 /tmp/crop.png
                 timeout 5s tesseract /tmp/crop.png stdout --psm 11 > /tmp/ocr.txt 2>/dev/null || true
-                labels="$(grep -Eio 'continue|press start|new game|load game|main menu|options|play game|story mode|extras|settings' /tmp/ocr.txt | sort -fu | paste -sd, - || true)"
+                labels="$(grep -Eio 'continue|press start|new game|load game|main menu|options|play game|story mode|extras|settings|difficulty|select|keep playing|game paused|yes' /tmp/ocr.txt | sort -fu | paste -sd, - || true)"
                 echo "sample=$n labels=$labels" | tee -a evidence/recognized-text.txt
                 win="$(xdotool search --onlyvisible --name 'Azahar' 2>/dev/null | tail -1 || true)"
                 if [ -n "$win" ]; then
@@ -110,8 +110,13 @@ jobs:
                     cp "evidence/screen-$n.png" evidence/title-screen.png
                     xdotool keydown m; sleep 2; xdotool keyup m
                     xdotool key Return || true
-                  elif grep -Eiq 'continue|new game|play game|story mode' /tmp/ocr.txt; then
+                  elif grep -Eiq 'continue|new game|play game|story mode|difficulty|keep playing|select|yes' /tmp/ocr.txt; then
                     xdotool keydown a; sleep 2; xdotool keyup a
+                  elif [ -f evidence/title-screen.png ]; then
+                    # Generic control probe after title is confirmed. Capture
+                    # before and after actual input; avoid repeated Start pauses.
+                    xdotool keydown Right; sleep 2; xdotool keyup Right
+                    xdotool keydown x; sleep 1; xdotool keyup x
                   fi
                 fi
               fi
