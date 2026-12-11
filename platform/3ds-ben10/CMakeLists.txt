@@ -112,6 +112,43 @@ if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
     string(REPLACE "if (!rt.memory().contains(ctx.pc, 4u)) {" "if ((psprecomp::GuestMemory::canonical(ctx.pc) - psprecomp::GuestMemory::kPhysicalBase > ram_limit) && !memory.contains(ctx.pc, 4u)) {" _ic "${_ic}")
     file(WRITE "${_interp_cpp}" "${_ic}")
   endif()
+  # Generic dispatches are sparse (HLE and dynamic exports). A conservative
+  # presence filter avoids a map/table function call on most interpreted PCs.
+  # Low address bits are alias-invariant; collisions only cause extra lookups.
+  set(_rh_path "${BEN10_P3P3DS_ROOT}/recomp/PSPRecomp/include/psprecomp/runtime.hpp")
+  set(_rc_path "${BEN10_P3P3DS_ROOT}/recomp/PSPRecomp/src/runtime.cpp")
+  file(READ "${_rh_path}" _rh)
+  file(READ "${_rc_path}" _rc)
+  if(NOT _rh MATCHES "function_presence_")
+    set(_has_old [=[[nodiscard]] bool has_function(std::uint32_t address) const;]=])
+    set(_has_new [=[[nodiscard]] bool has_function(std::uint32_t address) const {
+        const auto slot = (address >> 2u) & 16383u;
+        return (function_presence_[slot >> 5u] & (1u << (slot & 31u))) != 0u
+            && lookup_function(address) != nullptr;
+    }]=])
+    string(FIND "${_rh}" "${_has_old}" _has_offset)
+    if(_has_offset EQUAL -1)
+      message(FATAL_ERROR "Pinned runtime header no longer matches presence-filter patch.")
+    endif()
+    string(REPLACE "${_has_old}" "${_has_new}" _rh "${_rh}")
+    string(REPLACE "std::unordered_map<std::uint32_t, FunctionEntry> functions_;" "std::unordered_map<std::uint32_t, FunctionEntry> functions_;\n    std::array<std::uint32_t, 512> function_presence_{};" _rh "${_rh}")
+    string(REPLACE "bool stopped() const noexcept;" "bool stopped() const noexcept { return stopped_; }" _rh "${_rh}")
+    file(WRITE "${_rh_path}" "${_rh}")
+  endif()
+  if(NOT _rc MATCHES "function_presence_")
+    set(_reg_old [=[    functions_[address] = FunctionEntry{function, std::move(name)};]=])
+    set(_reg_new [=[    functions_[address] = FunctionEntry{function, std::move(name)};
+    const auto presence_slot = (address >> 2u) & 16383u;
+    function_presence_[presence_slot >> 5u] |= 1u << (presence_slot & 31u);]=])
+    string(FIND "${_rc}" "${_reg_old}" _reg_offset)
+    if(_reg_offset EQUAL -1)
+      message(FATAL_ERROR "Pinned runtime registration no longer matches presence-filter patch.")
+    endif()
+    string(REPLACE "${_reg_old}" "${_reg_new}" _rc "${_rc}")
+    string(REPLACE "bool Runtime::has_function(std::uint32_t address) const { return lookup_function(address) != nullptr; }" "" _rc "${_rc}")
+    string(REPLACE "bool Runtime::stopped() const noexcept { return stopped_; }" "" _rc "${_rc}")
+    file(WRITE "${_rc_path}" "${_rc}")
+  endif()
   # Interrupt-context GE callbacks must run the guest handler even when no
   # AOT function is linked. Keep the existing isolated context, stack and
   # instruction budget; dispatch HLE imports through registered trampolines.
