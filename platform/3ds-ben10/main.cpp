@@ -83,7 +83,7 @@ void __system_allocateHeaps(void) {
     // Reserve GPU/DSP contiguous memory first, before the general heap.
     for (; linear >= 2u * MiB; linear = (linear - MiB) & ~0xFFFu) {
         if (R_SUCCEEDED(svcControlMemory(&__ctru_linear_heap, 0, 0, linear,
-                MEMOP_ALLOC_LINEAR, MEMPERM_READ | MEMPERM_WRITE))) {
+                MEMOP_ALLOC_LINEAR, static_cast<MemPerm>(MEMPERM_READ | MEMPERM_WRITE)))) {
             __ctru_linear_heap_size = linear;
             break;
         }
@@ -94,7 +94,7 @@ void __system_allocateHeaps(void) {
     app &= ~0xFFFu;
     for (; app >= 8u * MiB; app -= 4u * MiB) {
         if (R_SUCCEEDED(svcControlMemory(&__ctru_heap, OS_HEAP_AREA_BEGIN, 0, app,
-                MEMOP_ALLOC, MEMPERM_READ | MEMPERM_WRITE))) {
+                MEMOP_ALLOC, static_cast<MemPerm>(MEMPERM_READ | MEMPERM_WRITE)))) {
             __ctru_heap_size = app;
             break;
         }
