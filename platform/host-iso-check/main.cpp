@@ -1,6 +1,7 @@
 // Host-only generic PSP ISO regression runner. No title-specific guest code,
 // assets or executable data are compiled into this program.
 #include "ben10_hle_modules.hpp"
+#include "psp_memory_layout.hpp"
 #include "psprecomp/elf32.hpp"
 #include "psprecomp/runtime.hpp"
 #include "p3p3ds/kernel_state.hpp"
@@ -103,6 +104,9 @@ int main(int argc,char **argv) {
         p3p3ds::KernelState kernel;
         auto rel=elf.load_and_relocate(rt.memory(),base);
         if(rel.unsupported||rel.invalid)throw std::runtime_error("invalid ELF relocations");
+        const auto layout=ben10::configure_guest_memory(kernel,elf,base);
+        std::printf("guest-memory heap=%08x..%08x stack=%08x..%08x free=%u\n",
+            layout.heap_begin,layout.heap_end,layout.stack_begin,layout.stack_end,kernel.sysmem().total_free_memory());
         auto module=elf.find_module_info(rt.memory(),base);
         if(!module)throw std::runtime_error("ELF module missing");
         auto gp=module->gp;
