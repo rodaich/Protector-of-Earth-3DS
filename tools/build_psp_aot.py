@@ -14,6 +14,7 @@ import struct
 import subprocess
 import sys
 import traceback
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "0x08804000"
@@ -126,7 +127,14 @@ def main():
             run(os.environ["PSP_MSYS_BASH"], arm_cmake, *args)
         else:
             run("cmake", *args)
-    arm = work / ("arm-" + profile + ("-msys" if arm_cmake else ""))
+    if arm_cmake:
+        # Windows-native GNU binutils can fail on long absolute object paths.
+        # Keep the ARM build tree short, independent of the long ISO hash path.
+        cache_key = hashlib.sha256((str(ROOT) + "|" + digest + "|" + profile + "|" + str(dkp)).encode("utf-8")).hexdigest()[:20]
+        arm = Path(tempfile.gettempdir()) / "pspr-arm" / cache_key
+        print("Short ARM11 build directory:", arm, flush=True)
+    else:
+        arm = work / ("arm-" + profile)
     run_arm("-S", ROOT / "platform/3ds-ben10", "-B", arm,
         "-DCMAKE_TOOLCHAIN_FILE=" + str(toolchain), "-DCMAKE_BUILD_TYPE=Release",
         "-DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON", "-DPSP_GENERIC_AOT=ON",
