@@ -3,6 +3,7 @@
 #include <3ds/ndsp/ndsp.h>
 #include <3ds/ndsp/channel.h>
 #include <3ds/services/apt.h>
+#include <3ds/allocator/mappable.h>
 
 #include "psp_ge_c3d_startup.hpp"
 #include "psp_display_presenter.hpp"
@@ -44,22 +45,65 @@ void apply_generated_patches(GuestMemory &memory);
 
 extern "C" {
 u32 __stacksize__ = 1024u * 1024u;
-// Let libctru size both heaps from the process resource limit at runtime.
-// Fixed 48 MiB + 12 MiB reservations can exceed the Homebrew Launcher
-// commit budget and trigger USERBREAK_PANIC inside __system_allocateHeaps.
-// Zero selects libctru's adaptive split, including its 96 MiB app-heap cap.
+// The single-auto-heap path in some libctru versions can request more
+// than the 96 MiB virtual application-heap window. Reserve headroom,
+// cap both arenas and retry smaller allocations before main() runs.
 u32 __ctru_heap_size = 0u;
-#ifdef PSP_GENERIC_ISO_LAUNCHER
-// Keep the general-purpose heap adaptive; reserve only the GPU/NDSP
-// linear arena. libctru assigns the entire remaining commit budget
-// to the regular heap when just the linear size is specified.
-#ifdef PSP_GENERIC_AOT_PICA200
-u32 __ctru_linear_heap_size = 12u * 1024u * 1024u;
-#else
-u32 __ctru_linear_heap_size = 8u * 1024u * 1024u;
-#endif
-#else
 u32 __ctru_linear_heap_size = 0u;
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+u32 __ctru_heap = 0;
+u32 __ctru_linear_heap = 0;
+extern char *fake_heap_start;
+extern char *fake_heap_end;
+
+void __system_allocateHeaps(void) {
+    constexpr u32 MiB = 1024u * 1024u;
+    constexpr u32 reserve = 4u * MiB;
+    constexpr u32 app_cap = 72u * MiB;
+#ifdef PSP_GENERIC_AOT_PICA200
+    constexpr u32 linear_cap = 12u * MiB;
+#else
+    constexpr u32 linear_cap = 8u * MiB;
+#endif
+    Handle limit = 0;
+    s64 maximum = 0, used = 0;
+    ResourceLimitType type = RESLIMIT_COMMIT;
+    u32 available = 40u * MiB; // conservative fallback if querying fails
+    if (R_SUCCEEDED(svcGetResourceLimit(&limit, CUR_PROCESS_HANDLE))) {
+        const Result a = svcGetResourceLimitLimitValues(&maximum, limit, &type, 1);
+        const Result b = svcGetResourceLimitCurrentValues(&used, limit, &type, 1);
+        svcCloseHandle(limit);
+        if (R_SUCCEEDED(a) && R_SUCCEEDED(b) && maximum > used)
+            available = static_cast<u32>(maximum - used) & ~0xFFFu;
+    }
+    const u32 budget = available > reserve ? available - reserve : available;
+    u32 linear = budget / 6u;
+    if (linear > linear_cap) linear = linear_cap;
+    linear &= ~0xFFFu;
+    // Reserve GPU/DSP contiguous memory first, before the general heap.
+    for (; linear >= 2u * MiB; linear = (linear - MiB) & ~0xFFFu) {
+        if (R_SUCCEEDED(svcControlMemory(&__ctru_linear_heap, 0, 0, linear,
+                MEMOP_ALLOC_LINEAR, MEMPERM_READ | MEMPERM_WRITE))) {
+            __ctru_linear_heap_size = linear;
+            break;
+        }
+    }
+    if (!__ctru_linear_heap_size) svcBreak(USERBREAK_PANIC);
+    u32 app = budget > __ctru_linear_heap_size ? budget - __ctru_linear_heap_size : 0;
+    if (app > app_cap) app = app_cap;
+    app &= ~0xFFFu;
+    for (; app >= 8u * MiB; app -= 4u * MiB) {
+        if (R_SUCCEEDED(svcControlMemory(&__ctru_heap, OS_HEAP_AREA_BEGIN, 0, app,
+                MEMOP_ALLOC, MEMPERM_READ | MEMPERM_WRITE))) {
+            __ctru_heap_size = app;
+            break;
+        }
+    }
+    if (!__ctru_heap_size) svcBreak(USERBREAK_PANIC);
+    mappableInit(OS_MAP_AREA_BEGIN, OS_MAP_AREA_END);
+    fake_heap_start = reinterpret_cast<char *>(__ctru_heap);
+    fake_heap_end = fake_heap_start + __ctru_heap_size;
+}
 #endif
 }
 
