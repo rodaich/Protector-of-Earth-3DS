@@ -11,7 +11,7 @@ shift 2
 [[ -f "$dkp/devkitARM/bin/arm-none-eabi-gcc.exe" && -f "$dkp/cmake/3DS.cmake" ]] || { echo "Install official devkitPro with 3DS Development." >&2; exit 2; }
 [[ -f "$iso" ]] || { echo "ISO not found." >&2; exit 2; }
 if [[ "$PWD" == *" "* || "$dkp" == *" "* ]]; then echo "Use source and devkitPro paths without spaces." >&2; exit 2; fi
-pkgs=(git make curl tar xz patch diffutils mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-7zip)
+pkgs=(git make cmake ninja curl tar xz patch diffutils mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-7zip)
 if ! pacman -Q "${pkgs[@]}" >/dev/null 2>&1; then
     echo "Preparing MSYS2 host packages; first setup may require restarting this builder."
     # MSYS2 does not support partial updates.
@@ -41,5 +41,9 @@ if [[ ! -s build/windows-avcodec/lib/libavcodec.a || ! -s build/windows-avcodec/
 fi
 # CMake and Python are native Windows executables; use Windows-style paths.
 export DEVKITPRO="$(cygpath -m "$dkp")" DEVKITARM="$(cygpath -m "$dkp/devkitARM")"
+# The Windows-native host CMake is required for host tools; devkitPro requires
+# the MSYS CMake for cross compilation. Keep the two environments separate.
+export PSP_ARM_CMAKE_WRAPPER="$(cygpath -m "$PWD/tools/build_arm_msys_cmake.sh")"
+export PSP_MSYS_BASH="$(cygpath -m /usr/bin/bash.exe)"
 # Avoid an inherited CMake generator from a former Windows/Docker checkout.
 python tools/build_psp_aot.py "$(cygpath -m "$iso")" --out build/psp-aot-local --devkitpro "$DEVKITPRO" --7z "$(cygpath -m "$sevenzip")" --ffmpeg-prefix "$(cygpath -m "$PWD/build/windows-avcodec")" "${args[@]}" </dev/null
