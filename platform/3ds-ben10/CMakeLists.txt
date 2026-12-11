@@ -63,6 +63,7 @@ include("${BEN10_ROOT}/cmake/apply_psp_thread_lifecycle_patch.cmake")
 include("${BEN10_ROOT}/cmake/apply_psp_io_safety_patch.cmake")
 include("${BEN10_ROOT}/cmake/apply_psp_iso_bounds_patch.cmake")
 if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
+  include("${BEN10_ROOT}/cmake/apply_psp_mpeg_decoder_patch.cmake")
   # Bound the decoded instruction cache on memory-constrained systems.
   # Consecutive PCs occupy distinct slots; both branch and delay slot remain valid.
   # Every fetch still verifies the actual guest word (self-modifying code).
@@ -487,6 +488,19 @@ target_include_directories(ben10_hle PUBLIC
 target_link_libraries(ben10_hle PUBLIC ben10_psp_core ben10_ge_cpu)
 if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
   target_compile_definitions(ben10_hle PRIVATE PSP_GRAPHICS_LOW_MEMORY=1)
+endif()
+set(PSP_FFMPEG_PREFIX "" CACHE PATH "Optional local ARM11 static FFmpeg prefix")
+if(PSP_FFMPEG_PREFIX)
+  foreach(_required include/libavcodec/avcodec.h lib/libavcodec.a lib/libavutil.a)
+    if(NOT EXISTS "${PSP_FFMPEG_PREFIX}/${_required}")
+      message(FATAL_ERROR "Incomplete FFmpeg prefix: missing ${_required}")
+    endif()
+  endforeach()
+  target_sources(ben10_hle PRIVATE "${BEN10_ROOT}/runtime/ben10/psp_avc_decoder.cpp")
+  target_compile_definitions(ben10_hle PRIVATE PSP_HAVE_AVCODEC=1)
+  target_include_directories(ben10_hle PRIVATE "${PSP_FFMPEG_PREFIX}/include")
+  target_link_libraries(ben10_hle PUBLIC "${PSP_FFMPEG_PREFIX}/lib/libavcodec.a"
+    "${PSP_FFMPEG_PREFIX}/lib/libavutil.a" m)
 endif()
 
 ctr_add_shader_library(ben10_ge_shader "${BEN10_ROOT}/3ds-test/source/poe_ge.v.pica"
