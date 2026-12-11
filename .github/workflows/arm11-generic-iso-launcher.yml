@@ -69,15 +69,17 @@ jobs:
           mkdir -p evidence azahar-config
           export LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb
           export XDG_DATA_HOME="$PWD/azahar-data" XDG_CONFIG_HOME="$PWD/azahar-config"
-          timeout --kill-after=5s 570s xvfb-run -a -s '-screen 0 1280x800x24' bash <<'AZAHAR'
+          timeout --kill-after=5s 445s xvfb-run -a -s '-screen 0 1280x800x24' bash <<'AZAHAR'
           set -eu
           "$PWD/squashfs-root/AppRun" "$PWD/fixture/psp-iso-launcher.3dsx" > evidence/console.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; sleep 1; kill -KILL "$pid" 2>/dev/null || true; rm -f /tmp/guest-screen.png /tmp/guest-crop.png /tmp/guest-ocr.txt' EXIT
           report="$XDG_DATA_HOME/azahar-emu/sdmc/3ds/psp-iso/boot-report.txt"
           start_key=m
+          cross_key=a
           menu_seen=0
-          for n in $(seq 1 520); do
+          continue_seen=0
+          for n in $(seq 1 390); do
             if [ -f "$report" ] && grep -Eq "^stage=(boot-error|runtime-stopped)$" "$report"; then break; fi
             if ! kill -0 "$pid" 2>/dev/null; then break; fi
             if [ "$n" -ge 30 ] && [ $((n % 30)) -eq 0 ]; then
@@ -94,23 +96,26 @@ jobs:
           PY
                 timeout 8s tesseract /tmp/guest-crop.png /tmp/guest-ocr --psm 11 2>/dev/null || true
                 if [ -f /tmp/guest-ocr.txt ]; then
-                  matches="$(grep -Eio 'press start|new game|load game|continue|options|main menu|start game' /tmp/guest-ocr.txt | sort -fu | paste -sd, - || true)"
+                  matches="$(grep -Eio 'press start|new game|load game|continue|options|main menu|start game|play game|story mode|extras|settings|credits' /tmp/guest-ocr.txt | sort -fu | paste -sd, - || true)"
                   echo "menu_text=$matches" | tee -a evidence/menu-progress.txt
-                  if grep -Eiq 'new game|load game|start game' /tmp/guest-ocr.txt && grep -Eiq 'options|continue|load game|main menu' /tmp/guest-ocr.txt; then
+                  if grep -Eiq 'continue|press (x|cross)' /tmp/guest-ocr.txt; then continue_seen=1; else continue_seen=0; fi
+                  if grep -Eiq 'new game|load game|start game|play game|story mode' /tmp/guest-ocr.txt && grep -Eiq 'options|continue|load game|main menu|extras|settings|credits' /tmp/guest-ocr.txt; then
                     menu_seen=1
                     echo "menu_candidate=1" | tee -a evidence/menu-progress.txt
                     break
                   fi
                 fi
               fi
-              if [ "$n" -ge 90 ] && [ $((n % 90)) -eq 0 ]; then
+              if [ "$continue_seen" -eq 1 ] || { [ "$n" -ge 90 ] && [ $((n % 90)) -eq 0 ]; }; then
                 win="$(xdotool search --onlyvisible --name 'Azahar' 2>/dev/null | tail -1 || true)"
                 if [ -n "$win" ]; then
                   xdotool windowfocus "$win" || true
-                  xdotool keydown "$start_key" || true
+                  key="$start_key"
+                  [ "$continue_seen" -eq 0 ] || key="$cross_key"
+                  xdotool keydown "$key" || true
                   sleep 4
-                  xdotool keyup "$start_key" || true
-                  echo "start_key_pulse=$n" | tee -a evidence/menu-progress.txt
+                  xdotool keyup "$key" || true
+                  echo "input_key=$key sample_seconds=$n" | tee -a evidence/menu-progress.txt
                 fi
               fi
             fi
