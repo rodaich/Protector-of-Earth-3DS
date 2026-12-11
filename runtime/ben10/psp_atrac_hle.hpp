@@ -20,7 +20,7 @@ namespace atrac_detail {
 constexpr uint32_t bad_id=0x80630005u, bad_data=0x80630008u,
     unknown_format=0x80630006u, no_id=0x80630003u, finished=0x80630024u;
 struct Track {
-    uint32_t data{}, bytes{}, cursor{}, block{}, channels{}, rate{}, samples{}, bitrate{};
+    uint32_t data{}, bytes{}, cursor{}, block{}, channels{}, rate{}, samples{}, bitrate{}, buffer{}, buffer_size{}, data_offset{};
     int loops{};
     uint32_t end_sample{}, loop_start=uint32_t(-1), loop_end=uint32_t(-1);
     unsigned decoded_frames{};
@@ -79,7 +79,7 @@ inline std::unique_ptr<Track> open(psprecomp::GuestMemory &m,uint32_t addr,uint3
         }
     }
     if(avcodec_open2(t->codec,decoder,nullptr)<0)return {};
-    t->data=addr+dataoff;t->bytes=datalen;
+    t->data=addr+dataoff;t->bytes=datalen;t->buffer=addr;t->buffer_size=size;t->data_offset=dataoff;
     const auto total=uint32_t(std::min<uint64_t>(uint64_t(datalen/t->block)*t->samples,0xffffffffu));
     t->end_sample=fact&&fact<=total?fact:total;
     if(loopstart<loopend&&loopend<t->end_sample){t->loop_start=loopstart;t->loop_end=loopend;}
@@ -163,6 +163,35 @@ inline void register_psp_atrac_hle(psprecomp::Runtime &runtime){
         auto *t=track(ctx.gpr[4]);if(!t){ctx.set_gpr(2,bad_id);return;}
         auto &m=rt.memory();ctx.set_gpr(2,store(m,ctx.gpr[5],t->end_sample)&&store(m,ctx.gpr[6],t->loop_start)&&store(m,ctx.gpr[7],t->loop_end)?0:bad_data);
     });
+    runtime.register_hle("sceAtrac3plus",0xFAA4F89Bu,[track](auto &rt,auto &ctx){
+        auto *t=track(ctx.gpr[4]);if(!t){ctx.set_gpr(2,bad_id);return;}
+        auto &m=rt.memory();ctx.set_gpr(2,store(m,ctx.gpr[5],uint32_t(t->loops))&&
+            store(m,ctx.gpr[6],t->loop_start!=uint32_t(-1))?0:bad_data);
+    });
+    query(0xE88F759Bu,[](Track &){return 0u;});
+    runtime.register_hle("sceAtrac3plus",0x5D268707u,[track](auto &rt,auto &ctx){
+        auto *t=track(ctx.gpr[4]);if(!t){ctx.set_gpr(2,bad_id);return;}
+        auto &m=rt.memory();ctx.set_gpr(2,store(m,ctx.gpr[5],t->buffer)&&
+            store(m,ctx.gpr[6],0)&&store(m,ctx.gpr[7],t->buffer_size)?0:bad_data);
+    });
+    runtime.register_hle("sceAtrac3plus",0x7DB31251u,[track](auto &,auto &ctx){
+        ctx.set_gpr(2,track(ctx.gpr[4])?0x80630009u:bad_id);
+    });
+    runtime.register_hle("sceAtrac3plus",0x644E5607u,[track](auto &,auto &ctx){
+        auto *t=track(ctx.gpr[4]);if(!t){ctx.set_gpr(2,bad_id);return;}
+        if(ctx.gpr[5]>=t->end_sample){ctx.set_gpr(2,0x80630015u);return;}
+        t->cursor=(ctx.gpr[5]/t->samples)*t->block;
+        avcodec_flush_buffers(t->codec);ctx.set_gpr(2,0);
+    });
+    for(const uint32_t nid:{0x2DD3E298u,0xCA3CA3D2u})
+        runtime.register_hle("sceAtrac3plus",nid,[track](auto &rt,auto &ctx){
+            auto *t=track(ctx.gpr[4]);if(!t){ctx.set_gpr(2,bad_id);return;}
+            if(ctx.gpr[5]>=t->end_sample){ctx.set_gpr(2,0x80630015u);return;}
+            auto &m=rt.memory();const auto a=ctx.gpr[6];
+            if(!a||!m.contains(a,32)){ctx.set_gpr(2,bad_data);return;}
+            m.zero(a,32);m.store32(a,t->buffer);m.store32(a+12,t->buffer_size);
+            ctx.set_gpr(2,0);
+        });
     runtime.register_hle("sceAtrac3plus",0x6A8C3CD5u,[track](auto &rt,auto &ctx){
         auto *t=track(ctx.gpr[4]);if(!t){ctx.set_gpr(2,bad_id);return;}
         auto &m=rt.memory();const auto sp=ctx.gpr[29];
