@@ -1,9 +1,10 @@
-name: PSP Recomp Windows GUI builder
+name: PSP Recomp native Windows GUI without Docker
 on:
   push:
-    branches: [performance/psp-recomp-windows-builder]
+    branches: [performance/psp-recomp-windows-nodocker]
     paths:
       - 'tools/windows-builder/**'
+      - 'tools/build_new3ds_windows.sh'
       - '.github/workflows/windows-recomp-builder.yml'
   workflow_dispatch:
 permissions:
@@ -14,6 +15,9 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+      - name: Verify native build script syntax on Windows
+        shell: bash
+        run: bash -n tools/build_new3ds_windows.sh
       - name: Compile standalone Windows Forms executable
         shell: powershell
         run: |
@@ -22,10 +26,10 @@ jobs:
           $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
           if (!(Test-Path $csc)) { throw 'Windows .NET Framework compiler not installed' }
           $src = (Resolve-Path "tools\\windows-builder\\Program.cs").Path
-          $out = Join-Path (Resolve-Path dist).Path "PSPRecompBuilder.exe"
+          $out = Join-Path (Resolve-Path dist).Path "PSPRecompBuilder-NoDocker.exe"
           & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/out:$out" "$src"
           if ($LASTEXITCODE -ne 0) { throw "C# compiler failed: $LASTEXITCODE" }
-          if (!(Test-Path dist/PSPRecompBuilder.exe)) { throw 'No executable' }
+          if (!(Test-Path dist/PSPRecompBuilder-NoDocker.exe)) { throw 'No executable' }
           Get-FileHash dist/PSPRecompBuilder.exe -Algorithm SHA256 | Format-List | Out-File dist/SHA256.txt -Encoding utf8
       - name: Smoke test GUI startup on Windows
         shell: powershell
@@ -38,7 +42,7 @@ jobs:
           Write-Host 'WinForms executable opened and remained running.'
       - uses: actions/upload-artifact@v4
         with:
-          name: PSPRecompBuilder-Windows-x64
+          name: PSPRecompBuilder-NoDocker-Windows-x64
           path: dist/
           if-no-files-found: error
           retention-days: 30
