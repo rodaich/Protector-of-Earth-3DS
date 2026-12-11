@@ -56,6 +56,7 @@ struct ExtraHleState {
     SubInterruptTable sub_interrupts{};
     std::uint64_t display_boundary{};
     bool pending_clock_vblank{};
+    std::uint64_t ge_pixels{}, ge_vertices{}, ge_prims{};
     std::uint32_t impose_language_mode{1u};
     std::uint32_t impose_button_mode{1u};
     std::array<bool, 0x700> utility_modules_loaded{};
@@ -246,6 +247,33 @@ void register_extra_psp_hle_services(psprecomp::Runtime &runtime, p3p3ds::Kernel
             };
             dispatch_vblank_callbacks(rt, kernel, ctx, pending, 0u, finish_wait);
         });
+
+    // A software GE may finish before the guest reaches DrawSync, but the
+    // real PSP has an asynchronous GPU and a mode-0 synchronization can
+    // yield the calling thread. Charge a bounded virtual GE duration based
+    // on completed raster/vertex work, not wall-clock host speed.
+    for (const bool all : {false,true}) {
+        runtime.register_hle("sceGe_user", all ? 0xB287BD61u : 0x03444EB4u,
+            [&kernel,state,all](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+                const auto mode=static_cast<std::int32_t>(ctx.gpr[all?4:5]);
+                const auto result=kernel.ge().sync(rt,all?0:static_cast<std::int32_t>(ctx.gpr[4]),mode,all);
+                ctx.set_gpr(2,static_cast<std::uint32_t>(result));
+                if (rt.stopped() || mode!=0 || result!=0) return;
+                const auto &stats=kernel.ge().renderer().stats();
+                const auto delta=[](std::uint64_t now,std::uint64_t before) { return now>=before ? now-before : now; };
+                const auto pixels=delta(stats.pixels,state->ge_pixels);
+                const auto vertices=delta(stats.vertices,state->ge_vertices);
+                const auto prims=delta(stats.prims,state->ge_prims);
+                state->ge_pixels=stats.pixels; state->ge_vertices=stats.vertices; state->ge_prims=stats.prims;
+                if (!kernel.interrupts_enabled() || (!pixels && !vertices && !prims)) return;
+                // Conservative estimate: GE nominally runs at up to 166 MHz.
+                // Bound per-sync timing to avoid malformed lists causing
+                // multi-second guest stalls; polling mode remains nonblocking.
+                const auto micros=std::min<std::uint64_t>(16683u,
+                    1u + pixels/166u + vertices/16u + prims*2u);
+                kernel.threads().delay_current(rt,ctx,static_cast<std::uint32_t>(micros),false);
+            });
+    }
 
     runtime.register_hle("InterruptManager", 0xCA04A2B9u,
         [state](psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
