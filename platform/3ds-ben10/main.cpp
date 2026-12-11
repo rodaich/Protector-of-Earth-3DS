@@ -1080,7 +1080,11 @@ int main() {
                 detail += " heap_capacity=" + std::to_string(__ctru_heap_size) +
                     " heap_used=" + std::to_string(heap.uordblks) +
                     " heap_free=" + std::to_string(heap.fordblks) +
-                    " linear_free=" + std::to_string(linearSpaceFree());
+                    " linear_free=" + std::to_string(linearSpaceFree()) +
+                    " audio_ready=" + std::to_string(audio_ready?1:0) +
+                    " audio_enqueue=" + std::to_string(audio_output.enqueue_calls()) +
+                    " audio_pcm_frames=" + std::to_string(audio_output.submitted_frames()) +
+                    " audio_dropped_frames=" + std::to_string(audio_output.dropped_frames());
                 write_boot_report("guest-vblank", detail.c_str());
             }
 #endif
@@ -1236,3 +1240,4 @@ int main() {
     gfxExit();
     return 0;
 }
+
