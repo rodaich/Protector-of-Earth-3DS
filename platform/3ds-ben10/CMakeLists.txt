@@ -57,6 +57,35 @@ endif()
 include("${BEN10_ROOT}/cmake/apply_psp_thread_lifecycle_patch.cmake")
 include("${BEN10_ROOT}/cmake/apply_psp_io_safety_patch.cmake")
 include("${BEN10_ROOT}/cmake/apply_psp_iso_bounds_patch.cmake")
+if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
+  # Interrupt-context GE callbacks must run the guest handler even when no
+  # AOT function is linked. Keep the existing isolated context, stack and
+  # instruction budget; dispatch HLE imports through registered trampolines.
+  set(_ge_src "${BEN10_P3P3DS_ROOT}/core/src/hle/ge.cpp")
+  file(READ "${_ge_src}" _ge_code)
+  if(NOT _ge_code MATCHES "Interpreter isolated_callback_interpreter")
+    set(_ge_anchor [=[    while (callback_ctx.pc!=0x20 && !rt.stopped() && budget--) {
+        const auto pc=callback_ctx.pc;
+        if (!rt.invoke_isolated_aot(pc,callback_ctx)) {]=])
+    set(_ge_replacement [=[    p3p3ds::Interpreter isolated_callback_interpreter;
+    while (callback_ctx.pc!=0x20 && !rt.stopped() && budget--) {
+        const auto pc=callback_ctx.pc;
+        if (!rt.invoke_isolated_aot(pc,callback_ctx)) {
+            // Step one guest instruction (including a MIPS delay slot)
+            // and let the outer loop dispatch any HLE import or return.
+            if ((pc & 3u) == 0u && rt.memory().contains(pc,4u)) {
+                isolated_callback_interpreter.step(rt, callback_ctx);
+                continue;
+            }]=])
+    string(FIND "${_ge_code}" "${_ge_anchor}" _ge_anchor_offset)
+    if(_ge_anchor_offset EQUAL -1)
+      message(FATAL_ERROR "Pinned GE callback source no longer matches interpreter compatibility patch.")
+    endif()
+    string(REPLACE "${_ge_anchor}" "${_ge_replacement}" _ge_code "${_ge_code}")
+    string(PREPEND _ge_code "#include \"p3p3ds/interpreter.hpp\"\n")
+    file(WRITE "${_ge_src}" "${_ge_code}")
+  endif()
+endif()
 include("${BEN10_P3P3DS_ROOT}/cmake/p3p3ds_sources.cmake")
 set(BEN10_CORE_SOURCES ${P3P3DS_CORE_SOURCES})
 list(REMOVE_ITEM BEN10_CORE_SOURCES
