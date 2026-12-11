@@ -351,10 +351,9 @@ void install_psp_ge_hle_renderer(p3p3ds::KernelState &kernel,
     PoeGePipelineTriangleFn sink, void *sink_user,
     PspGeHleStateCallback state_callback, void *state_user,
     p3p3ds::ge::WorkerHooks worker_hooks) {
-    if (!sink) {
-        hle_checkpoint("hle-ge-renderer-no-sink", "GE renderer install skipped because triangle sink is null.");
-        return;
-    }
+    // A null native triangle sink intentionally selects the bounded
+    // software GE path. It still renders every original draw into EDRAM.
+    if (!sink) hle_checkpoint("hle-ge-software-scanout", "Using guest VRAM software GE output without duplicate native geometry.");
     hle_checkpoint("hle-ge-renderer-cpu-constructing", "Constructing PSP GE CPU renderer.");
     auto cpu_renderer=std::make_unique<PspGeHleRenderer>(
         sink, sink_user, state_callback, state_user);
