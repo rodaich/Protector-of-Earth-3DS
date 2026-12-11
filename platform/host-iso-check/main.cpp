@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -133,6 +134,9 @@ int main(int argc,char **argv) {
         kernel.threads().set_import_stubs(std::move(stubs));
         auto input=std::make_shared<scripted_pad>();
         kernel.input().source=input;
+        if(const char *script=std::getenv("PSP_TEST_INPUT_SCRIPT")){
+            kernel.input().source=std::make_shared<p3p3ds::input::InputScript>(p3p3ds::input::InputScript::parse(script));
+        }
         ben10::register_psp_hle_modules(rt,kernel,nullptr,nullptr,nullptr,nullptr,{});
         p3p3ds::Interpreter interp;
         p3p3ds::install_interpreter_fallback(&interp);
@@ -141,12 +145,19 @@ int main(int argc,char **argv) {
         kernel.display().on_vblank=[&](const p3p3ds::hle::DisplayFramebufInfo &f) {
             ++frames;
             calls_since_frame=0;counts.clear();
-            input->pad.buttons=(frames>=240 && frames%120<10)?p3p3ds::input::button::Cross:0u;
+            // Default compatibility probe: confirmation pulses followed by
+            // alternating Start/confirm events; no modifications to guest code.
+            input->pad.buttons=0;
+            if(frames>=240 && frames%120<10)
+                input->pad.buttons=(frames>=1560 && (frames/120)%2)?p3p3ds::input::button::Start:p3p3ds::input::button::Cross;
+            if(frames>=2400 && frames%240<60){
+                input->pad.analog_x=200;input->pad.buttons|=p3p3ds::input::button::Square;
+            }else input->pad.analog_x=128;
             if(frames==1 || frames%60==0){
                 std::cout<<"vblank="<<frames<<" instructions="<<interp.executed()<<" primitives="<<kernel.ge().renderer().stats().prims<<std::endl;
                 capture(rt.memory(),f,output/("frame-"+std::to_string(frames)+".ppm"));
             }
-            if(frames>=2400 || std::chrono::steady_clock::now()-started>std::chrono::seconds(180)){
+            if(frames>=4800 || std::chrono::steady_clock::now()-started>std::chrono::seconds(180)){
                 rt.stop("host regression limit");
                 throw FrontierHalt{};
             }
