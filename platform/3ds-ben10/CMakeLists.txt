@@ -9,6 +9,7 @@ get_filename_component(BEN10_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 include("${BEN10_ROOT}/cmake/apply_psprecomp_code_section_patch.cmake")
 include("${BEN10_ROOT}/cmake/apply_psprecomp_break_patch.cmake")
 include("${BEN10_ROOT}/cmake/apply_psprecomp_module_info_gp_patch.cmake")
+option(PSP_BUILD_GENERIC_ISO_LAUNCHER "Build standalone ISO interpreter without generated guest code" OFF)
 set(BEN10_AOT_DIR "" CACHE PATH "Directory containing PSPRecomp generated_registry.cpp and generated_unit_*.cpp")
 option(BEN10_ALLOW_EMPTY_AOT_FOR_CI "Compile-check the runner with an empty generated AOT registry (never a game build)" OFF)
 set(BEN10_ISO_PATH "" CACHE FILEPATH "User-owned ULUS10307 ISO (used only as build provenance)")
@@ -19,7 +20,7 @@ if(BEN10_EXPECTED_BOOT_SHA256)
      NOT BEN10_EXPECTED_BOOT_SHA256 MATCHES "^[0-9a-fA-F]+$")
     message(FATAL_ERROR "BEN10_EXPECTED_BOOT_SHA256 must be exactly 64 hexadecimal characters")
   endif()
-elseif(NOT BEN10_ALLOW_EMPTY_AOT_FOR_CI)
+elseif(NOT BEN10_ALLOW_EMPTY_AOT_FOR_CI AND NOT PSP_BUILD_GENERIC_ISO_LAUNCHER)
   message(FATAL_ERROR
     "A game 3DSX requires BEN10_EXPECTED_BOOT_SHA256 from the exact BOOT.BIN used for AOT. "
     "Only the explicitly empty CI compile-check may omit it.")
@@ -29,6 +30,7 @@ set(BEN10_AOT_OPT "-Os -fno-gcse -fno-schedule-insns -fno-schedule-insns2" CACHE
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+if(NOT PSP_BUILD_GENERIC_ISO_LAUNCHER)
 if(NOT BEN10_AOT_DIR OR NOT EXISTS "${BEN10_AOT_DIR}/generated_registry.cpp" OR
    NOT EXISTS "${BEN10_AOT_DIR}/generated_units.hpp")
   message(FATAL_ERROR "Missing generated AOT. Run the Windows Builder first and set BEN10_AOT_DIR.")
@@ -46,6 +48,7 @@ if(NOT BEN10_EXPECTED_BOOT_SHA256 AND BEN10_AOT_SOURCES)
     "Refusing to produce a 3DSX that can run against an unrelated ISO.")
 endif()
 list(APPEND BEN10_AOT_SOURCES "${BEN10_AOT_DIR}/generated_registry.cpp")
+endif()
 
 set(BEN10_P3P3DS_ROOT "${BEN10_ROOT}/third_party/P3P3DS")
 if(NOT EXISTS "${BEN10_P3P3DS_ROOT}/cmake/p3p3ds_sources.cmake")
@@ -115,6 +118,19 @@ ctr_add_shader_library(ben10_ge_shader "${BEN10_ROOT}/3ds-test/source/poe_ge.v.p
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/poe_ge.shbin")
 dkp_add_embedded_binary_library(ben10_ge_shader_bin ben10_ge_shader)
 
+if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
+  add_executable(psp_iso_launcher
+    main.cpp
+    "${BEN10_ROOT}/3ds-test/source/poe_ge_citro3d.c"
+    "${BEN10_ROOT}/3ds-test/source/psp_ge_c3d_hle_callback.cpp")
+  target_compile_definitions(psp_iso_launcher PRIVATE PSP_GENERIC_ISO_LAUNCHER=1)
+  target_include_directories(psp_iso_launcher PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(psp_iso_launcher PRIVATE
+    ben10_hle ben10_psp_core ben10_ge_cpu ben10_ge_shader_bin citro3d ctru m)
+  ctr_generate_smdh(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/psp-iso-launcher.smdh"
+    NAME "PSP ISO Launcher" DESCRIPTION "Allegrex interpreter for user-supplied PSP ISO" AUTHOR "PSP runtime contributors")
+  ctr_create_3dsx(psp_iso_launcher SMDH "${CMAKE_CURRENT_BINARY_DIR}/psp-iso-launcher.smdh" OUTPUT "psp-iso-launcher.3dsx")
+else()
 add_executable(ben10_native
   main.cpp
   "${BEN10_ROOT}/3ds-test/source/poe_ge_citro3d.c"
@@ -196,6 +212,8 @@ if(BEN10_MAKEROM AND EXISTS "${BEN10_RSF_FILE}")
 else()
   message(STATUS "CIA target unavailable: Project_CTR makerom was not found. Install makerom and reconfigure.")
 endif()
+
+endif() # PSP_BUILD_GENERIC_ISO_LAUNCHER
 
 # Rebuild trigger: resolve SceModuleInfo from PRX PT_LOAD p_paddr and validate post-relocation GP.
 
