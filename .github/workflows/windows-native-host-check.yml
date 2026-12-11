@@ -1,0 +1,45 @@
+name: Windows native host CMake check
+on:
+  push:
+    branches: [performance/psp-recomp-windows-nodocker]
+    paths:
+      - '.github/workflows/windows-native-host-check.yml'
+      - 'tools/build_psp_aot.py'
+      - 'tools/build_new3ds_windows.sh'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host-check:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-python
+      - name: Reproduce the native CMake host-build path
+        shell: msys2 {0}
+        run: |
+          set -euxo pipefail
+          export CMAKE_GENERATOR=Ninja
+          export CC=gcc CXX=g++
+          python -c 'import sys; from pathlib import Path; sys.path.insert(0, "tools"); from build_psp_aot import run, ROOT; out=ROOT/"build"/"host-ci"; run("cmake", "-S", ROOT, "-B", out, "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_TESTING=OFF", "-DBEN10_BUILD_REUSABLE_PSP_HLE=OFF", "-DBEN10_BUILD_PSPRECOMP_TESTS=OFF"); run("cmake", "--build", out, "--config", "Release", "--target", "psp_recomp", "--parallel", 2)'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-host-diagnostics
+          path: |
+            build/host-ci/CMakeCache.txt
+            build/host-ci/CMakeFiles/CMakeConfigureLog.yaml
+          if-no-files-found: ignore
