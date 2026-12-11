@@ -887,7 +887,9 @@ int main() {
 #endif
         const std::uint32_t entry = elf.runtime_entry(kLoadBase);
 
+        write_boot_report("runtime-create-start", "Allocating PSP runtime and guest memory.");
         psprecomp::Runtime runtime;
+        write_boot_report("runtime-create-complete", "PSP runtime allocated.");
         // Keep verbose per-display-list GE console output opt-in. On hardware,
         // printing every enqueue/callback floods the lower screen and stalls
         // the ARM11 frame loop. Bounded runtime events remain available below.
@@ -899,9 +901,15 @@ int main() {
         runtime.event_type_limits["unsupported_instruction"] = 64u;
         runtime.event_type_limits["stop"] = 8u;
         runtime.event_type_limits["guest_transfer"] = 0u;
+        write_boot_report("kernel-create-start", "Initializing emulated kernel services.");
         p3p3ds::KernelState kernel;
+        write_boot_report("kernel-create-complete", "Emulated kernel services initialized.");
         NdspAudioOutput audio_output;
+        std::printf("[BOOT] Starting NDSP audio...\n");
+        write_boot_report("ndsp-init-start", "Initializing native DSP audio output.");
         const bool audio_ready = audio_output.initialize();
+        write_boot_report("ndsp-init-complete", audio_ready ? "DSP ready" : "DSP unavailable; continuing silently");
+        std::printf("[BOOT] NDSP returned. Loading guest image...\n");
         if (audio_ready) {
             kernel.audio().set_sink([&audio_output](unsigned channel, std::uint64_t start_us,
                 const std::vector<std::int16_t> &pcm) {
@@ -910,7 +918,9 @@ int main() {
         } else {
             std::printf("WARNING: NDSP audio initialization failed; continuing without PCM output.\n");
         }
+        write_boot_report("relocate-start", "Loading ELF segments and applying relocations.");
         const auto relocation = elf.load_and_relocate(runtime.memory(), kLoadBase);
+        write_boot_report("relocate-complete", "ELF load and relocation returned.");
         if (
 #ifndef PSP_GENERIC_ISO_LAUNCHER
             relocation.total == 0u ||
@@ -1027,8 +1037,10 @@ int main() {
         runtime.cpu().gpr[31] = kThreadReturn;
 
 #if !defined(PSP_GENERIC_ISO_LAUNCHER) || defined(PSP_GENERIC_AOT)
+        write_boot_report("aot-register-start", "Applying generated patches and registering AOT functions.");
         psprecomp::apply_generated_patches(runtime.memory());
         psprecomp::register_generated_functions(runtime);
+        write_boot_report("aot-register-complete", "Generated function registration returned.");
         if (runtime.function_count() == 0u)
             throw std::runtime_error("No AOT functions were linked into the 3DS executable.");
 #endif
