@@ -7,9 +7,9 @@
 namespace ben10 {
 #ifdef PSP_GENERIC_ISO_LAUNCHER
 namespace {
-constexpr std::size_t kMaxQueuedGpuVertices = 32768;
-constexpr std::size_t kMaxQueuedGpuBatches = 256;
-constexpr std::size_t kMaxQueuedGpuTextureBytes = 8u << 20;
+constexpr std::size_t kMaxQueuedGpuVertices = 16384;
+constexpr std::size_t kMaxQueuedGpuBatches = 128;
+constexpr std::size_t kMaxQueuedGpuTextureBytes = 3u << 20;
 void fall_back_to_guest_scanout(PspGeC3DStartupContext &context) {
     // Do not render a partial native frame. SoftwareRenderer has already
     // processed each draw into guest VRAM before invoking these callbacks.
