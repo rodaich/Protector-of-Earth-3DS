@@ -47,7 +47,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p evidence
-          timeout --kill-after=5s 240s build/host-iso/generic-iso-check fixture/input.iso evidence 2>&1 | tee evidence/host-log.txt || true
+          timeout --kill-after=5s 40s build/host-iso/generic-iso-check fixture/input.iso evidence 2>&1 | tee evidence/host-log.txt || true
           for f in evidence/frame-*.ppm; do
             [ -f "$f" ] || continue
             convert "$f" "${f%.ppm}.png"
