@@ -25,11 +25,33 @@ namespace {
 using namespace psprecomp;
 constexpr std::uint32_t base=0x08804000u, stack=0x09FFFF00u;
 std::map<std::uint32_t,std::pair<std::string,std::uint32_t>> imports;
+std::uint64_t calls_since_frame=0;
+struct ImportSample { const std::string *library; std::uint32_t nid,pc,ra,a0,a1,a2,a3,result; };
+ImportSample recent[32]{};
+std::map<std::pair<std::string,std::uint32_t>,std::uint64_t> counts;
 void invoke(Runtime &rt, AllegrexContext &ctx) {
     const auto &binding=imports.at(ctx.pc);
     const auto token=capture_runtime_execution_context();
     const auto pc=ctx.pc, ra=ctx.gpr[31];
+    ImportSample sample{&binding.first,binding.second,pc,ra,ctx.gpr[4],ctx.gpr[5],ctx.gpr[6],ctx.gpr[7],0};
     rt.invoke_import(binding.first,binding.second,ctx);
+    sample.result=ctx.gpr[2];
+    recent[calls_since_frame%32]=sample;
+    ++calls_since_frame;
+    ++counts[binding];
+    if(calls_since_frame==4096 || calls_since_frame%32768==0){
+        std::vector<std::pair<std::uint64_t,std::pair<std::string,std::uint32_t>>> top;
+        for(auto &entry:counts)top.emplace_back(entry.second,entry.first);
+        std::sort(top.rbegin(),top.rend());
+        std::cout<<"import-stall calls="<<calls_since_frame<<std::endl;
+        for(size_t i=0;i<std::min<size_t>(top.size(),12);++i)
+            std::printf("import-top %llu %s %08x\n",(unsigned long long)top[i].first,top[i].second.first.c_str(),top[i].second.second);
+        for(size_t i=0;i<32;++i){
+            const auto &x=recent[(calls_since_frame+i)%32];
+            if(x.library)std::printf("import-recent %s %08x pc=%08x ra=%08x args=%08x,%08x,%08x,%08x out=%08x\n",x.library->c_str(),x.nid,x.pc,x.ra,x.a0,x.a1,x.a2,x.a3,x.result);
+        }
+        std::fflush(stdout);
+    }
     if(!rt.stopped() && runtime_execution_context_matches(token) && ctx.pc==pc) ctx.pc=ra;
 }
 struct scripted_pad final:p3p3ds::input::InputSource {
@@ -114,6 +136,7 @@ int main(int argc,char **argv) {
         const auto started=std::chrono::steady_clock::now();
         kernel.display().on_vblank=[&](const p3p3ds::hle::DisplayFramebufInfo &f) {
             ++frames;
+            calls_since_frame=0;counts.clear();
             input->pad.buttons=(frames>=240 && frames%120<10)?p3p3ds::input::button::Cross:0u;
             if(frames==1 || frames%60==0){
                 std::cout<<"vblank="<<frames<<" instructions="<<interp.executed()<<" primitives="<<kernel.ge().renderer().stats().prims<<std::endl;
