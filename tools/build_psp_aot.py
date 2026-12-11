@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Generic local PSP ISO -> ARM11 AOT homebrew builder.
+
+Requires Python 3.10+, CMake, host C++ compiler, 7-Zip, devkitPro 3ds-dev.
+No commercial executable, translated code, ISO or assets are shipped.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+BASE = "0x08804000"
+BOOT_PATHS = ("PSP_GAME/SYSDIR/BOOT.BIN", "PSP_GAME/SYSDIR/EBOOT.BIN")
+MAX_ELF = 64 * 1024 * 1024
+
+
+def run(*args):
+    cmd = [str(a) for a in args]
+    print("+", subprocess.list2cmdline(cmd), flush=True)
+    subprocess.run(cmd, check=True)
+
+
+def elf_valid(data):
+    return (52 <= len(data) <= MAX_ELF and data[:7] == b"\x7fELF\x01\x01\x01"
+            and struct.unpack_from("<H", data, 18)[0] == 8)
+
+
+def extract_boot(iso, sevenzip):
+    # Extract only a fixed path, never expand an entire disc to the filesystem.
+    for name in BOOT_PATHS:
+        with subprocess.Popen([sevenzip, "x", "-so", "-y", str(iso), name],
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+            data = proc.stdout.read(MAX_ELF + 1)
+            if len(data) > MAX_ELF:
+                proc.kill()
+                proc.wait()
+                raise ValueError("Boot executable exceeds supported limit")
+            if proc.wait() == 0 and elf_valid(data):
+                return name, data
+    raise ValueError("No plaintext ELF32 little-endian MIPS boot executable in ISO; encrypted PRX is not supported")
+
+
+def find_recompiler(build):
+    matches = sorted(p for p in build.rglob("psp_recomp*")
+                     if p.is_file() and p.name in ("psp_recomp", "psp_recomp.exe"))
+    if len(matches) != 1:
+        raise ValueError(f"Expected one psp_recomp executable, found {len(matches)}")
+    return matches[0]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("iso", type=Path, help="Local PSP ISO containing plaintext boot ELF")
+    parser.add_argument("--out", type=Path, default=Path("build/psp-aot-local"))
+    parser.add_argument("--devkitpro", default=os.environ.get("DEVKITPRO"))
+    parser.add_argument("--7z", dest="sevenzip", default=shutil.which("7z") or shutil.which("7zz"))
+    parser.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1))
+    parser.add_argument("--software-ge", action="store_true", help="Use EDRAM scanout instead of experimental PICA200 front-end")
+    parser.add_argument("--recompiler", type=Path, help="Use an existing compatible PSPRecomp executable")
+    args = parser.parse_args()
+    iso = args.iso.resolve(strict=True)
+    out = args.out.resolve()
+    if not iso.is_file() or args.jobs < 1:
+        parser.error("ISO must be a regular file and jobs must be positive")
+    if not args.sevenzip:
+        parser.error("7-Zip is required (or supply --7z)")
+    if not args.devkitpro:
+        parser.error("Set DEVKITPRO or pass --devkitpro")
+    dkp = Path(args.devkitpro).resolve()
+    toolchain = dkp / "cmake/3DS.cmake"
+    if not toolchain.is_file():
+        parser.error("devkitPro 3DS.cmake was not found")
+    os.environ["DEVKITPRO"] = str(dkp)
+    os.environ.setdefault("DEVKITARM", str(dkp / "devkitARM"))
+    out.mkdir(parents=True, exist_ok=True)
+    name, data = extract_boot(iso, args.sevenzip)
+    digest = hashlib.sha256(data).hexdigest()
+    work = out / digest
+    work.mkdir(exist_ok=True)
+    elf = work / "boot.elf"
+    elf.write_bytes(data)
+    del data
+    if args.recompiler:
+        recompiler = args.recompiler.resolve(strict=True)
+    else:
+        host = out / "host-tools"
+        run("cmake", "-S", ROOT, "-B", host, "-DCMAKE_BUILD_TYPE=Release",
+            "-DBUILD_TESTING=OFF", "-DBEN10_BUILD_REUSABLE_PSP_HLE=OFF",
+            "-DBEN10_BUILD_PSPRECOMP_TESTS=OFF")
+        run("cmake", "--build", host, "--config", "Release", "--target",
+            "psp_recomp", "--parallel", args.jobs)
+        recompiler = find_recompiler(host)
+    generated = work / "generated"
+    # Prevent source files from a previous translation being silently linked.
+    if generated.exists():
+        shutil.rmtree(generated)
+    generated.mkdir()
+    run(recompiler, elf, "--auto", generated, BASE, "16384")
+    for required in ("generated_registry.cpp", "generated_units.hpp"):
+        if not (generated / required).is_file():
+            raise ValueError("PSPRecomp did not emit " + required)
+    units = sorted(generated.glob("generated_unit_*.cpp"))
+    if not units:
+        raise ValueError("PSPRecomp emitted zero translation units")
+    arm = work / ("arm-software" if args.software_ge else "arm-pica200")
+    run("cmake", "-S", ROOT / "platform/3ds-ben10", "-B", arm,
+        "-DCMAKE_TOOLCHAIN_FILE=" + str(toolchain), "-DCMAKE_BUILD_TYPE=Release",
+        "-DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON", "-DPSP_GENERIC_AOT=ON",
+        "-DPSP_GENERIC_AOT_PICA200=" + ("OFF" if args.software_ge else "ON"),
+        "-DBEN10_AOT_DIR=" + str(generated), "-DBEN10_EXPECTED_BOOT_SHA256=" + digest,
+        "-DBEN10_LOAD_BASE=" + BASE)
+    run("cmake", "--build", arm, "--target", "psp_iso_launcher_3dsx", "--parallel", args.jobs)
+    executable = arm / "psp-iso-launcher.3dsx"
+    if not executable.is_file() or not executable.stat().st_size:
+        raise ValueError("No valid 3DSX produced")
+    output = work / ("psp-aot-software.3dsx" if args.software_ge else "psp-aot-pica200.3dsx")
+    shutil.copy2(executable, output)
+    manifest = {"boot_path": name, "boot_sha256": digest, "load_base": BASE,
+                "aot_translation_units": len(units), "graphics": "software" if args.software_ge else "PICA200",
+                "3dsx_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
+                "3dsx": output.name, "iso_sd_directory": "/3ds/psp-iso/"}
+    output.with_suffix(".json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    print("Build complete:", output)
+    print("Copy the original ISO to SD:/3ds/psp-iso/ and the 3DSX to your homebrew folder.")
+    print("Compilation is not a proof of game compatibility; validate on Azahar or hardware.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        print("Build failed:", exc, file=sys.stderr)
+        sys.exit(1)
