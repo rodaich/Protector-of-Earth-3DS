@@ -19,13 +19,13 @@ cd "$build"
 "$src/configure" \
   --prefix="$prefix" --enable-cross-compile --target-os=none --arch=arm \
   --cpu=arm1176jzf-s --cross-prefix="$DEVKITARM/bin/arm-none-eabi-" \
-  --extra-cflags="-march=armv6k -mtune=mpcore -mfpu=vfp -mfloat-abi=hard -fPIE" \
-  --extra-ldflags="-specs=nosys.specs" \
+  --extra-cflags="-march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft -mword-relocations -ffunction-sections -fdata-sections" \
+  --extra-ldflags="-march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft -specs=nosys.specs" \
   --disable-shared --enable-static --disable-everything --enable-decoder=h264 \
   --disable-network --disable-autodetect --disable-programs --disable-doc \
   --disable-avdevice --disable-avformat --disable-avfilter --disable-swscale \
   --disable-swresample --disable-postproc --disable-pthreads --disable-runtime-cpudetect \
-  --disable-asm --disable-inline-asm --disable-debug --enable-small
+  --disable-asm --disable-inline-asm --disable-debug --enable-small || { tail -n 100 ffbuild/config.log; exit 1; }
 make -j"$jobs"
 make install
 test -s "$prefix/lib/libavcodec.a"
