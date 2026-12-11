@@ -44,6 +44,10 @@ void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
     if(!context)return;
 #ifdef PSP_GENERIC_ISO_LAUNCHER
     if (context->software_scanout_pending) return;
+    if (texture.native_unavailable) {
+        fall_back_to_guest_scanout(*context);
+        return;
+    }
     // Shared immutable textures are charged once; borrowed textures are
     // copied by this callback and therefore charged on each use.
     const void *owner = texture.owner ? texture.owner.get() : nullptr;
