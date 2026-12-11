@@ -910,11 +910,23 @@ int main() {
 #endif
 
         ben10::PspDisplayPresenter presenter;
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+        std::uint64_t guest_vblanks = 0;
+#endif
         kernel.display().on_vblank = [&](const p3p3ds::hle::DisplayFramebufInfo &info) {
             // Fence the GE worker before touching guest framebuffer memory.
             kernel.ge().renderer().sync();
             kernel.ge().renderer().drain();
             presenter.present(ge_context,target,runtime.memory(),info,kGeOutputClearColor);
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+            if (++guest_vblanks == 1u || guest_vblanks % 120u == 0u) {
+                auto detail = "vblanks=" + std::to_string(guest_vblanks) +
+                    " gpu_frames=" + std::to_string(presenter.gpu_frames) +
+                    " scanout_frames=" + std::to_string(presenter.scanout_frames) +
+                    " instructions=" + std::to_string(interpreter.executed());
+                write_boot_report("guest-vblank", detail.c_str());
+            }
+#endif
             const std::uint64_t now_ms=osGetTime();
             if(now_ms>=previous_vblank_ms) ge_context.performance.record_frame_interval(static_cast<double>(now_ms-previous_vblank_ms));
             previous_vblank_ms=now_ms;
