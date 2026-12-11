@@ -12,6 +12,12 @@ struct PspDisplayPresenter {
     template<class Memory>
     PspPresentationResult present(PspGeC3DStartupContext &context,C3D_RenderTarget *target,
         Memory &memory,const p3p3ds::hle::DisplayFramebufInfo &info,uint32_t clear_color) {
+        // After fencing/draining GE, retire the previous interval's budget.
+        // An overflow discarded all native batches; scan out real guest VRAM.
+        context.queued_gpu_vertices=0;
+        context.queued_gpu_texture_bytes=0;
+        context.queued_gpu_texture_owners.clear();
+        context.software_scanout_pending=false;
         bool pending=false;
         {
             std::lock_guard<std::mutex> lock(context.batch_mutex);
