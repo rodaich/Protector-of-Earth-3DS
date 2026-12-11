@@ -183,6 +183,26 @@ if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
     string(REPLACE "shade(c, tex, color, u, v), w0 * a.z + w1 * b.z + w2 * d.z, stats_);" "shade(c, tex, color, u, v), z, stats_);" _sw "${_sw}")
     file(WRITE "${_sw_cpp}" "${_sw}")
   endif()
+  # Capture sparse work-in-progress checkpoints even when the guest is
+  # inside a long synchronous GE call and no display VBlank occurs.
+  file(READ "${_sw_cpp}" _sw)
+  if(NOT _sw MATCHES "PSP_GENERIC_GE_WORK")
+    string(REPLACE "#include <cstring>" "#include <cstring>\n#include <cstdio>" _sw "${_sw}")
+    set(_sw_count [=[    ++stats_.prims;]=])
+    set(_sw_meter [=[    ++stats_.prims;
+    // PSP_GENERIC_GE_WORK
+    if ((stats_.prims & 511u) == 0u) {
+        if (std::FILE *report = std::fopen("sdmc:/3ds/psp-iso/boot-report.txt", "a")) {
+            std::fprintf(report, "ge_work=prims:%llu vertices:%llu pixels:%llu\\n",
+                static_cast<unsigned long long>(stats_.prims),
+                static_cast<unsigned long long>(stats_.vertices),
+                static_cast<unsigned long long>(stats_.pixels));
+            std::fclose(report);
+        }
+    }]=])
+    string(REPLACE "${_sw_count}" "${_sw_meter}" _sw "${_sw}")
+    file(WRITE "${_sw_cpp}" "${_sw}")
+  endif()
   # Generic dispatches are sparse (HLE and dynamic exports). A conservative
   # presence filter avoids a map/table function call on most interpreted PCs.
   # Low address bits are alias-invariant; collisions only cause extra lookups.
