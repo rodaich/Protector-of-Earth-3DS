@@ -40,3 +40,43 @@ Measure the same playable interval. Discard startup/menu/loading samples for com
 7. Old 3DS is a separate later compatibility project, not a constraint on this experiment.
 
 Keep the existing diagnostics and launcher branches unchanged. Do not combine this experiment with their current media/progression runs.
+
+
+## Physical New3DS test build (experimental)
+
+Use a clean recursive checkout of `performance/psp-recomp-new3ds-native`.
+The local builder produces a 3DSX linked with ahead-of-time ARM11 code generated
+from the user's own plaintext MIPS ELF; it does not convert/repackage the ISO.
+All data files remain in the read-only ISO on the SD card, and the boot ELF
+hash must match. Do not distribute the generated executable or generated C++
+with commercial code. The generic launcher with no AOT is a different build.
+
+Windows with Docker Desktop (Linux container mode, Git installed):
+```powershell
+git clone --recursive --branch performance/psp-recomp-new3ds-native https://github.com/rodaich/Protector-of-Earth-3DS.git
+cd Protector-of-Earth-3DS
+powershell -ExecutionPolicy Bypass -File tools/build_new3ds_native.ps1 -Iso "C:\Games\game.iso" -Profile reference
+powershell -ExecutionPolicy Bypass -File tools/build_new3ds_native.ps1 -Iso "C:\Games\game.iso" -Profile worker
+```
+Profiles: reference = AOT software scanout (best Azahar median); worker =
+AOT PICA200 with core-2 worker; worker-cache = same with bounded ISO cache;
+pica-control = PICA200 synchronous; software-cache = software with cache.
+The worker requests core 2 only if New3DS is confirmed and reuses the existing
+bounded startup timeout/fallback. Core IDs outside 0–3 are classified unknown,
+not proof of affinity. The logs include raw and ideal processor values.
+The output path is `build/psp-aot-local/<boot-sha256>/psp-aot-<profile>.3dsx`
+and an adjacent JSON manifest. Install both profiles as separate homebrew
+directories; copy only your ISO to `SD:/3ds/psp-iso/` (one ISO at a time).
+Run through the Homebrew Launcher on the New 3DS. Do not copy the generated C++,
+BOOT.BIN or ELF to the console. This experiment delivers 3DSX; CIA packaging
+is separate and needs verified permissions and an installable title profile.
+
+Before switching profile, copy `SD:/3ds/psp-iso/boot-report.txt` and
+`media-report.txt` if available (the boot report resets at startup).
+Use identical scene/controller route, wait for at least 120 guest vblanks,
+record guest/presented FPS, ge_worker_active/actual/ideal, GPU vs software
+frames and audio. Do not infer 30 FPS from Azahar. Audio decoding and VFPU
+optimization remain unverified; no claim of complete compatibility.
+
+Note: GitHub Actions builds from the user's supplied disc in temporary workspace
+and stores only diagnostics/screenshots, not the game-derived 3DSX.
