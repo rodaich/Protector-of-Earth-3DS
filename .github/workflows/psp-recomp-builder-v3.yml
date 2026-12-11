@@ -23,7 +23,9 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-          & $csc /nologo /target:winexe /platform:x64 /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:dist/PSPRecompBuilder-NoDocker-v3.exe tools/windows-builder/Program.cs
+          $src = (Resolve-Path 'tools\windows-builder\Program.cs').Path
+          $out = Join-Path (Resolve-Path dist).Path 'PSPRecompBuilder-NoDocker-v3.exe'
+          & $csc /nologo /target:winexe /platform:x64 /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$out" $src
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-FileHash dist/PSPRecompBuilder-NoDocker-v3.exe -Algorithm SHA256 | Format-List | Out-File dist/SHA256.txt
       - uses: actions/upload-artifact@v4
