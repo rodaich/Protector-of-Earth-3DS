@@ -193,7 +193,7 @@ if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
     // PSP_GENERIC_GE_WORK
     if ((stats_.prims & 511u) == 0u) {
         if (std::FILE *report = std::fopen("sdmc:/3ds/psp-iso/boot-report.txt", "a")) {
-            std::fprintf(report, "ge_work=prims:%llu vertices:%llu pixels:%llu\\n",
+            std::fprintf(report, "ge_work=prims:%llu vertices:%llu pixels:%llu\n",
                 static_cast<unsigned long long>(stats_.prims),
                 static_cast<unsigned long long>(stats_.vertices),
                 static_cast<unsigned long long>(stats_.pixels));
