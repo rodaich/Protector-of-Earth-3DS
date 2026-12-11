@@ -112,10 +112,47 @@ static bool run(){
     mark("PASS async close and failed-open descriptor cleanup");
     return !rt->stopped();
 }
+// Optional read-only probe of an owner-supplied PSP ISO. Only standard
+// filesystem metadata is read; no executable is loaded and no assets exported.
+static bool probe_supplied_iso(){
+    constexpr const char* supplied="sdmc:/3ds/async-io/owner-supplied.iso";
+    struct stat st{};
+    if(::stat(supplied,&st)!=0)return true; // ordinary synthetic-only run
+    using namespace p3p3ds;
+    auto iso=std::make_shared<vfs::IsoFileSystem>(supplied);
+    CHECK(iso->file_count()>0);
+    const auto param=iso->stat("PSP_GAME/PARAM.SFO");
+    const auto eboot=iso->stat("PSP_GAME/SYSDIR/EBOOT.BIN");
+    CHECK(param && param->size>=4 && eboot && eboot->size>0);
+    mark("PASS supplied ISO filesystem and standard PSP paths");
+    auto rt=std::make_unique<psprecomp::Runtime>();
+    auto kernel=std::make_unique<KernelState>();
+    auto &io=kernel->io();auto &mem=rt->memory();
+    kernel->threads().init_root_thread("probe",0x08000500,0x09FFF000,0);
+    io.mount("disc0:",iso);
+    CHECK(uint32_t(io.open("disc0:/PSP_GAME/PARAM.SFO",2))==0x8001001E);
+    ben10::register_psp_hle_modules(*rt,*kernel);
+    psprecomp::AllegrexContext ctx{};ctx.pc=0x08000500;ctx.gpr[31]=0x08000504;
+    auto call=[&](uint32_t nid,uint32_t a,uint32_t b=0,uint32_t c=0){
+        ctx.gpr[4]=a;ctx.gpr[5]=b;ctx.gpr[6]=c;rt->invoke_import("IoFileMgrForUser",nid,ctx);
+        return ctx.gpr[2];
+    };
+    constexpr uint32_t p=0x08001000,buf=0x08001200;
+    const char *path="disc0:/PSP_GAME/PARAM.SFO";
+    for(unsigned i=0;i<=std::strlen(path);++i)mem.store8(p+i,path[i]);
+    const auto fd=call(0x109F50BC,p,1);
+    CHECK(fd>=3 && fd<64);
+    CHECK(call(0x6A638D83,fd,buf,4)==4 && mem.load32(buf)==0x46535000u);
+    CHECK(call(0x810C4BC3,fd)==0);
+    CHECK(!rt->stopped());
+    char line[96];std::snprintf(line,sizeof line,"supplied_iso_files=%zu",iso->file_count());mark(line);
+    mark("PASS supplied ISO read-only PSP HLE metadata access");
+    return true;
+}
 int main(){
     gfxInitDefault();consoleInit(GFX_BOTTOM,nullptr);
     mkdir("sdmc:/3ds",0777);mkdir("sdmc:/3ds/async-io",0777);std::remove(report);
-    bool ok=false;try{ok=run();}catch(const std::exception&e){mark(e.what());mark("exception");}catch(...){mark("exception");}
+    bool ok=false;try{ok=run()&&probe_supplied_iso();}catch(const std::exception&e){mark(e.what());mark("exception");}catch(...){mark("exception");}
     std::remove(image);mark(ok?"all-pass":"failed");std::puts(ok?"PSP ISO IO: PASS":"PSP ISO IO: FAIL");
     while(aptMainLoop()){hidScanInput();if(hidKeysDown()&KEY_START)break;gspWaitForVBlank();}
     gfxExit();return ok?0:1;
