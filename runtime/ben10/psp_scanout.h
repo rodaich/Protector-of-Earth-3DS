@@ -2,6 +2,7 @@
 #define PSP_SCANOUT_H
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 /* Linear PSP display buffer -> rotated RGB8/BGR Nintendo 3DS top screen.
  * Source is read-only. Alpha is ignored by display scanout.
@@ -15,23 +16,35 @@ static inline int psp_scanout(const uint8_t *src, size_t bytes, unsigned stride,
     if (!src || !dst || format > 3 || stride < W || stride > 2048 ||
         (stride % 64) != 0 || bytes < (size_t)stride * H*bpp ||
         dstbytes < DW*DH*3u) return 0;
+    /* Precompute the source row offsets once per frame; write contiguous
+     * rotated destination columns. In 8888 mode there is no format test,
+     * integer division or conversion in the per-pixel loop. */
+    size_t rows[VIEW_H];
+    for (unsigned y=0; y<VIEW_H; ++y)
+        rows[y]=(size_t)(y*H/VIEW_H)*stride*bpp;
     for (unsigned x=0; x<DW; ++x) {
-        unsigned sx=x*W/DW;
-        for (unsigned y=0; y<DH; ++y) {
-            uint8_t r=0,g=0,b=0;
-            if (y>=TOP && y<TOP+VIEW_H) {
-                unsigned sy=(y-TOP)*H/VIEW_H;
-                const uint8_t *p=src+((size_t)sy*stride+sx)*bpp;
+        const size_t sx=(size_t)(x*W/DW)*bpp;
+        uint8_t *column=dst+(size_t)x*DH*3u;
+        memset(column,0,(DH-TOP-VIEW_H)*3u);
+        memset(column+(DH-TOP)*3u,0,TOP*3u);
+        uint8_t *q=column+(DH-1-TOP)*3u;
+        if (format==3) {
+            for (unsigned y=0; y<VIEW_H; ++y,q-=3) {
+                const uint8_t *p=src+rows[y]+sx;
+                q[0]=p[2]; q[1]=p[1]; q[2]=p[0];
+            }
+        } else {
+            for (unsigned y=0; y<VIEW_H; ++y,q-=3) {
+                const uint8_t *p=src+rows[y]+sx;
                 unsigned v=p[0]|((unsigned)p[1]<<8);
+                uint8_t r,g,b;
                 switch (format) {
                 case 0: r=(v&31)*255/31; g=((v>>5)&63)*255/63; b=((v>>11)&31)*255/31; break;
                 case 1: r=(v&31)*255/31; g=((v>>5)&31)*255/31; b=((v>>10)&31)*255/31; break;
-                case 2: r=(v&15)*17; g=((v>>4)&15)*17; b=((v>>8)&15)*17; break;
-                case 3: r=p[0]; g=p[1]; b=p[2]; break;
+                default: r=(v&15)*17; g=((v>>4)&15)*17; b=((v>>8)&15)*17; break;
                 }
+                q[0]=b; q[1]=g; q[2]=r;
             }
-            uint8_t *q=dst+((size_t)x*DH+(DH-1-y))*3;
-            q[0]=b; q[1]=g; q[2]=r;
         }
     }
     return 1;
