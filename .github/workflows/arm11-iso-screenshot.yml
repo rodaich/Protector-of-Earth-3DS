@@ -12,7 +12,7 @@ permissions:
 jobs:
   capture:
     runs-on: ubuntu-24.04
-    timeout-minutes: 9
+    timeout-minutes: 13
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -48,20 +48,23 @@ jobs:
           mv "$ISO" azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
           chmod a-w azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
           rm -rf input
-      - name: Preserve one actual Azahar screen with guest boot evidence
+      - name: Confirm original warning and capture subsequent screen
         shell: bash
         run: |
           mkdir -p evidence azahar-config
           export LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb
           export XDG_DATA_HOME="$PWD/azahar-data" XDG_CONFIG_HOME="$PWD/azahar-config"
-          timeout --kill-after=5s 240s xvfb-run -a -s '-screen 0 1280x800x24' bash <<'AZAHAR'
+          timeout --kill-after=5s 450s xvfb-run -a -s '-screen 0 1280x800x24' bash <<'AZAHAR'
           set -eu
           "$PWD/squashfs-root/AppRun" "$PWD/fixture/psp-iso-launcher.3dsx" > evidence/console.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; sleep 1; kill -KILL "$pid" 2>/dev/null || true; rm -f /tmp/screen.png /tmp/crop.png /tmp/ocr.txt' EXIT
           report="$XDG_DATA_HOME/azahar-emu/sdmc/3ds/psp-iso/boot-report.txt"
-          for n in $(seq 1 210); do
+          confirmed=0
+          menu_seen=0
+          for n in $(seq 1 390); do
             if ! kill -0 "$pid" 2>/dev/null; then break; fi
+            if [ -f "$report" ] && grep -Eq '^stage=(boot-error|runtime-stopped)$' "$report"; then break; fi
             if [ "$n" -ge 30 ] && [ $((n % 15)) -eq 0 ]; then
               if timeout 5s import -window root /tmp/screen.png; then
                 /usr/bin/python3 - <<'PY'
@@ -69,20 +72,42 @@ jobs:
           im=Image.open('/tmp/screen.png').convert('RGB').crop((460,220,820,420))
           im.resize((1080,600)).save('/tmp/crop.png')
           PY
+                rm -f /tmp/ocr.txt
                 timeout 5s tesseract /tmp/crop.png /tmp/ocr --psm 11 2>/dev/null || true
                 if [ -f "$report" ] && grep -Fxq stage=guest-vblank "$report"; then
-                  cp /tmp/screen.png evidence/azahar-screen.png
                   cp "$report" evidence/boot-report.txt
-                fi
-                if [ -f /tmp/ocr.txt ] && grep -Eiq 'continue|press start|new game|load game|main menu' /tmp/ocr.txt; then
-                  grep -Eio 'continue|press start|new game|load game|main menu' /tmp/ocr.txt | sort -fu | tee evidence/recognized-text.txt
                   cp /tmp/screen.png evidence/azahar-screen.png
-                  break
+                fi
+                if [ -f /tmp/ocr.txt ]; then
+                  labels="$(grep -Eio 'continue|press start|new game|load game|main menu|options|play game|story mode|extras|settings' /tmp/ocr.txt | sort -fu | paste -sd, - || true)"
+                  printf 'sample=%s labels=%s\n' "$n" "$labels" | tee -a evidence/recognized-text.txt
+                  if grep -Eiq 'new game|load game|play game|story mode' /tmp/ocr.txt && grep -Eiq 'options|continue|load game|main menu|extras|settings' /tmp/ocr.txt; then
+                    cp /tmp/screen.png evidence/menu-screen.png
+                    menu_seen=1
+                    break
+                  fi
+                  if grep -Eiq 'continue' /tmp/ocr.txt; then
+                    if [ "$confirmed" -eq 0 ]; then cp /tmp/screen.png evidence/warning-screen.png; fi
+                    win="$(xdotool search --onlyvisible --name 'Azahar' 2>/dev/null | tail -1 || true)"
+                    if [ -n "$win" ]; then
+                      xdotool windowfocus "$win" || true
+                      # Default Azahar keyboard binding A maps to Nintendo 3DS A,
+                      # translated by ConsoleInput to PSP Cross.
+                      xdotool keydown a || true
+                      sleep 4
+                      xdotool keyup a || true
+                      confirmed=$((confirmed+1))
+                      echo "cross_pulse=$confirmed" | tee -a evidence/recognized-text.txt
+                    fi
+                  elif [ "$confirmed" -gt 0 ]; then
+                    cp /tmp/screen.png evidence/after-continue.png
+                  fi
                 fi
               fi
             fi
             sleep 1
           done
+          echo "cross_pulses=$confirmed menu_candidate=$menu_seen" | tee -a evidence/recognized-text.txt
           test -s evidence/azahar-screen.png
           AZAHAR
       - name: Remove ISO fixture
