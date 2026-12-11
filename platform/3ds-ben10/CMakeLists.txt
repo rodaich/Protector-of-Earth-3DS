@@ -52,6 +52,8 @@ if(NOT EXISTS "${BEN10_P3P3DS_ROOT}/cmake/p3p3ds_sources.cmake")
   message(FATAL_ERROR "Pinned P3P3DS submodule is missing; initialize submodules recursively.")
 endif()
 include("${BEN10_ROOT}/cmake/apply_psp_thread_lifecycle_patch.cmake")
+include("${BEN10_ROOT}/cmake/apply_psp_io_safety_patch.cmake")
+include("${BEN10_ROOT}/cmake/apply_psp_iso_bounds_patch.cmake")
 include("${BEN10_P3P3DS_ROOT}/cmake/p3p3ds_sources.cmake")
 set(BEN10_CORE_SOURCES ${P3P3DS_CORE_SOURCES})
 list(REMOVE_ITEM BEN10_CORE_SOURCES
@@ -315,4 +317,14 @@ if(BEN10_BUILD_THREAD_SELFTEST)
   ctr_generate_smdh(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/thread-lifecycle.smdh"
     NAME "PSP thread lifecycle test" DESCRIPTION "Synthetic ARM11 regression" AUTHOR "Runtime diagnostics")
   ctr_create_3dsx(arm11_thread_lifecycle SMDH "${CMAKE_CURRENT_BINARY_DIR}/thread-lifecycle.smdh" OUTPUT "thread-lifecycle.3dsx")
+endif()
+
+# Standalone synthetic ISO and asynchronous IO regression.
+option(BEN10_BUILD_ASYNC_IO_SELFTEST "Build synthetic async IO selftest" OFF)
+if(BEN10_BUILD_ASYNC_IO_SELFTEST)
+  add_executable(arm11_async_io "${BEN10_ROOT}/tests/arm11_async_io.cpp")
+  target_link_libraries(arm11_async_io PRIVATE ben10_hle ben10_psp_core ben10_ge_cpu ctru m)
+  ctr_generate_smdh(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/async-io.smdh"
+    NAME "PSP ISO and IO test" DESCRIPTION "Synthetic ARM11 regression" AUTHOR "Runtime diagnostics")
+  ctr_create_3dsx(arm11_async_io SMDH "${CMAKE_CURRENT_BINARY_DIR}/async-io.smdh" OUTPUT "async-io.3dsx")
 endif()
