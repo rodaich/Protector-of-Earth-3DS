@@ -149,10 +149,16 @@ int main(int argc,char **argv) {
             // alternating Start/confirm events; no modifications to guest code.
             input->pad.buttons=0;
             if(frames>=240 && frames%120<10)
-                input->pad.buttons=(frames>=1560 && (frames/120)%2)?p3p3ds::input::button::Start:p3p3ds::input::button::Cross;
-            if(frames>=2400 && frames%240<60){
-                input->pad.analog_x=200;input->pad.buttons|=p3p3ds::input::button::Square;
-            }else input->pad.analog_x=128;
+                input->pad.buttons=(frames>=1560 && frames<2400 && (frames/120)%2)?p3p3ds::input::button::Start:p3p3ds::input::button::Cross;
+            input->pad.analog_x=128;input->pad.analog_y=128;
+            if(frames>=3000){
+                const auto phase=(frames-3000)%480;
+                if(phase<100)input->pad.analog_x=240;
+                else if(phase<200)input->pad.analog_y=40;
+                else if(phase<300)input->pad.analog_x=30;
+                else if(phase<400)input->pad.analog_y=225;
+                if(phase%40<8)input->pad.buttons|=p3p3ds::input::button::Square;
+            }
             if(frames==1 || frames%60==0){
                 std::cout<<"vblank="<<frames<<" instructions="<<interp.executed()<<" primitives="<<kernel.ge().renderer().stats().prims<<std::endl;
                 capture(rt.memory(),f,output/("frame-"+std::to_string(frames)+".ppm"));
