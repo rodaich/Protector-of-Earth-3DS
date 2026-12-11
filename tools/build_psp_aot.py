@@ -63,6 +63,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1))
     parser.add_argument("--software-ge", action="store_true", help="Use EDRAM scanout instead of experimental PICA200 front-end")
     parser.add_argument("--recompiler", type=Path, help="Use an existing compatible PSPRecomp executable")
+    parser.add_argument("--ffmpeg-prefix", type=Path, help="Optional locally built ARM11 static libavcodec prefix for real AVC video")
     args = parser.parse_args()
     iso = args.iso.resolve(strict=True)
     out = args.out.resolve()
@@ -114,7 +115,8 @@ def main():
         "-DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON", "-DPSP_GENERIC_AOT=ON",
         "-DPSP_GENERIC_AOT_PICA200=" + ("OFF" if args.software_ge else "ON"),
         "-DBEN10_AOT_DIR=" + str(generated), "-DBEN10_EXPECTED_BOOT_SHA256=" + digest,
-        "-DBEN10_LOAD_BASE=" + BASE)
+        "-DBEN10_LOAD_BASE=" + BASE,
+        "-DPSP_FFMPEG_PREFIX=" + (str(args.ffmpeg_prefix.resolve(strict=True)) if args.ffmpeg_prefix else ""))
     run("cmake", "--build", arm, "--target", "psp_iso_launcher_3dsx", "--parallel", args.jobs)
     executable = arm / "psp-iso-launcher.3dsx"
     if not executable.is_file() or not executable.stat().st_size:
@@ -123,6 +125,7 @@ def main():
     shutil.copy2(executable, output)
     manifest = {"boot_path": name, "boot_sha256": digest, "load_base": BASE,
                 "aot_translation_units": len(units), "graphics": "software" if args.software_ge else "PICA200",
+                "avc_decoder": bool(args.ffmpeg_prefix),
                 "3dsx_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
                 "3dsx": output.name, "iso_sd_directory": "/3ds/psp-iso/"}
     output.with_suffix(".json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
