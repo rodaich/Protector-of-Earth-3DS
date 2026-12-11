@@ -29,9 +29,19 @@ extern "C" {
 #endif
 typedef enum { POE_GE_C3D_VERTEX=0, POE_GE_C3D_TEXTURE=1, POE_GE_C3D_MODULATE=2, POE_GE_C3D_ADD=3 } PoeGeC3DCombiner;
 typedef struct { float x,y,z,r,g,b,a,u,v; } PoeGeC3DVertex;
+#define POE_GE_C3D_TEXTURE_SLOTS 8u
+#define POE_GE_C3D_TEXTURE_BUDGET (4u<<20)
+#define POE_GE_C3D_RETIRE_BUDGET (8u<<20)
+typedef struct {
+ C3D_Tex texture; uint64_t hash,stamp; size_t bytes;
+ uint16_t width,height; int valid,used_this_frame;
+} PoeGeC3DTextureEntry;
 typedef struct {
  DVLB_s *dvlb; shaderProgram_s program; void *vbo; C3D_Tex retired_textures[128]; size_t retired_count;
- size_t capacity,count; C3D_Tex *texture; C3D_Tex owned_texture; uint64_t texture_hash; uint16_t texture_width,texture_height; int owns_texture; PoeGumMatrix texgen;
+ size_t capacity,count; C3D_Tex *texture; PoeGumMatrix texgen;
+ PoeGeC3DTextureEntry texture_cache[POE_GE_C3D_TEXTURE_SLOTS];
+ size_t texture_cache_bytes,retired_bytes;
+ uint64_t texture_clock,texture_cache_hits,texture_uploads,texture_evictions,texture_failures;
  int has_texgen,initialized,performance_mode; float texture_scale_u,texture_scale_v;
  float depth_near,depth_far,viewport_offset_z,viewport_scale_z;
  int has_depth_mapping,frame_has_draws;
