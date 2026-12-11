@@ -41,6 +41,13 @@ if(NOT _fast MATCHES "PSP_FAST_GRAPHICS_TILE")
     auto out = c.enabled(0x21) ? blend(c, color, old) : color;]=])
   # Preserve exact pixel centers/depth and restrict coarse shading to
   # opaque 3D primitives. Small triangles naturally get full detail.
+  _psp_fast_replace([=[    auto triangle = [&](const Vertex &a, const Vertex &b, const Vertex &d) {]=] [=[
+    // Scratch is reused for all triangles in one GE draw. Stamps avoid
+    // clearing the color cache for each triangle.
+    std::array<std::array<std::uint8_t,4>,512> coarse_colors;
+    std::array<std::uint32_t,512> coarse_stamps{};
+    std::uint32_t coarse_epoch=0;
+    auto triangle = [&](const Vertex &a, const Vertex &b, const Vertex &d) {]=])
   _psp_fast_replace([=[        for (std::int32_t y = miny; y <= maxy; ++y)
             for (std::int32_t x = minx; x <= maxx; ++x) {
                 const float px = x + 0.5f, py = y + 0.5f;
@@ -48,28 +55,27 @@ if(NOT _fast MATCHES "PSP_FAST_GRAPHICS_TILE")
                 float w1 = ((d.x - px) * (a.y - py) - (d.y - py) * (a.x - px)) / area;]=] [=[
         // PSP_FAST_GRAPHICS_TILE: one RGB shading result per 2x2 block for
         // large opaque world geometry; still test every fragment separately.
-        int block = 1;
-#ifdef PSP_FAST_GRAPHICS
-        if (!layout.through && tex && c.enabled(0x23) && !c.enabled(0x21)
+        const bool coarse = !layout.through && tex && c.enabled(0x23) && !c.enabled(0x21)
             && !c.enabled(0x22) && !(c.r(0xD3)&1u) && c.r(0xE8)==0u
-            && maxx-minx>=4 && maxy-miny>=4) block=2;
-#endif
+            && maxx-minx>=8 && maxy-miny>=8 && maxx-minx<1024;
         const float inv_area=1.0f/area;
         const bool perspective=tex && !layout.through;
         const float ai=perspective?1.0f/a.w:0.0f, bi=perspective?1.0f/b.w:0.0f, di=perspective?1.0f/d.w:0.0f;
         const float au=a.u*ai, bu=b.u*bi, du=d.u*di, av=a.v*ai, bv=b.v*bi, dv=d.v*di;
-        for (std::int32_t ty = miny; ty <= maxy; ty+=block)
-            for (std::int32_t tx = minx; tx <= maxx; tx+=block) {
-              std::array<std::uint8_t,4> tile_color{};
-              bool tile_valid=false;
-              for(std::int32_t y=ty;y<=maxy && y<ty+block;++y)
-                for(std::int32_t x=tx;x<=maxx && x<tx+block;++x) {
+        for (std::int32_t y = miny; y <= maxy; ++y) {
+            if(coarse && ((y-miny)&1)==0) {
+                if(++coarse_epoch==0) { coarse_stamps.fill(0); ++coarse_epoch; }
+            }
+            for (std::int32_t x = minx; x <= maxx; ++x) {
                 const float px = x + 0.5f, py = y + 0.5f;
                 float w0 = ((b.x - px) * (d.y - py) - (b.y - py) * (d.x - px)) * inv_area;
                 float w1 = ((d.x - px) * (a.y - py) - (d.y - py) * (a.x - px)) * inv_area;]=])
   _psp_fast_replace([=[                if (!depth_pass(x,y,z)) continue;
                 std::array<std::uint8_t, 4> color = d.color;]=] [=[                if (!depth_pass(x,y,z)) continue;
-                if(tile_valid && block==2) { write_pixel(c,target,x,y,tile_color,z,stats_); continue; }
+                const auto tile=static_cast<unsigned>(x-minx)>>1u;
+                if(coarse && coarse_stamps[tile]==coarse_epoch) {
+                    write_pixel(c,target,x,y,coarse_colors[tile],z,stats_); continue;
+                }
                 std::array<std::uint8_t, 4> color = d.color;]=])
   _psp_fast_replace([=[                    const float iw = w0 / a.w + w1 / b.w + w2 / d.w;
                     u = (w0 * a.u / a.w + w1 * b.u / b.w + w2 * d.u / d.w) / iw;
@@ -79,11 +85,11 @@ if(NOT _fast MATCHES "PSP_FAST_GRAPHICS_TILE")
                     v=(w0*av+w1*bv+w2*dv)*inv_w;]=])
   _psp_fast_replace([=[                write_pixel(c, target, x, y, shade(c, tex, color, u, v), z, stats_);
             }
-    };]=] [=[                tile_color=shade(c,tex,color,u,v);
-                tile_valid=true;
-                write_pixel(c,target,x,y,tile_color,z,stats_);
-              }
+    };]=] [=[                const auto shaded=shade(c,tex,color,u,v);
+                if(coarse) { coarse_colors[tile]=shaded; coarse_stamps[tile]=coarse_epoch; }
+                write_pixel(c,target,x,y,shaded,z,stats_);
             }
+        }
     };]=])
   file(WRITE "${_fast_src}" "${_fast}")
 endif()
