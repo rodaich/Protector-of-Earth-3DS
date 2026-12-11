@@ -53,7 +53,11 @@ u32 __ctru_heap_size = 0u;
 // Keep the general-purpose heap adaptive; reserve only the GPU/NDSP
 // linear arena. libctru assigns the entire remaining commit budget
 // to the regular heap when just the linear size is specified.
-u32 __ctru_linear_heap_size = 16u * 1024u * 1024u;
+#ifdef PSP_GENERIC_AOT_PICA200
+u32 __ctru_linear_heap_size = 12u * 1024u * 1024u;
+#else
+u32 __ctru_linear_heap_size = 8u * 1024u * 1024u;
+#endif
 #else
 u32 __ctru_linear_heap_size = 0u;
 #endif
@@ -620,25 +624,35 @@ int main() {
     std::printf("Place your ULUS10307 ISO in %s\n\n", kRoot);
 #endif
 
+    PoeGeC3DRenderer renderer{};
+    C3D_RenderTarget *target=nullptr;
+#if !defined(PSP_GENERIC_ISO_LAUNCHER) || defined(PSP_GENERIC_AOT_PICA200)
     if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE)) {
         wait_for_exit("Citro3D initialization failed.");
         gfxExit();
         return 1;
     }
-    C3D_RenderTarget *target = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
+    target = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
     if (!target) {
         wait_for_exit("Could not create the top-screen render target.");
         C3D_Fini(); gfxExit(); return 1;
     }
     C3D_RenderTargetSetOutput(target, GFX_TOP, GFX_LEFT, kTransferFlags);
 
-    PoeGeC3DRenderer renderer{};
-    if (!poe_ge_c3d_init(&renderer, 65536u)) {
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+    constexpr std::size_t max_native_vertices=16384u;
+#else
+    constexpr std::size_t max_native_vertices=65536u;
+#endif
+    if (!poe_ge_c3d_init(&renderer, max_native_vertices)) {
         wait_for_exit("Could not initialize the Ben 10 PICA200 renderer.");
         C3D_RenderTargetDelete(target); C3D_Fini(); gfxExit(); return 1;
     }
+#else
+    write_boot_report("graphics-memory-mode", "EDRAM scanout only: no Citro3D render target, shader, VBO or texture cache allocated.");
+#endif
     ben10::PspGeC3DStartupContext ge_context{};
-    ge_context.renderer = &renderer;
+    ge_context.renderer = target ? &renderer : nullptr;
     ge_context.target_width = 400;
     ge_context.target_height = 240;
     ge_context.depth_test = 1;
@@ -1124,8 +1138,7 @@ int main() {
         std::fclose(report);
     }
     poe_ge_c3d_destroy(&renderer);
-    C3D_RenderTargetDelete(target);
-    C3D_Fini();
+    if (target) { C3D_RenderTargetDelete(target); C3D_Fini(); }
     gfxExit();
     return 0;
 }
