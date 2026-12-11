@@ -1,5 +1,8 @@
 #include "ben10_hle_modules.hpp"
 #include "ben10_hle_services.hpp"
+#ifdef PSP_HAVE_AVCODEC
+#include "psp_avc_decoder.hpp"
+#endif
 
 #include "p3p3ds/hle/audio.hpp"
 #include "p3p3ds/hle/display.hpp"
@@ -75,6 +78,11 @@ void register_psp_hle_modules(psprecomp::Runtime &runtime, p3p3ds::KernelState &
 
     hle_checkpoint("hle-mpeg-starting", "Registering sceMpeg.");
     p3p3ds::hle::register_mpeg_module(runtime, kernel);
+#ifdef PSP_HAVE_AVCODEC
+    if (!install_psp_avc_decoder(kernel))
+        hle_checkpoint("avc-decoder-unavailable", "Could not initialize libavcodec; retaining timing-only MPEG backend.");
+    else hle_checkpoint("avc-decoder-ready", "Native H264 decoding enabled.");
+#endif
     hle_checkpoint("hle-mpeg-complete", "sceMpeg registered.");
 
     hle_checkpoint("hle-utility-starting", "Registering sceUtility.");
