@@ -11,6 +11,7 @@ struct PspGeHleTextureView {
     std::uint16_t width{}, height{};
     std::uint64_t hash{};
     bool valid{};
+    bool cache_hit{}; // decoded RGBA reused from the bounded working set
 };
 using PspGeHleStateCallback = void (*)(void *user, psprecomp::GuestMemory &memory,
     const p3p3ds::ge::GeRegisters &registers, const PoeGeState &state,
