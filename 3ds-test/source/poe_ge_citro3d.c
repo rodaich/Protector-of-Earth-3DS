@@ -151,6 +151,8 @@ int poe_ge_c3d_begin_frame(PoeGeC3DRenderer *r,C3D_RenderTarget *target) {
     if(!C3D_FrameBegin(C3D_FRAME_SYNCDRAW))return 0;
     for(size_t i=0;i<r->retired_count;++i)C3D_TexDelete(&r->retired_textures[i]);
     r->retired_count=0;
+    r->retired_bytes=0;
+    for(size_t i=0;i<POE_GE_C3D_TEXTURE_SLOTS;++i)r->texture_cache[i].used_this_frame=0;
     C3D_FrameDrawOn(target);
     poe_ge_c3d_begin(r);
     /* Reset only after SYNCDRAW has retired every queued read from the prior frame. */
@@ -251,6 +253,58 @@ int poe_ge_c3d_upload_rgba_texture(C3D_Tex *t,const uint8_t *rgba,
     C3D_TexFlush(t);
     return 1;
 }
+/* The current command list may still refer to an evicted texture's data.
+ * Retire those allocations until the next SYNCDRAW, not merely a flush. */
+static int evict_texture(PoeGeC3DRenderer *r,PoeGeC3DTextureEntry *entry) {
+    if(entry->used_this_frame) {
+        if(r->retired_count>=128u ||
+           r->retired_bytes+entry->bytes>POE_GE_C3D_RETIRE_BUDGET)return 0;
+        r->retired_textures[r->retired_count++]=entry->texture;
+        r->retired_bytes+=entry->bytes;
+    } else C3D_TexDelete(&entry->texture);
+    if(r->texture==&entry->texture)r->texture=NULL;
+    r->texture_cache_bytes-=entry->bytes;
+    ++r->texture_evictions;
+    memset(entry,0,sizeof(*entry));
+    return 1;
+}
+static PoeGeC3DTextureEntry *oldest_texture(PoeGeC3DRenderer *r) {
+    PoeGeC3DTextureEntry *oldest=NULL;
+    for(size_t i=0;i<POE_GE_C3D_TEXTURE_SLOTS;++i) {
+        PoeGeC3DTextureEntry *e=&r->texture_cache[i];
+        if(!e->valid)continue;
+        /* Prefer cold, already synchronized allocations under retire pressure. */
+        if(e->used_this_frame && (r->retired_count>=128u ||
+            r->retired_bytes+e->bytes>POE_GE_C3D_RETIRE_BUDGET))continue;
+        if(!oldest||e->stamp<oldest->stamp)oldest=e;
+    }
+    return oldest;
+}
+static PoeGeC3DTextureEntry *cached_texture(PoeGeC3DRenderer *r,const uint8_t *rgba,
+    uint16_t w,uint16_t h,uint64_t hash) {
+    if(w>1024u||h>1024u)return NULL;
+    const size_t bytes=(size_t)(w<8u?8u:w)*(h<8u?8u:h)*4u;
+    if(bytes>POE_GE_C3D_TEXTURE_BUDGET)return NULL;
+    PoeGeC3DTextureEntry *slot=NULL;
+    for(size_t i=0;i<POE_GE_C3D_TEXTURE_SLOTS;++i) {
+        PoeGeC3DTextureEntry *e=&r->texture_cache[i];
+        if(e->valid&&e->hash==hash&&e->width==w&&e->height==h) {
+            ++r->texture_cache_hits;e->stamp=++r->texture_clock;e->used_this_frame=1;
+            return e;
+        }
+        if(!e->valid&&!slot)slot=e;
+    }
+    while(r->texture_cache_bytes+bytes>POE_GE_C3D_TEXTURE_BUDGET || !slot) {
+        PoeGeC3DTextureEntry *victim=oldest_texture(r);
+        if(!victim||!evict_texture(r,victim))return NULL;
+        if(!slot)slot=victim;
+    }
+    if(!poe_ge_c3d_upload_rgba_texture(&slot->texture,rgba,w,h,GPU_RGBA8))return NULL;
+    slot->valid=1;slot->used_this_frame=1;slot->stamp=++r->texture_clock;
+    slot->hash=hash;slot->width=w;slot->height=h;slot->bytes=bytes;
+    r->texture_cache_bytes+=bytes;++r->texture_uploads;
+    return slot;
+}
 int poe_ge_c3d_bind_psp_texture(PoeGeC3DRenderer *r,const uint8_t *rgba,
  uint16_t w,uint16_t h,uint64_t hash,const PoeGeState *s,
  uint16_t target_w,uint16_t target_h,int depth_test) {
@@ -268,19 +322,14 @@ int poe_ge_c3d_bind_psp_texture(PoeGeC3DRenderer *r,const uint8_t *rgba,
 #endif
     /* A clear primitive never samples the previous texture. */
     if(s->clear_mode){rgba=NULL;w=h=0;}
+    int success=1;
+    PoeGeC3DTextureEntry *entry=NULL;
     if(rgba&&w&&h) {
-        if(!r->owns_texture||r->texture_hash!=hash||r->texture_width!=w||r->texture_height!=h) {
-            if(r->owns_texture) {
-                if(r->retired_count>=128u)return 0;
-                r->retired_textures[r->retired_count++]=r->owned_texture;
-            }
-            memset(&r->owned_texture,0,sizeof(r->owned_texture));
-            if(!poe_ge_c3d_upload_rgba_texture(&r->owned_texture,rgba,w,h,GPU_RGBA8)) {
-                r->owns_texture=0;r->texture=NULL;return 0;
-            }
-            r->owns_texture=1;r->texture_hash=hash;r->texture_width=w;r->texture_height=h;
-        }
-        r->texture=&r->owned_texture;
+        entry=cached_texture(r,rgba,w,h,hash);
+        if(!entry){++r->texture_failures;success=0;}
+    }
+    if(entry) {
+        r->texture=&entry->texture;
         r->texture_scale_u=1.0f/(float)(w<8u?8u:w);
         r->texture_scale_v=1.0f/(float)(h<8u?8u:h);
         C3D_TexSetFilter(r->texture,
@@ -290,7 +339,7 @@ int poe_ge_c3d_bind_psp_texture(PoeGeC3DRenderer *r,const uint8_t *rgba,
             (s->texture_wrap&0x100u)?GPU_CLAMP_TO_EDGE:GPU_REPEAT);
         C3D_TexBind(0,r->texture);
     } else {
-        /* Keep the last decoded texture cached; an untextured draw only unbinds it. */
+        /* An untextured draw only unbinds; cached allocations remain reusable. */
         r->texture=NULL;
         r->texture_scale_u=r->texture_scale_v=1.0f;
     }
@@ -310,7 +359,7 @@ int poe_ge_c3d_bind_psp_texture(PoeGeC3DRenderer *r,const uint8_t *rgba,
             poe_ge_c3d_apply_psp_texture_function(&defaults);
         }
     } else poe_ge_c3d_bind_texture(r,NULL,0,POE_GE_C3D_VERTEX);
-    return 1;
+    return success;
 }
 
 void poe_ge_c3d_set_texgen(PoeGeC3DRenderer *r, const PoeGumMatrix *m) {
@@ -632,7 +681,8 @@ int poe_ge_c3d_flush(PoeGeC3DRenderer *r) {
 
 void poe_ge_c3d_destroy(PoeGeC3DRenderer *r) {
     if (!r) return;
-    if (r->owns_texture) C3D_TexDelete(&r->owned_texture);
+    for(size_t i=0;i<POE_GE_C3D_TEXTURE_SLOTS;++i)
+        if(r->texture_cache[i].valid)C3D_TexDelete(&r->texture_cache[i].texture);
     for(size_t i=0;i<r->retired_count;++i) C3D_TexDelete(&r->retired_textures[i]);
     if (r->vbo) linearFree(r->vbo);
     if (r->initialized) shaderProgramFree(&r->program);
