@@ -27,6 +27,7 @@
 #include <cctype>
 #include <filesystem>
 #include <memory>
+#include <map>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -68,7 +69,23 @@ struct Ctr3dsThreadPlatform {
     std::uint64_t now_ms() { return osGetTime(); }
     void sleep_ms(unsigned ms) { svcSleepThread(static_cast<s64>(ms) * 1000000LL); }
 };
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+constexpr const char *kRoot = "sdmc:/3ds/psp-iso";
+#define PSP_REPORT_ROOT "sdmc:/3ds/psp-iso"
+std::map<std::uint32_t, std::pair<std::string, std::uint32_t>> g_static_imports;
+void interpreted_import(psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx) {
+    const auto it = g_static_imports.find(ctx.pc);
+    if (it == g_static_imports.end()) { rt.stop("Unbound ELF import"); return; }
+    const auto token = psprecomp::capture_runtime_execution_context();
+    const auto pc = ctx.pc, ra = ctx.gpr[31];
+    rt.invoke_import(it->second.first, it->second.second, ctx);
+    if (!rt.stopped() && psprecomp::runtime_execution_context_matches(token) && ctx.pc == pc)
+        ctx.pc = ra;
+}
+#else
 constexpr const char *kRoot = "sdmc:/3ds/ben10";
+#define PSP_REPORT_ROOT "sdmc:/3ds/ben10"
+#endif
 constexpr std::uint32_t kStackBase = 0x09FF0000u;
 constexpr std::uint32_t kStackSize = 0x10000u;
 constexpr std::uint32_t kStackTop = kStackBase + kStackSize;
@@ -329,12 +346,18 @@ std::string find_iso() {
     std::error_code ec;
     const std::filesystem::path root(kRoot);
     if (!std::filesystem::exists(root, ec)) return {};
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+    std::vector<std::string> candidates;
+#endif
     for (const auto &entry : std::filesystem::directory_iterator(root, ec)) {
         if (!entry.is_regular_file(ec)) continue;
         auto ext = entry.path().extension().string();
         std::transform(ext.begin(), ext.end(), ext.begin(),
             [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         if (ext != ".iso") continue;
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+        candidates.push_back(entry.path().string());
+#else
         try {
             auto candidate = std::make_shared<p3p3ds::vfs::IsoFileSystem>(entry.path().string());
             const auto boot = read_source(candidate->open("PSP_GAME/SYSDIR/BOOT.BIN"));
@@ -345,7 +368,32 @@ std::string find_iso() {
         } catch (const std::exception &) {
             // Ignore unrelated, malformed or nonmatching ISO files and keep searching.
         }
+#endif
     }
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+    std::sort(candidates.begin(), candidates.end());
+    if (candidates.size() == 1) return candidates.front();
+    std::size_t selected = 0, shown = candidates.size();
+    while (!candidates.empty() && aptMainLoop()) {
+        if (shown != selected) {
+            consoleClear();
+            std::printf("PSP ISO Launcher\nSelect an ISO:\n\n");
+            const auto first = (selected / 10u) * 10u;
+            for (auto n = first; n < candidates.size() && n < first + 10u; ++n)
+                std::printf("%c %.36s\n", n == selected ? '>' : ' ',
+                    std::filesystem::path(candidates[n]).filename().string().c_str());
+            std::printf("\nD-pad: select  A: boot  B: exit\n");
+            shown = selected;
+        }
+        hidScanInput();
+        const auto keys = hidKeysDown();
+        if (keys & KEY_A) return candidates[selected];
+        if (keys & KEY_B) return {};
+        if (keys & KEY_DUP) selected = (selected + candidates.size() - 1u) % candidates.size();
+        if (keys & KEY_DDOWN) selected = (selected + 1u) % candidates.size();
+        gspWaitForVBlank();
+    }
+#endif
     return {};
 }
 
@@ -413,7 +461,7 @@ std::vector<std::uint8_t> read_source(const std::shared_ptr<const p3p3ds::vfs::S
 void write_boot_report(const char *stage, const char *detail,
                        const ben10::PspGeC3DStartupContext *ge = nullptr) {
     std::filesystem::create_directories(std::string(kRoot));
-    if (FILE *file = std::fopen("sdmc:/3ds/ben10/boot-report.txt", "a")) {
+    if (FILE *file = std::fopen(PSP_REPORT_ROOT "/boot-report.txt", "a")) {
         std::fprintf(file, "stage=%s\ndetail=%s\n", stage, detail ? detail : "");
         if (ge) ben10::psp_ge_c3d_write_calibration_report(file, *ge);
         std::fclose(file);
@@ -422,7 +470,7 @@ void write_boot_report(const char *stage, const char *detail,
 
 void reset_boot_report() {
     std::filesystem::create_directories(std::string(kRoot));
-    if (FILE *file = std::fopen("sdmc:/3ds/ben10/boot-report.txt", "w")) {
+    if (FILE *file = std::fopen(PSP_REPORT_ROOT "/boot-report.txt", "w")) {
         std::fprintf(file, "BEN10 PSP2CTR BOOT DIAGNOSTICS\n");
         std::fclose(file);
     }
@@ -434,7 +482,7 @@ void write_boot_import_report(
     std::uint32_t entry, std::uint32_t gp, const Relocation &relocation,
     std::size_t aot_function_count,
     const std::vector<std::tuple<std::string, std::uint32_t, std::uint32_t>> &imports) {
-    if (FILE *file = std::fopen("sdmc:/3ds/ben10/boot-report.txt", "a")) {
+    if (FILE *file = std::fopen(PSP_REPORT_ROOT "/boot-report.txt", "a")) {
         std::fprintf(file,
             "\n[guest-image]\niso=%s\nboot_sha256=%s\nentry=0x%08lX\ngp=0x%08lX\n"
             "relocations_total=%lu\nrelocations_r_mips_32=%lu\nrelocations_r_mips_26=%lu\n"
@@ -463,7 +511,7 @@ void write_boot_import_report(
 }
 
 void write_runtime_event_report(const psprecomp::Runtime &runtime) {
-    if (FILE *file = std::fopen("sdmc:/3ds/ben10/boot-report.txt", "a")) {
+    if (FILE *file = std::fopen(PSP_REPORT_ROOT "/boot-report.txt", "a")) {
         std::fprintf(file, "\n[runtime-events] count=%lu\n",
             static_cast<unsigned long>(runtime.events.size()));
         for (const auto &event : runtime.events) {
@@ -484,7 +532,7 @@ void write_runtime_event_report(const psprecomp::Runtime &runtime) {
 }
 
 void write_pica_submission_report(const PoeGeC3DRenderer &renderer) {
-    if (FILE *file = std::fopen("sdmc:/3ds/ben10/boot-report.txt", "a")) {
+    if (FILE *file = std::fopen(PSP_REPORT_ROOT "/boot-report.txt", "a")) {
         std::fprintf(file,
             "\n[pica200-submission]\ndraw_calls=%llu\nvertices_submitted=%llu\n"
             "triangles_submitted=%llu\ninvalid_triangle_batches=%llu\n",
@@ -539,8 +587,13 @@ int main() {
     reset_boot_report();
     write_boot_report("native-build", "Runner compiled with the PSPRecomp module-info discovery/GP-zero compatibility patch enabled.");
     write_boot_report("startup", "CIA/3DSX process entered main(); initializing native services.");
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+    std::printf("PSP ISO Launcher - Allegrex interpreter\n");
+    std::printf("Place your PSP ISO in %s\n\n", kRoot);
+#else
     std::printf("BEN 10 PSP2CTR — native runtime\n");
     std::printf("Place your ULUS10307 ISO in %s\n\n", kRoot);
+#endif
 
     if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE)) {
         wait_for_exit("Citro3D initialization failed.");
@@ -604,6 +657,29 @@ int main() {
     ge_context.ge_worker_hooks.clock = [] { return svcGetSystemTick(); };
 
     try {
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+        write_boot_report("sd-scan", "Searching for user-supplied PSP ISO.");
+        const std::string iso_path = find_iso();
+        if (iso_path.empty()) throw std::runtime_error("No ISO selected. Place a PSP ISO in sdmc:/3ds/psp-iso/.");
+        write_boot_report("iso-found", iso_path.c_str());
+        auto iso = std::make_shared<p3p3ds::vfs::IsoFileSystem>(iso_path);
+        std::vector<std::uint8_t> boot_bytes;
+        std::string boot_path;
+        for (const char *path : {"PSP_GAME/SYSDIR/BOOT.BIN", "PSP_GAME/SYSDIR/EBOOT.BIN"}) {
+            auto source = iso->open(path);
+            if (!source || source->size() < 4u) continue;
+            std::uint8_t magic[4]{};
+            if (source->read(0, magic, sizeof(magic)) != sizeof(magic)) continue;
+            if (std::memcmp(magic, "\x7f" "ELF", 4) != 0) continue;
+            boot_bytes = read_source(source);
+            boot_path = path;
+            break;
+        }
+        if (boot_path.empty()) throw std::runtime_error("No plaintext ELF/PRX boot executable in ISO. Encrypted executables are unsupported.");
+        write_boot_report("boot-elf-found", boot_path.c_str());
+        const auto runtime_boot_sha256 = ben10::sha256_hex(boot_bytes);
+        auto elf = psprecomp::Elf32Image::from_bytes(boot_bytes, boot_path);
+#else
         write_boot_report("sd-scan", "Searching sdmc:/3ds/ben10/ for a .iso whose BOOT.BIN SHA-256 matches this build.");
         const std::string iso_path = find_iso();
         if (iso_path.empty()) throw std::runtime_error(
@@ -625,6 +701,7 @@ int main() {
         write_boot_report("boot-hash-valid", "Runtime ISO matches the BOOT.BIN used to generate AOT.");
         auto elf = psprecomp::Elf32Image::from_bytes(boot_bytes, "PSP_GAME/SYSDIR/BOOT.BIN");
         if (!elf.is_psp_prx()) throw std::runtime_error("BOOT.BIN is not an ELF32 PSP PRX (type 0xFFA0).");
+#endif
         const std::uint32_t entry = elf.runtime_entry(kLoadBase);
 
         psprecomp::Runtime runtime;
@@ -651,7 +728,11 @@ int main() {
             std::printf("WARNING: NDSP audio initialization failed; continuing without PCM output.\n");
         }
         const auto relocation = elf.load_and_relocate(runtime.memory(), kLoadBase);
-        if (relocation.total == 0u || relocation.unsupported != 0u || relocation.invalid != 0u)
+        if (
+#ifndef PSP_GENERIC_ISO_LAUNCHER
+            relocation.total == 0u ||
+#endif
+            relocation.unsupported != 0u || relocation.invalid != 0u)
             throw std::runtime_error("BOOT.BIN relocation validation failed; refusing to start guest code.");
         const auto module = elf.find_module_info(runtime.memory(), kLoadBase);
         if (!module) {
@@ -753,10 +834,12 @@ int main() {
         runtime.cpu().gpr[30] = kStackPointer;
         runtime.cpu().gpr[31] = kThreadReturn;
 
+#ifndef PSP_GENERIC_ISO_LAUNCHER
         psprecomp::apply_generated_patches(runtime.memory());
         psprecomp::register_generated_functions(runtime);
         if (runtime.function_count() == 0u)
             throw std::runtime_error("No AOT functions were linked into the 3DS executable.");
+#endif
 
         kernel.umd().set_medium_present(true);
         kernel.io().mount("disc0:", iso);
@@ -772,9 +855,17 @@ int main() {
         for (const auto &import : elf.scan_imports(runtime.memory(), *module)) {
             stubs.insert(import.stub_address);
             imports.emplace_back(import.library, import.nid, import.stub_address);
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+            g_static_imports[import.stub_address] = {import.library, import.nid};
+            runtime.register_function(import.stub_address, &interpreted_import, import.library + "::interpreted");
+#endif
         }
         write_boot_import_report(iso_path, runtime_boot_sha256, entry, module_gp,
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+            relocation, 0u, imports);
+#else
             relocation, runtime.function_count(), imports);
+#endif
         kernel.modules().set_host_imports(std::move(imports));
         kernel.threads().set_import_stubs(std::move(stubs));
         write_boot_report("imports-registered", "Static PSP import stubs registered with the runtime and ThreadMan.");
@@ -789,7 +880,11 @@ int main() {
         ge_context.ge_worker_active = g_ge_worker_started;
         static p3p3ds::Interpreter interpreter;
         p3p3ds::install_interpreter_fallback(&interpreter);
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+        write_boot_report("interpreter-ready", "Allegrex interpreter with runtime ELF import bindings ready.", &ge_context);
+#else
         write_boot_report("interpreter-ready", "AOT function table and Allegrex interpreter fallback are ready.", &ge_context);
+#endif
 
         std::uint64_t previous_vblank_ms = osGetTime();
         if (!poe_ge_c3d_begin_frame(&renderer, target)) throw std::runtime_error("Could not begin the first PICA200 frame.");
@@ -799,6 +894,10 @@ int main() {
         // Mandatory hardware proof: submit one known screen-space triangle before
         // guest execution. This isolates Citro3D/PICA200/presentation from PSP GE,
         // AOT execution, textures, and game-specific state.
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+        if (!poe_ge_c3d_end_frame(&renderer))
+            throw std::runtime_error("Could not submit initial clear frame.");
+#else
         write_boot_report("diagnostic-triangle-starting",
             "Submitting a known cyan triangle directly through Citro3D.");
         poe_ge_c3d_draw_diagnostic_triangle(&renderer);
@@ -808,6 +907,7 @@ int main() {
             throw std::runtime_error("Could not submit the direct PICA200 diagnostic triangle.");
         write_boot_report("diagnostic-frame-submitted",
             "Direct PICA200 diagnostic triangle frame submitted for top-screen presentation.", &ge_context);
+#endif
 
         ben10::PspDisplayPresenter presenter;
         kernel.display().on_vblank = [&](const p3p3ds::hle::DisplayFramebufInfo &info) {
@@ -867,17 +967,31 @@ int main() {
 
         std::printf("ISO: %s\n", iso_path.c_str());
         std::printf("BOOT.BIN SHA-256: %s\n", runtime_boot_sha256.c_str());
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+        std::printf("Interpreter mode (no generated guest code)\n");
+#else
         std::printf("AOT functions: %lu\n", static_cast<unsigned long>(runtime.function_count()));
+#endif
         std::printf("PSP entry: 0x%08lX  GP: 0x%08lX\n",
             static_cast<unsigned long>(entry), static_cast<unsigned long>(module_gp));
         std::printf("Imports: %lu\n", static_cast<unsigned long>(kernel.modules().host_imports().size()));
         std::printf("Renderer: GE HLE -> PICA200 (top screen)\n");
         std::printf("START+SELECT exits.\n\n");
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+        write_boot_report("runtime-starting", "Entering original ELF through Allegrex interpreter.", &ge_context);
+#else
         write_boot_report("runtime-starting", "AOT/HLE/GE initialized; entering PSP guest execution.", &ge_context);
+#endif
         const std::uint64_t runtime_started_ticks = svcGetSystemTick();
         try { runtime.run(entry, ~0ull); }
         catch (const psprecomp::FrontierHalt &) {}
         const std::uint64_t runtime_elapsed_ticks = svcGetSystemTick() - runtime_started_ticks;
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+        const auto stats = "instructions=" + std::to_string(interpreter.executed()) +
+            " interpreter_entries=" + std::to_string(interpreter.entries());
+        write_boot_report("interpreter-summary", stats.c_str(), &ge_context);
+        p3p3ds::install_interpreter_fallback(nullptr);
+#endif
         audio_output.stop_worker(); // drain queued PCM before reading final worker metrics
         kernel.ge().renderer().sync();
         kernel.ge().renderer().drain();
@@ -936,11 +1050,11 @@ int main() {
     } catch (const std::exception &e) {
         write_boot_report("boot-error", e.what(), &ge_context);
         std::printf("\nBOOT ERROR: %s\n", e.what());
-        wait_for_exit("The game did not reach the guest runtime.");
+        wait_for_exit("The PSP executable did not reach the guest runtime.");
     }
 
     std::filesystem::create_directories(kRoot);
-    if (std::FILE *report = std::fopen("sdmc:/3ds/ben10/ge-calibration-report.txt", "w")) {
+    if (std::FILE *report = std::fopen(PSP_REPORT_ROOT "/ge-calibration-report.txt", "w")) {
         ben10::psp_ge_c3d_write_calibration_report(report, ge_context);
         std::fclose(report);
     }
