@@ -146,7 +146,7 @@ int main(int argc,char **argv) {
                 std::cout<<"vblank="<<frames<<" instructions="<<interp.executed()<<" primitives="<<kernel.ge().renderer().stats().prims<<std::endl;
                 capture(rt.memory(),f,output/("frame-"+std::to_string(frames)+".ppm"));
             }
-            if(frames>=1200 || std::chrono::steady_clock::now()-started>std::chrono::seconds(180)){
+            if(frames>=2400 || std::chrono::steady_clock::now()-started>std::chrono::seconds(180)){
                 rt.stop("host regression limit");
                 throw FrontierHalt{};
             }
