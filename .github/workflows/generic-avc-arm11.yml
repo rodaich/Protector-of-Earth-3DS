@@ -4,6 +4,7 @@ on:
     branches: [feature/generic-psp-iso-launcher]
     paths:
       - 'runtime/ben10/psp_avc_decoder.*'
+      - 'runtime/ben10/psp_atrac_hle.hpp'
       - 'tools/build_psp_avcodec.sh'
       - '.github/workflows/generic-avc-arm11.yml'
   workflow_dispatch:
@@ -24,7 +25,7 @@ jobs:
           dkp-pacman -S --needed --noconfirm 3ds-dev
           apt-get update
           apt-get install -y curl xz-utils make
-      - name: Build H264-only FFmpeg static libraries
+      - name: Build minimal H264 and ATRAC static libraries
         run: |
           curl -fL --retry 3 https://ffmpeg.org/releases/ffmpeg-7.1.2.tar.xz -o /tmp/ffmpeg.tar.xz
           mkdir -p build/ffmpeg-source
@@ -35,3 +36,99 @@ jobs:
           cmake -S platform/3ds-ben10 -B build/arm11-avc -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DCMAKE_BUILD_TYPE=Release -DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON -DPSP_FFMPEG_PREFIX="$PWD/build/avcodec-arm11"
           cmake --build build/arm11-avc --target psp_iso_launcher_3dsx --parallel 4
           test -s build/arm11-avc/psp-iso-launcher.3dsx
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Generic-PSP-Media-Launcher
+          path: |
+            build/arm11-avc/psp-iso-launcher.3dsx
+            tools/build_psp_avcodec.sh
+            build/ffmpeg-source/COPYING.LGPLv2.1
+            build/ffmpeg-source/COPYING.LGPLv3
+          if-no-files-found: error
+  azahar-media:
+    needs: native-avc
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Generic-PSP-Media-Launcher
+          path: fixture
+      - name: Install emulator and capture dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth mesa-utils libgl1-mesa-dri libopengl0 libjack-jackd2-0 libpulse0 libasound2t64 libpipewire-0.3-0t64 libxcb-cursor0 imagemagick p7zip-full xdotool tesseract-ocr python3-pil
+          curl -fL --retry 3 https://github.com/azahar-emu/azahar/releases/download/2127.1/azahar.AppImage -o azahar.AppImage
+          chmod +x azahar.AppImage
+          ./azahar.AppImage --appimage-extract >/dev/null
+      - name: Mount owner supplied disc image read only
+        run: |
+          set -euo pipefail
+          mkdir -p input/parts input/extracted azahar-data/azahar-emu/sdmc/3ds/psp-iso
+          export BASE=https://raw.githubusercontent.com/rodaich/beniso/main
+          seq -f "%03g" 1 18 | xargs -P 4 -I '{}' bash -c '
+            set -e
+            p="ULUS10307.7z.$1"
+            curl -fL --retry 4 --retry-all-errors -o "input/parts/$p" "$BASE/$p"
+            test -s "input/parts/$p"
+          ' _ '{}'
+          cat input/parts/ULUS10307.7z.* > input/owner.7z
+          7z x input/owner.7z -oinput/extracted -y >/dev/null
+          ISO="$(find input/extracted -type f -iname '*.iso' -print -quit)"
+          test -s "$ISO"
+          mv "$ISO" azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
+          chmod a-w azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
+          rm -rf input
+      - name: Capture actual boot, video, title and controller response
+        run: |
+          mkdir -p evidence azahar-config
+          export LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb
+          export XDG_DATA_HOME="$PWD/azahar-data" XDG_CONFIG_HOME="$PWD/azahar-config"
+          export LAUNCHER="$(find "$PWD/fixture" -name '*.3dsx' -print -quit)"
+          test -s "$LAUNCHER"
+          timeout --kill-after=5s 850s xvfb-run -a -s '-screen 0 1280x800x24' bash <<'AZAHAR'
+          set -eu
+          "$PWD/squashfs-root/AppRun" "$LAUNCHER" > evidence/console.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; sleep 1; kill -KILL "$pid" 2>/dev/null || true' EXIT
+          report="$XDG_DATA_HOME/azahar-emu/sdmc/3ds/psp-iso/boot-report.txt"
+          for n in $(seq 1 760); do
+            kill -0 "$pid" 2>/dev/null || break
+            if [ -f "$report" ] && grep -Eq '^stage=(boot-error|runtime-stopped)$' "$report"; then break; fi
+            if [ "$n" -ge 30 ] && [ $((n % 20)) -eq 0 ]; then
+              timeout 5s import -window root "evidence/screen-$n.png" || true
+              if [ -f "evidence/screen-$n.png" ]; then
+                convert "evidence/screen-$n.png" -crop 360x200+460+220 +repage -resize 1080x600 /tmp/crop.png
+                timeout 5s tesseract /tmp/crop.png stdout --psm 11 > /tmp/ocr.txt 2>/dev/null || true
+                labels="$(grep -Eio 'continue|press start|new game|load game|main menu|options|play game|story mode|extras|settings' /tmp/ocr.txt | sort -fu | paste -sd, - || true)"
+                echo "sample=$n labels=$labels" | tee -a evidence/recognized-text.txt
+                win="$(xdotool search --onlyvisible --name 'Azahar' 2>/dev/null | tail -1 || true)"
+                if [ -n "$win" ]; then
+                  xdotool windowfocus "$win" || true
+                  if grep -Eiq 'press start' /tmp/ocr.txt; then
+                    cp "evidence/screen-$n.png" evidence/title-screen.png
+                    xdotool keydown m; sleep 2; xdotool keyup m
+                    xdotool key Return || true
+                  elif grep -Eiq 'continue|new game|play game|story mode' /tmp/ocr.txt; then
+                    xdotool keydown a; sleep 2; xdotool keyup a
+                  fi
+                fi
+              fi
+            fi
+            sleep 1
+          done
+          [ ! -f "$report" ] || cp "$report" evidence/boot-report.txt
+          timeout 5s import -window root evidence/final-screen.png || true
+          AZAHAR
+      - name: Remove disc and collect evidence
+        if: always()
+        run: |
+          rm -rf input azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
+          find azahar-data -name boot-report.txt -exec cp {} evidence/boot-report.txt \; 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Generic-PSP-Media-Azahar-Evidence
+          path: evidence/
+          if-no-files-found: warn
