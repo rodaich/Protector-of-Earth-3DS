@@ -32,7 +32,16 @@ void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
     building=PspGePreparedBatch{};
     building.state=state;
     if(texture.valid && texture.rgba && texture.size) {
-        building.texture_rgba.assign(texture.rgba,texture.rgba+texture.size);
+        if(texture.owner && texture.owner->data()==texture.rgba && texture.owner->size()==texture.size) {
+            building.texture_snapshot=texture.owner;
+            ++context->texture_shared_views;
+            context->texture_bytes_avoided+=texture.size;
+        } else {
+            // Third-party/diagnostic callers can still provide a borrowed buffer.
+            building.texture_rgba.assign(texture.rgba,texture.rgba+texture.size);
+            ++context->texture_copied_views;
+            context->texture_bytes_copied+=texture.size;
+        }
         building.texture_width=texture.width;
         building.texture_height=texture.height;
         building.texture_hash=texture.hash;
@@ -96,7 +105,7 @@ void psp_ge_c3d_present_prepared_batches(PspGeC3DStartupContext &context) {
         poe_ge_c3d_set_performance_mode(context.renderer,
             context.performance.performance_mode()?1:0);
         poe_ge_c3d_bind_psp_texture(context.renderer,
-            batch.texture_rgba.empty()?nullptr:batch.texture_rgba.data(),
+            batch.texture_data(),
             batch.texture_width,batch.texture_height,batch.texture_hash,
             &batch.state,context.target_width,context.target_height,context.depth_test);
         for(std::size_t i=0;i+2u<batch.vertices.size();i+=3u)
@@ -121,6 +130,12 @@ void psp_ge_c3d_write_calibration_report(std::FILE *out,const PspGeC3DStartupCon
         (unsigned long long)c.primitive_draws[2],(unsigned long long)c.primitive_draws[3],
         (unsigned long long)c.primitive_draws[4],(unsigned long long)c.primitive_draws[5],
         (unsigned long long)c.primitive_draws[6]);
+    std::fprintf(out,"texture_shared_views=%llu\ntexture_copied_views=%llu\ntexture_bytes_avoided=%llu\ntexture_bytes_copied=%llu\n",
+        (unsigned long long)c.texture_shared_views,(unsigned long long)c.texture_copied_views,
+        (unsigned long long)c.texture_bytes_avoided,(unsigned long long)c.texture_bytes_copied);
+    if(c.renderer)std::fprintf(out,"gpu_texture_hits=%llu\ngpu_texture_uploads=%llu\ngpu_texture_evictions=%llu\ngpu_texture_failures=%llu\n",
+        (unsigned long long)c.renderer->texture_cache_hits,(unsigned long long)c.renderer->texture_uploads,
+        (unsigned long long)c.renderer->texture_evictions,(unsigned long long)c.renderer->texture_failures);
     if(c.has_scissor_sample)std::fprintf(out,"scissor_bounds=%u,%u-%u,%u\n",c.min_scissor_x,c.min_scissor_y,c.max_scissor_x,c.max_scissor_y);
     if(c.has_depth_sample)std::fprintf(out,"near_z_min=%u\nfar_z_max=%u\n",c.min_near_z,c.max_far_z);
 }
