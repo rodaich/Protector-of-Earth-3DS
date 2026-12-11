@@ -497,6 +497,7 @@ if(PSP_FFMPEG_PREFIX)
     endif()
   endforeach()
   target_sources(ben10_hle PRIVATE "${BEN10_ROOT}/runtime/ben10/psp_avc_decoder.cpp")
+  set_source_files_properties("${BEN10_ROOT}/runtime/ben10/psp_avc_decoder.cpp" "${BEN10_ROOT}/runtime/ben10/ben10_hle_modules.cpp" PROPERTIES COMPILE_OPTIONS "-fno-short-enums")
   target_compile_definitions(ben10_hle PRIVATE PSP_HAVE_AVCODEC=1)
   target_include_directories(ben10_hle PRIVATE "${PSP_FFMPEG_PREFIX}/include")
   target_link_libraries(ben10_hle PUBLIC "${PSP_FFMPEG_PREFIX}/lib/libavcodec.a"
