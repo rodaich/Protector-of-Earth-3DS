@@ -22,6 +22,8 @@ constexpr uint32_t bad_id=0x80630005u, bad_data=0x80630008u,
 struct Track {
     uint32_t data{}, bytes{}, cursor{}, block{}, channels{}, rate{}, samples{}, bitrate{};
     int loops{};
+    uint32_t end_sample{}, loop_start=uint32_t(-1), loop_end=uint32_t(-1);
+    unsigned decoded_frames{};
     AVCodecContext *codec{};
     AVFrame *frame{};
     AVPacket *packet{};
@@ -39,11 +41,15 @@ inline std::unique_ptr<Track> open(psprecomp::GuestMemory &m,uint32_t addr,uint3
     if(size<44 || !m.contains(addr,size))return {};
     const auto *p=m.raw_pointer(addr,size);
     if(!p||std::memcmp(p,"RIFF",4)||std::memcmp(p+8,"WAVE",4))return {};
-    const uint8_t *fmt=nullptr;uint32_t fmtlen=0,dataoff=0,datalen=0;
+    const uint8_t *fmt=nullptr;uint32_t fmtlen=0,dataoff=0,datalen=0,fact=0,loopstart=uint32_t(-1),loopend=uint32_t(-1);
     for(uint32_t off=12;off<=size-8;){
         const auto len=read32(p+off+4);
         if(len>size-off-8)return {}; // full-buffer only
         if(!std::memcmp(p+off,"fmt ",4)){fmt=p+off+8;fmtlen=len;}
+        if(!std::memcmp(p+off,"fact",4)&&len>=4)fact=read32(p+off+8);
+        if(!std::memcmp(p+off,"smpl",4)&&len>=60&&read32(p+off+8+28)>0){
+            loopstart=read32(p+off+8+44);loopend=read32(p+off+8+48);
+        }
         if(!std::memcmp(p+off,"data",4)){dataoff=off+8;datalen=len;break;}
         if(uint64_t(off)+8u+len+(len&1u)>size)break;
         off+=8+len+(len&1u);
@@ -74,6 +80,9 @@ inline std::unique_ptr<Track> open(psprecomp::GuestMemory &m,uint32_t addr,uint3
     }
     if(avcodec_open2(t->codec,decoder,nullptr)<0)return {};
     t->data=addr+dataoff;t->bytes=datalen;
+    const auto total=uint32_t(std::min<uint64_t>(uint64_t(datalen/t->block)*t->samples,0xffffffffu));
+    t->end_sample=fact&&fact<=total?fact:total;
+    if(loopstart<loopend&&loopend<t->end_sample){t->loop_start=loopstart;t->loop_end=loopend;}
     std::printf("[ATRAC] codec=%s channels=%u rate=%u block=%u bytes=%u\n",decoder->name,t->channels,t->rate,t->block,t->bytes);
     return t;
 }
@@ -104,6 +113,12 @@ inline int decode(Track &t,psprecomp::GuestMemory &m,uint32_t out) {
         }
     }
     t.cursor+=t.block;
+    if(++t.decoded_frames==1)std::printf("[ATRAC] decoded PCM samples=%d channels=%u\\n",n,t.channels);
+    if(t.loops&&t.loop_start!=uint32_t(-1)&&uint64_t(t.cursor/t.block)*t.samples>t.loop_end){
+        if(t.loops>0)--t.loops;
+        t.cursor=(t.loop_start/t.samples)*t.block;
+        avcodec_flush_buffers(t.codec);
+    }
     return n;
 }
 }
@@ -136,6 +151,18 @@ inline void register_psp_atrac_hle(psprecomp::Runtime &runtime){
     query(0x9AE849A7u,[](Track &){return uint32_t(-1);});
     query(0xA554A158u,[](Track &t){return t.bitrate/1000;});
     query(0xE23E3A35u,[](Track &t){return t.cursor/t.block*t.samples;});
+    runtime.register_hle("sceAtrac3plus",0xECA32A99u,[track](auto &,auto &ctx){ctx.set_gpr(2,track(ctx.gpr[4])?0:bad_id);});
+    for(const uint32_t nid:{0x83E85EA0u,0x83BF7AFDu})
+        runtime.register_hle("sceAtrac3plus",nid,[track](auto &,auto &ctx){ctx.set_gpr(2,track(ctx.gpr[4])?0x80630022u:bad_id);});
+    runtime.register_hle("sceAtrac3plus",0x868120B5u,[track](auto &,auto &ctx){
+        auto *t=track(ctx.gpr[4]);if(!t){ctx.set_gpr(2,bad_id);return;}
+        if(t->loop_start==uint32_t(-1)){ctx.set_gpr(2,0x80630021u);return;}
+        t->loops=static_cast<int32_t>(ctx.gpr[5]);ctx.set_gpr(2,0);
+    });
+    runtime.register_hle("sceAtrac3plus",0xA2BBA8BEu,[track](auto &rt,auto &ctx){
+        auto *t=track(ctx.gpr[4]);if(!t){ctx.set_gpr(2,bad_id);return;}
+        auto &m=rt.memory();ctx.set_gpr(2,store(m,ctx.gpr[5],t->end_sample)&&store(m,ctx.gpr[6],t->loop_start)&&store(m,ctx.gpr[7],t->loop_end)?0:bad_data);
+    });
     runtime.register_hle("sceAtrac3plus",0x6A8C3CD5u,[track](auto &rt,auto &ctx){
         auto *t=track(ctx.gpr[4]);if(!t){ctx.set_gpr(2,bad_id);return;}
         auto &m=rt.memory();const auto sp=ctx.gpr[29];
