@@ -62,9 +62,13 @@ def main():
     parser.add_argument("--7z", dest="sevenzip", default=shutil.which("7z") or shutil.which("7zz"))
     parser.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1))
     parser.add_argument("--software-ge", action="store_true", help="Use EDRAM scanout instead of experimental PICA200 front-end")
+    parser.add_argument("--ge-worker", action="store_true", help="Experimental GE worker requesting New3DS core 2; PICA200 only")
+    parser.add_argument("--iso-cache", action="store_true", help="Enable bounded 2 MiB ISO read cache")
     parser.add_argument("--recompiler", type=Path, help="Use an existing compatible PSPRecomp executable")
     parser.add_argument("--ffmpeg-prefix", type=Path, help="Optional locally built ARM11 static libavcodec prefix for real AVC video")
     args = parser.parse_args()
+    if args.software_ge and args.ge_worker:
+        parser.error("--ge-worker requires PICA200 (omit --software-ge)")
     iso = args.iso.resolve(strict=True)
     out = args.out.resolve()
     if not iso.is_file() or args.jobs < 1:
@@ -109,11 +113,19 @@ def main():
     units = sorted(generated.glob("generated_unit_*.cpp"))
     if not units:
         raise ValueError("PSPRecomp emitted zero translation units")
-    arm = work / ("arm-software" if args.software_ge else "arm-pica200")
+    profile = ("software" if args.software_ge else "pica200")
+    if args.ge_worker:
+        profile += "-worker"
+    if args.iso_cache:
+        profile += "-cache"
+    arm = work / ("arm-" + profile)
     run("cmake", "-S", ROOT / "platform/3ds-ben10", "-B", arm,
         "-DCMAKE_TOOLCHAIN_FILE=" + str(toolchain), "-DCMAKE_BUILD_TYPE=Release",
         "-DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON", "-DPSP_GENERIC_AOT=ON",
         "-DPSP_GENERIC_AOT_PICA200=" + ("OFF" if args.software_ge else "ON"),
+        "-DPSP_NEW3DS_GE_WORKER=" + ("ON" if args.ge_worker else "OFF"),
+        "-DPSP_ISO_CACHE=" + ("ON" if args.iso_cache else "OFF"),
+        "-DPSP_FAST_GRAPHICS=ON",
         "-DBEN10_AOT_DIR=" + str(generated), "-DBEN10_EXPECTED_BOOT_SHA256=" + digest,
         "-DBEN10_LOAD_BASE=" + BASE,
         "-DPSP_FFMPEG_PREFIX=" + (str(args.ffmpeg_prefix.resolve(strict=True)) if args.ffmpeg_prefix else ""))
@@ -121,10 +133,11 @@ def main():
     executable = arm / "psp-iso-launcher.3dsx"
     if not executable.is_file() or not executable.stat().st_size:
         raise ValueError("No valid 3DSX produced")
-    output = work / ("psp-aot-software.3dsx" if args.software_ge else "psp-aot-pica200.3dsx")
+    output = work / ("psp-aot-" + profile + ".3dsx")
     shutil.copy2(executable, output)
     manifest = {"boot_path": name, "boot_sha256": digest, "load_base": BASE,
                 "aot_translation_units": len(units), "graphics": "software" if args.software_ge else "PICA200",
+                "ge_worker_requested": args.ge_worker, "iso_cache": args.iso_cache,
                 "avc_decoder": bool(args.ffmpeg_prefix),
                 "3dsx_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
                 "3dsx": output.name, "iso_sd_directory": "/3ds/psp-iso/"}
