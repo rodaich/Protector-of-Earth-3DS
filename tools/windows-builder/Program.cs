@@ -11,10 +11,15 @@ using System.Windows.Forms;
 namespace PspRecompBuilder {
     static class Program {
         [STAThread]
-        static void Main() {
+        static int Main(string[] args) {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            if(args.Length==3 && args[0]=="--check-subprocess") {
+                try { using(var form=new BuilderForm()) { return form.CheckSubprocess(args[1],args[2]) ? 0 : 2; } }
+                catch { return 1; }
+            }
             Application.Run(new BuilderForm());
+            return 0;
         }
     }
 
@@ -173,6 +178,10 @@ namespace PspRecompBuilder {
                 if(p.ExitCode!=0)throw new InvalidOperationException(exe+" falhou (código "+p.ExitCode+"). Consulte o log.");
                 return stdout.ToString();
             }
+        }
+
+        internal bool CheckSubprocess(string python,string script) {
+            return Run(python,new[]{script}).Contains("SUBPROCESS_CHECK_OK");
         }
 
         async Task Build() {
