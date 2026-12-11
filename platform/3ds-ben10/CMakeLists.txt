@@ -312,6 +312,39 @@ if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
     string(REPLACE "${_bb_old}" "${_bb_new}" _ge_compat "${_ge_compat}")
     file(WRITE "${_ge_compat_cpp}" "${_ge_compat}")
   endif()
+  # Record the exact command address in long render workloads. This
+  # distinguishes a busy real scene from a cyclic/misaddressed GE list.
+  file(READ "${_ge_compat_cpp}" _ge_compat)
+  if(NOT _ge_compat MATCHES "PSP_GENERIC_GE_TRACE")
+    set(_trace_old [=[        if(!skip_rasterization) renderer_->draw(mem,regs_,static_cast<ge::Prim>(type),count,state_.vertex,state_.index);]=])
+    set(_trace_new [=[        // PSP_GENERIC_GE_TRACE
+        if(!skip_rasterization) {
+            renderer_->draw(mem,regs_,static_cast<ge::Prim>(type),count,state_.vertex,state_.index);
+            const auto prims=renderer_->stats().prims;
+            if ((prims&255u)==0u) {
+#ifdef __3DS__
+                auto *log=std::fopen("sdmc:/3ds/psp-iso/boot-report.txt","a");
+#else
+                auto *log=stderr;
+#endif
+                if(log) {
+                    std::fprintf(log,"ge_trace=prims:%llu list:%u pc:%08lX stall:%08lX start:%08lX offset:%08lX stack:%u commands:%llu vertex:%08lX type:%u count:%u\n",
+                        static_cast<unsigned long long>(prims),static_cast<unsigned>(l.id),
+                        static_cast<unsigned long>(l.pc),static_cast<unsigned long>(l.stall_address),
+                        static_cast<unsigned long>(l.list_address),static_cast<unsigned long>(state_.offset),
+                        static_cast<unsigned>(l.call_stack.size()),static_cast<unsigned long long>(l.commands),
+                        static_cast<unsigned long>(state_.vertex),static_cast<unsigned>(type),static_cast<unsigned>(count));
+#ifdef __3DS__
+                    std::fclose(log);
+#else
+                    std::fflush(log);
+#endif
+                }
+            }
+        }]=])
+    string(REPLACE "${_trace_old}" "${_trace_new}" _ge_compat "${_ge_compat}")
+    file(WRITE "${_ge_compat_cpp}" "${_ge_compat}")
+  endif()
   # Generic dispatches are sparse (HLE and dynamic exports). A conservative
   # presence filter avoids a map/table function call on most interpreted PCs.
   # Low address bits are alias-invariant; collisions only cause extra lookups.
