@@ -5,6 +5,7 @@
 #include <3ds/services/apt.h>
 
 #include "psp_ge_c3d_startup.hpp"
+#include "psp_display_presenter.hpp"
 #include "ben10_sha256.hpp"
 #include "ge_worker_launch.hpp"
 #include "savedata_picker.hpp"
@@ -791,8 +792,7 @@ int main() {
         write_boot_report("interpreter-ready", "AOT function table and Allegrex interpreter fallback are ready.", &ge_context);
 
         std::uint64_t previous_vblank_ms = osGetTime();
-        bool frame_open = poe_ge_c3d_begin_frame(&renderer, target) != 0;
-        if (!frame_open) throw std::runtime_error("Could not begin the first PICA200 frame.");
+        if (!poe_ge_c3d_begin_frame(&renderer, target)) throw std::runtime_error("Could not begin the first PICA200 frame.");
         C3D_RenderTargetClear(target, C3D_CLEAR_ALL, kGeOutputClearColor, 0);
         write_boot_report("first-frame-ready", "Citro3D target and first PICA200 frame are ready.", &ge_context);
 
@@ -806,23 +806,15 @@ int main() {
             "Known diagnostic triangle was written to the PICA200 vertex buffer.");
         if (!poe_ge_c3d_end_frame(&renderer))
             throw std::runtime_error("Could not submit the direct PICA200 diagnostic triangle.");
-        frame_open = false;
         write_boot_report("diagnostic-frame-submitted",
             "Direct PICA200 diagnostic triangle frame submitted for top-screen presentation.", &ge_context);
 
-        kernel.display().on_vblank = [&](const p3p3ds::hle::DisplayFramebufInfo &) {
-            // Fence the GE worker at the presentation boundary. Only complete
-            // CPU-prepared batches cross into Citro3D on the main thread.
+        ben10::PspDisplayPresenter presenter;
+        kernel.display().on_vblank = [&](const p3p3ds::hle::DisplayFramebufInfo &info) {
+            // Fence the GE worker before touching guest framebuffer memory.
             kernel.ge().renderer().sync();
             kernel.ge().renderer().drain();
-            ben10::psp_ge_c3d_present_prepared_batches(ge_context);
-            if (frame_open) {
-                /* Keep the current Citro3D frame alive across guest VBlanks
-                 * that contain no GE batches. Present only after real geometry
-                 * has been submitted, otherwise an empty frame clears the
-                 * previous image and causes visible black/magenta flicker. */
-                if (poe_ge_c3d_end_frame(&renderer)) frame_open = false;
-            }
+            presenter.present(ge_context,target,runtime.memory(),info,kGeOutputClearColor);
             const std::uint64_t now_ms=osGetTime();
             if(now_ms>=previous_vblank_ms) ge_context.performance.record_frame_interval(static_cast<double>(now_ms-previous_vblank_ms));
             previous_vblank_ms=now_ms;
@@ -871,11 +863,6 @@ int main() {
                 throw psprecomp::FrontierHalt{};
             }
             gspWaitForVBlank();
-            if (aptMainLoop() && !frame_open) {
-                frame_open = poe_ge_c3d_begin_frame(&renderer, target) != 0;
-                if (frame_open) C3D_RenderTargetClear(target, C3D_CLEAR_ALL, kGeOutputClearColor, 0);
-                /* GE diagnostic overlay removed; render guest scene only. */
-            }
         };
 
         std::printf("ISO: %s\n", iso_path.c_str());
@@ -894,8 +881,14 @@ int main() {
         audio_output.stop_worker(); // drain queued PCM before reading final worker metrics
         kernel.ge().renderer().sync();
         kernel.ge().renderer().drain();
-        ben10::psp_ge_c3d_present_prepared_batches(ge_context);
-        if (frame_open) poe_ge_c3d_end_frame(&renderer);
+        presenter.present(ge_context,target,runtime.memory(),kernel.display().framebuf(0),kGeOutputClearColor);
+        const std::string display_summary=
+            "gpu_frames="+std::to_string(presenter.gpu_frames)+
+            " scanout_frames="+std::to_string(presenter.scanout_frames)+
+            " preserved_frames="+std::to_string(presenter.preserved_frames)+
+            " begin_failures="+std::to_string(presenter.begin_failures)+
+            " empty_gpu_frames="+std::to_string(presenter.empty_gpu_frames);
+        write_boot_report("display-presenter-summary",display_summary.c_str(),&ge_context);
         write_pica_submission_report(renderer);
         write_runtime_event_report(runtime);
         std::printf("\nRuntime stopped: %s\n", runtime.stop_reason().c_str());
