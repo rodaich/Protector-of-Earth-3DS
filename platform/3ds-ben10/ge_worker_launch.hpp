@@ -7,6 +7,7 @@ struct GeWorkerLaunch {
     static constexpr int kRunning = 1;
     static constexpr int kAbandoned = 2;
     void (*entry)(void *) = nullptr;
+    void (*on_started)() = nullptr;
     void *arg = nullptr;
     std::atomic<int> state{kPending};
 };
@@ -15,6 +16,7 @@ inline void ge_worker_trampoline(void *p) {
     int expected = GeWorkerLaunch::kPending;
     if (!launch->state.compare_exchange_strong(expected, GeWorkerLaunch::kRunning))
         return;
+    if (launch->on_started) launch->on_started();
     launch->entry(launch->arg);
 }
 enum class GeWorkerStart { Running, CreateFailed, NeverScheduled };
