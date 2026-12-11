@@ -1,0 +1,42 @@
+name: PSP Recomp Windows GUI builder
+on:
+  push:
+    branches: [performance/psp-recomp-windows-builder]
+    paths:
+      - 'tools/windows-builder/**'
+      - '.github/workflows/windows-recomp-builder.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-exe:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile standalone Windows Forms executable
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          if (!(Test-Path $csc)) { throw 'Windows .NET Framework compiler not installed' }
+          & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /out:dist/PSPRecompBuilder.exe tools/windows-builder/Program.cs
+          if ($LASTEXITCODE -ne 0) { throw "C# compiler failed: $LASTEXITCODE" }
+          if (!(Test-Path dist/PSPRecompBuilder.exe)) { throw 'No executable' }
+          Get-FileHash dist/PSPRecompBuilder.exe -Algorithm SHA256 | Format-List | Out-File dist/SHA256.txt -Encoding utf8
+      - name: Smoke test GUI startup on Windows
+        shell: powershell
+        run: |
+          $p = Start-Process -FilePath (Resolve-Path dist/PSPRecompBuilder.exe) -PassThru
+          Start-Sleep -Seconds 4
+          $p.Refresh()
+          if ($p.HasExited) { throw "Application exited during startup: $($p.ExitCode)" }
+          Stop-Process -Id $p.Id -Force
+          Write-Host 'WinForms executable opened and remained running.'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PSPRecompBuilder-Windows-x64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
