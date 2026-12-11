@@ -1,10 +1,12 @@
-name: Generic ARM11 AVC decoder compile check
+name: Generic PSP media and progression regression
 on:
   push:
-    branches: [feature/generic-psp-iso-launcher]
+    branches: [feature/generic-psp-iso-launcher, diagnostics/azahar-media-progression-audio]
     paths:
       - 'runtime/ben10/psp_avc_decoder.*'
       - 'runtime/ben10/psp_atrac_hle.hpp'
+      - 'runtime/ben10/psp_atrac_stream.hpp'
+      - 'tests/test_atrac_stream.cpp'
       - 'platform/3ds-ben10/main.cpp'
       - 'platform/3ds-ben10/CMakeLists.txt'
       - 'cmake/apply_psp_fast_graphics_patch.cmake'
@@ -14,7 +16,16 @@ on:
 permissions:
   contents: read
 jobs:
+  atrac-buffer-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test partial RIFF buffers, refill bounds and seeking with UBSan
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -fsanitize=undefined tests/test_atrac_stream.cpp -o /tmp/test_atrac_stream
+          /tmp/test_atrac_stream
   native-avc:
+    needs: atrac-buffer-regression
     runs-on: ubuntu-latest
     timeout-minutes: 20
     container:
@@ -59,7 +70,7 @@ jobs:
   azahar-media:
     needs: native-avc
     runs-on: ubuntu-latest
-    timeout-minutes: 65
+    timeout-minutes: 115
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -97,19 +108,36 @@ jobs:
           out=Path("azahar-data/azahar-emu/sdmc/3ds/psp-iso/input-replay.txt")
           old_b,old_xy="",None
           with out.open("w") as f:
-              for n in range(1,6001):
+              for n in range(1,12001):
                   buttons=[]
-                  if n>=240 and n%120<10:
+                  if 240<=n<3000 and n%120<10:
                       buttons.append("START" if 1560<=n<2400 and (n//120)%2 else "CROSS")
                   xy=(128,128)
                   if n>=3000:
-                      phase=(n-3000)%480
-                      xy=(240,128) if phase<100 else (128,40) if phase<200 else (30,128) if phase<300 else (128,225) if phase<400 else (128,128)
-                      if phase%40<8: buttons.append("SQUARE")
+                      # Independent phases: shoulder/selection input first; then
+                      # sustained progression and jump/attack probes. No guest
+                      # state injection, no unlocking stages and no fake frames.
+                      if n<3720:
+                          phase=(n-3000)%180
+                          if phase<12: buttons.append("UP")
+                          if 35<=phase<47: buttons.append("R")
+                          if 90<=phase<102: buttons.append("DOWN")
+                          if 125<=phase<137: buttons.append("R")
+                          if 150<=phase<165: buttons.append("SQUARE")
+                      else:
+                          phase=(n-3720)%720
+                          xy=(246,128) if phase<560 else (128,35) if phase<640 else (128,128)
+                          if phase%60<12: buttons.append("SQUARE")
+                          if 25<=phase%90<40: buttons.append("CROSS")
+                          if 10<=phase%240<22: buttons.append("TRIANGLE")
+                          if 640<=phase<655: buttons.append("UP")
+                          if 670<=phase<685: buttons.append("R")
+                      # No periodic Cross confirmations during active play.
+                      if "CROSS" in buttons and n<3720: buttons.remove("CROSS")
                   b="+".join(buttons) or "none"
                   if b!=old_b: f.write(f"{n} {b}\n"); old_b=b
                   if xy!=old_xy: f.write(f"{n} stick {xy[0]} {xy[1]}\n"); old_xy=xy
-              f.write("6001 none\n6001 stick 128 128\n")
+              f.write("12001 none\n12001 stick 128 128\n")
           PY
       - name: Capture actual boot, video, title and controller response
         run: |
@@ -118,13 +146,13 @@ jobs:
           export XDG_DATA_HOME="$PWD/azahar-data" XDG_CONFIG_HOME="$PWD/azahar-config"
           export LAUNCHER="$(find "$PWD/fixture" -name '*.3dsx' -print -quit)"
           test -s "$LAUNCHER"
-          timeout --kill-after=5s 3450s xvfb-run -a -s '-screen 0 1280x800x24' bash <<'AZAHAR'
+          timeout --kill-after=5s 6450s xvfb-run -a -s '-screen 0 1280x800x24' bash <<'AZAHAR'
           set -eu
           "$PWD/squashfs-root/AppRun" "$LAUNCHER" > evidence/console.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; sleep 1; kill -KILL "$pid" 2>/dev/null || true' EXIT
           report="$XDG_DATA_HOME/azahar-emu/sdmc/3ds/psp-iso/boot-report.txt"
-          for n in $(seq 1 3100); do
+          for n in $(seq 1 6000); do
             kill -0 "$pid" 2>/dev/null || break
             if [ -f "$report" ] && grep -Eq '^stage=(boot-error|runtime-stopped)$' "$report"; then break; fi
             if [ "$n" -ge 30 ] && [ $((n % 30)) -eq 0 ]; then
@@ -144,7 +172,7 @@ jobs:
           PY
                 timeout 5s tesseract /tmp/whole.png stdout --psm 11 > /tmp/ocr.txt 2>/dev/null || true
                 timeout 5s tesseract /tmp/prompt.png stdout --psm 7 >> /tmp/ocr.txt 2>/dev/null || true
-                labels="$(grep -Eio 'continue|press start|new game|load game|main menu|options|play game|story mode|extras|settings|difficulty|select|keep playing|game paused|yes' /tmp/ocr.txt | sort -fu | paste -sd, - || true)"
+                labels="$(grep -Eio 'continue|press start|new game|load game|main menu|options|play game|story mode|extras|settings|difficulty|select|keep playing|game paused|yes|omnitrix|transform|boss|mission|level complete|checkpoint|combo' /tmp/ocr.txt | sort -fu | paste -sd, - || true)"
                 echo "sample=$n labels=$labels" | tee -a evidence/recognized-text.txt
                 win="$(xdotool search --onlyvisible --name 'Azahar' 2>/dev/null | tail -1 || true)"
                 if [ -n "$win" ]; then
@@ -168,6 +196,7 @@ jobs:
           done
           [ ! -f "$report" ] || cp "$report" evidence/boot-report.txt
           [ ! -f "$(dirname "$report")/input-report.txt" ] || cp "$(dirname "$report")/input-report.txt" evidence/input-report.txt
+          [ ! -f "$(dirname "$report")/media-report.txt" ] || cp "$(dirname "$report")/media-report.txt" evidence/media-report.txt
           timeout 5s import -window root evidence/final-screen.png || true
           AZAHAR
       - name: Remove disc and collect evidence
@@ -176,9 +205,39 @@ jobs:
           rm -rf input azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
           find azahar-data -name boot-report.txt -exec cp {} evidence/boot-report.txt \; 2>/dev/null || true
           find azahar-data -name input-report.txt -exec cp {} evidence/input-report.txt \; 2>/dev/null || true
+          find azahar-data -name media-report.txt -exec cp {} evidence/media-report.txt \; 2>/dev/null || true
+          python3 - <<'PY'
+          from pathlib import Path
+          import re,json
+          p=Path("evidence")
+          boot=(p/"boot-report.txt").read_text() if (p/"boot-report.txt").exists() else ""
+          inp=(p/"input-report.txt").read_text() if (p/"input-report.txt").exists() else ""
+          media=(p/"media-report.txt").read_text() if (p/"media-report.txt").exists() else ""
+          masks=[int(v,16) for v in re.findall(r"buttons=([0-9A-Fa-f]+)",inp)]
+          def last(key):
+              values=re.findall(key+r"=(\d+)",boot)
+              return int(values[-1]) if values else 0
+          # A command is not proof of transformation, and OCR alone is not
+          # proof of a boss or phase transition. Keep acceptance pending review.
+          summary={"runtime_entered":"stage=runtime-starting" in boot,
+                   "vblanks":last("vblanks"),"scanout_frames":last("scanout_frames"),
+                   "r_trigger_samples":sum(bool(v&0x200) for v in masks),
+                   "triangle_samples":sum(bool(v&0x1000) for v in masks),
+                   "audio_pcm_frames":last("audio_pcm_frames"),
+                   "audio_dropped_frames":last("audio_dropped_frames"),
+                   "atrac_decoded_reports":media.count("atrac=decoded"),
+                   "atrac_open_failures":media.count("atrac=open-failed"),
+                   "mpeg_audio_decoded_reports":media.count("mpeg_audio=decoded"),
+                   "screens":len(list(p.glob("screen-*.png"))),
+                   "transformations":"requires_visual_review",
+                   "boss":"requires_visual_review","phase_transition":"requires_visual_review"}
+          (p/"validation-summary.json").write_text(json.dumps(summary,indent=2))
+          print(json.dumps(summary,indent=2))
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Generic-PSP-Media-Azahar-Evidence
           path: evidence/
           if-no-files-found: warn
+
