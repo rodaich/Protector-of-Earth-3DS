@@ -14,13 +14,14 @@ namespace {
 const char *report="sdmc:/3ds/dxt-hle/report.txt";
 void require(bool b,const char *why){if(!b)throw std::runtime_error(why);}
 void mark(const char *s){auto *f=std::fopen(report,"a");require(f,"report");std::fprintf(f,"%s\n",s);std::fclose(f);}
-struct Capture {unsigned calls{},valid{};bool hit{};std::uint8_t first[4]{};};
+struct Capture {unsigned calls{},valid{};bool hit{};std::shared_ptr<const std::vector<uint8_t>> owner{};std::uint8_t first[4]{};};
 void triangle(void*,const PoeGePipelineVertex*,const PoeGePipelineVertex*,const PoeGePipelineVertex*){}
 void state(void *user,psprecomp::GuestMemory&,const p3p3ds::ge::GeRegisters&,const PoeGeState&,const ben10::PspGeHleTextureView &tex){
     auto &c=*static_cast<Capture*>(user);++c.calls;
     if(!tex.valid)return;
     require(tex.width==4&&tex.height==4&&tex.size==64,"texture dimensions");
-    ++c.valid;c.hit=tex.cache_hit;std::memcpy(c.first,tex.rgba,4);
+    require(tex.owner&&tex.owner->data()==tex.rgba&&tex.owner->size()==tex.size,"immutable texture owner");
+    ++c.valid;c.hit=tex.cache_hit;c.owner=tex.owner;std::memcpy(c.first,tex.rgba,4);
 }
 void run(){
     auto rt=std::make_unique<psprecomp::Runtime>();
@@ -71,15 +72,24 @@ void run(){
         const unsigned index=color==0xf800u?0u:(color==0x07e0u?1u:2u);
         require(std::memcmp(capture.first,rgb[index],3)==0&&capture.first[3]==255,"cache pixel mismatch");
     };
-    sample(0x10000,0xf800,false);sample(0x11000,0x07e0,false);
-    sample(0x10000,0xf800,true);sample(0x11000,0x07e0,true);
+    sample(0x10000,0xf800,false);auto retained_red=capture.owner;
+    sample(0x11000,0x07e0,false);auto retained_green=capture.owner;
+    sample(0x10000,0xf800,true);require(capture.owner==retained_red,"red snapshot not reused");
+    sample(0x11000,0x07e0,true);require(capture.owner==retained_green,"green snapshot not reused");
     mark("PASS alternating decoded texture reuse");
-    sample(0x10000,0x001f,false);sample(0x10000,0x001f,true);
+    sample(0x10000,0x001f,false);auto retained_blue=capture.owner;
+    require(retained_blue!=retained_red,"mutation must create new snapshot");
+    sample(0x10000,0x001f,true);require(capture.owner==retained_blue,"blue snapshot not reused");
     mark("PASS guest texture mutation");
     for(unsigned i=0;i<8;i++)sample(0x12000+i*0x1000,0xf800,false);
     sample(0x10000,0x001f,false);
     sample(0x10000,0x001f,true);
     mark("PASS decoded texture LRU eviction");
+    require(capture.owner!=retained_blue,"evicted snapshot should not be reused");
+    require(std::memcmp(retained_red->data(),rgb[0],3)==0 &&
+            std::memcmp(retained_green->data(),rgb[1],3)==0 &&
+            std::memcmp(retained_blue->data(),rgb[2],3)==0,"retained snapshots corrupted");
+    mark("PASS immutable snapshots survive mutation and eviction");
     unsigned frames=0;
     while(aptMainLoop()){
         hidScanInput();if(hidKeysDown()&KEY_START)break;
