@@ -73,11 +73,15 @@ inline std::unique_ptr<Track> open(psprecomp::GuestMemory &m,uint32_t addr,uint3
     t->block=read16(fmt+12);t->samples=id==AV_CODEC_ID_ATRAC3?1024:2048;
     std::printf("[ATRAC] RIFF tag=%04x fmt=%u block=%u total=%u present=%u\n",tag,fmtlen,t->block,datalen,chunk.present);
     if(id==AV_CODEC_ID_NONE || t->channels<1 || t->channels>2 || t->rate<8000 ||
-        t->rate>48000 || !t->block || t->block>8192 || datalen<t->block || size-dataoff<t->block)return {};
+        t->rate>48000 || !t->block || t->block>8192 || datalen<t->block || size-dataoff<t->block){
+        atrac_report("format-rejected",tag,fmtlen,fmtlen>=40?read32(fmt+24):0);
+        atrac_report("format-parameters",t->channels,t->rate,t->block);
+        return {};
+    }
     const auto *decoder=avcodec_find_decoder(id);
-    if(!decoder)return {};
+    if(!decoder){atrac_report("decoder-not-found",static_cast<uint32_t>(id),0,0);return {};}
     t->codec=avcodec_alloc_context3(decoder);t->frame=av_frame_alloc();t->packet=av_packet_alloc();
-    if(!t->codec||!t->frame||!t->packet)return {};
+    if(!t->codec||!t->frame||!t->packet){atrac_report("allocation-failed",t->block,t->rate,t->channels);return {};}
     t->codec->thread_count=1;t->codec->sample_rate=t->rate;t->codec->block_align=t->block;
     t->codec->bit_rate=t->bitrate;
     av_channel_layout_default(&t->codec->ch_layout,t->channels);
@@ -90,7 +94,14 @@ inline std::unique_ptr<Track> open(psprecomp::GuestMemory &m,uint32_t addr,uint3
         }
     }
     const int codec_error=avcodec_open2(t->codec,decoder,nullptr);
-    if(codec_error<0){std::printf("[ATRAC] decoder init failed=%d\n",codec_error);return {};}
+    if(codec_error<0){
+        std::printf("[ATRAC] decoder init failed=%d\n",codec_error);
+        if(auto *file=std::fopen("sdmc:/3ds/psp-iso/media-report.txt","a")){
+            std::fprintf(file,"atrac=codec-open-failed code=%d block=%u rate=%u channels=%u\n",codec_error,t->block,t->rate,t->channels);
+            std::fclose(file);
+        }
+        return {};
+    }
     t->data=addr+dataoff;t->bytes=datalen;t->buffer=addr;t->buffer_size=size;t->data_offset=dataoff;
     t->window={datalen,size-dataoff,0,chunk.present,0};
     const auto total=uint32_t(std::min<uint64_t>(uint64_t(datalen/t->block)*t->samples,0xffffffffu));
@@ -239,4 +250,5 @@ inline void register_psp_atrac_hle(psprecomp::Runtime &runtime){
     });
 }
 }
+
 

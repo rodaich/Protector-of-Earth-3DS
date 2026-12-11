@@ -1,4 +1,4 @@
-name: PSP Recomp Builder V3 performance
+name: PSP Recomp Builder V4 performance
 on:
   push:
     branches: [performance/psp-recomp-windows-nodocker]
@@ -7,6 +7,11 @@ on:
       - 'tools/build_psp_aot.py'
       - 'runtime/ben10/psp_iso_read_cache.hpp'
       - 'runtime/ben10/psp_ge_hle_renderer.cpp'
+      - 'runtime/ben10/psp_fast_texel.hpp'
+      - 'runtime/ben10/psp_avc_decoder.cpp'
+      - 'runtime/ben10/psp_atrac_hle.hpp'
+      - 'cmake/apply_psp_live_texel_patch.cmake'
+      - 'tests/psp_fast_texel_test.cpp'
       - 'platform/3ds-ben10/**'
       - 'tests/psp_iso_cache_v3_test.cpp'
       - '.github/workflows/psp-recomp-builder-v3.yml'
@@ -24,13 +29,13 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
           $src = (Resolve-Path 'tools\windows-builder\Program.cs').Path
-          $out = Join-Path (Resolve-Path dist).Path 'PSPRecompBuilder-NoDocker-v3.exe'
+          $out = Join-Path (Resolve-Path dist).Path 'PSPRecompBuilder-NoDocker-v4.exe'
           & $csc /nologo /target:winexe /platform:x64 /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$out" $src
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-FileHash dist/PSPRecompBuilder-NoDocker-v3.exe -Algorithm SHA256 | Format-List | Out-File dist/SHA256.txt
+          Get-FileHash dist/PSPRecompBuilder-NoDocker-v4.exe -Algorithm SHA256 | Format-List | Out-File dist/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: PSPRecompBuilder-NoDocker-v3
+          name: PSPRecompBuilder-NoDocker-v4
           path: dist/
           if-no-files-found: error
   host-regression:
@@ -39,6 +44,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           python3 -m py_compile tools/build_psp_aot.py
+          g++ -std=c++17 -Wall -Wextra -Werror -fsanitize=undefined tests/psp_fast_texel_test.cpp -o /tmp/fast-texel-test
+          /tmp/fast-texel-test
           for sets in 32 64 128 256; do
             g++ -std=c++17 -Wall -Wextra -Werror -fsanitize=undefined -DPSP_ISO_CACHE_SETS=$sets tests/psp_iso_cache_v3_test.cpp -o /tmp/cache-test
             /tmp/cache-test
@@ -55,3 +62,4 @@ jobs:
           dkp-pacman -S --needed --noconfirm 3ds-dev
           cmake -S platform/3ds-ben10 -B build/arm11 -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DCMAKE_BUILD_TYPE=Release -DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON -DPSP_ISO_CACHE=ON -DPSP_ISO_CACHE_MIB=4
           cmake --build build/arm11 --target psp_iso_launcher_3dsx --parallel 2
+

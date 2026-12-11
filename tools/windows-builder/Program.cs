@@ -49,7 +49,7 @@ namespace PspRecompBuilder {
         bool busy;
 
         public BuilderForm() {
-            Text="PSP Recomp Builder V3 • New 3DS Performance (sem Docker)";
+            Text="PSP Recomp Builder V4 • New 3DS Performance (sem Docker)";
             StartPosition=FormStartPosition.CenterScreen;
             ClientSize=new Size(890,660); MinimumSize=new Size(760,620);
             Font=new Font("Segoe UI",10f);
@@ -61,7 +61,7 @@ namespace PspRecompBuilder {
             foreach (int size in new[]{62,42,42,42,42,42,42,52,30}) table.RowStyles.Add(new RowStyle(SizeType.Absolute,size));
             table.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             table.RowStyles.Add(new RowStyle(SizeType.Absolute,28));
-            var title=new Label { Text="PSP RECOMP  /  NEW 3DS\nBuilder V3 • Performance • ISO local → 3DSX", Font=new Font("Segoe UI",15f,FontStyle.Bold), Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleLeft, ForeColor=Color.FromArgb(111,230,164) };
+            var title=new Label { Text="PSP RECOMP  /  NEW 3DS\nBuilder V4 • Performance • ISO local → 3DSX", Font=new Font("Segoe UI",15f,FontStyle.Bold), Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleLeft, ForeColor=Color.FromArgb(111,230,164) };
             table.Controls.Add(title,0,0); table.SetColumnSpan(title,3);
             AddLabel(table,"ISO original",1);
             iso.Dock=DockStyle.Fill; iso.PlaceholderFallback();
@@ -93,6 +93,7 @@ namespace PspRecompBuilder {
             profile.Items.Add(new Profile("Reference — ARM11 / software","psp-aot-software","--software-ge"));
             profile.Items.Add(new Profile("Worker — PICA200 / núcleo 2 (flag experimental)","psp-aot-pica200-worker","--ge-worker"));
             profile.Items.Add(new Profile("Worker Cache — PICA200 / núcleo 2 (flag experimental)","psp-aot-pica200-worker-cache","--ge-worker","--iso-cache"));
+            profile.Items.Add(new Profile("Worker + cache 8 MiB + AOT O2 (experimental)","psp-aot-pica200-worker-cache-mib8-o2","--ge-worker","--iso-cache","--iso-cache-mib","8","--aot-opt","speed"));
             profile.Items.Add(new Profile("PICA200 — controle síncrono","psp-aot-pica200"));
             profile.Items.Add(new Profile("Software Cache — ARM11 / software / cache RAM","psp-aot-software-cache","--software-ge","--iso-cache"));
             profile.SelectedIndex=0; table.Controls.Add(profile,1,5); table.SetColumnSpan(profile,2);
@@ -206,7 +207,7 @@ namespace PspRecompBuilder {
                 Directory.CreateDirectory(logs);logPath=Path.Combine(logs,DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".txt");
                 lock(logLock)logWriter=new StreamWriter(logPath,false,new UTF8Encoding(false)){AutoFlush=true};
                 string result=await Task.Run(delegate {
-                    Write("Builder V3 — Performance");Write("ISO: "+image);Write("Perfil: "+picked.Label);
+                    Write("Builder V4 — Performance");Write("ISO: "+image);Write("Perfil: "+picked.Label);
                     Run("git",new[]{"--version"});
                     Write("devkitPro: "+toolchain); Write("MSYS2: "+shell);
                     Directory.CreateDirectory(Path.GetDirectoryName(root));
@@ -259,3 +260,4 @@ namespace PspRecompBuilder {
         public static void PlaceholderFallback(this TextBox t) { t.AccessibleDescription="Caminho da ISO original do PSP"; }
     }
 }
+

@@ -10,6 +10,8 @@ extern "C" {
 #include <libavutil/samplefmt.h>
 }
 #include <algorithm>
+#include <array>
+#include <cerrno>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -25,6 +27,7 @@ class AvcDecoder final : public p3p3ds::hle::MpegDecoder {
     AVFrame *audio_frame_{};
     AVPacket *audio_packet_{};
     unsigned audio_block_{}, audio_errors_{};
+    unsigned failed_audio_block_{}, audio_retry_cooldown_{};
     std::uint64_t audio_decoded_{}, audio_nonzero_{};
     std::int64_t last_audio_pts_{-1};
     void audio_report(const char *status,int code) {
@@ -36,19 +39,31 @@ class AvcDecoder final : public p3p3ds::hle::MpegDecoder {
     }
     bool configure_audio(unsigned block) {
         if(audio_codec_ && audio_block_==block)return true;
+        // Do not allocate and reopen the same broken codec for every AU.
+        // Reattempt after 120 AUs, or immediately when block size changes.
+        if(failed_audio_block_==block && audio_retry_cooldown_) {
+            --audio_retry_cooldown_;return false;
+        }
+        auto fail=[&](int code) {
+            failed_audio_block_=block;audio_retry_cooldown_=120;
+            audio_report("configure-failed",code);
+            return false;
+        };
         avcodec_free_context(&audio_codec_);
         const auto *decoder=avcodec_find_decoder(AV_CODEC_ID_ATRAC3P);
-        if(!decoder)return false;
+        if(!decoder)return fail(AVERROR_DECODER_NOT_FOUND);
         audio_codec_=avcodec_alloc_context3(decoder);
         if(!audio_frame_)audio_frame_=av_frame_alloc();
         if(!audio_packet_)audio_packet_=av_packet_alloc();
-        if(!audio_codec_||!audio_frame_||!audio_packet_){avcodec_free_context(&audio_codec_);return false;}
+        if(!audio_codec_||!audio_frame_||!audio_packet_){avcodec_free_context(&audio_codec_);return fail(AVERROR(ENOMEM));}
         audio_codec_->thread_count=1;
         audio_codec_->sample_rate=44100;
         audio_codec_->block_align=block;
         av_channel_layout_default(&audio_codec_->ch_layout,2);
-        if(avcodec_open2(audio_codec_,decoder,nullptr)<0){avcodec_free_context(&audio_codec_);return false;}
-        audio_block_=block; last_audio_pts_=-1;return true;
+        const auto rc=avcodec_open2(audio_codec_,decoder,nullptr);
+        if(rc<0){avcodec_free_context(&audio_codec_);return fail(rc);}
+        failed_audio_block_=audio_retry_cooldown_=0;
+        audio_block_=block;last_audio_pts_=-1;return true;
     }
     void audio_error(const char *status,int code) {
         if(audio_errors_++<16)audio_report(status,code);
@@ -68,16 +83,21 @@ class AvcDecoder final : public p3p3ds::hle::MpegDecoder {
         const std::uint64_t span=static_cast<std::uint64_t>(stride)*272u*bpp;
         if(!mem.contains(dest,static_cast<std::size_t>(span)))return false;
         const bool full=frame_->color_range==AVCOL_RANGE_JPEG || frame_->format==AV_PIX_FMT_YUVJ420P;
+        // Map horizontal samples once per frame. With validated dimensions
+        // all products fit 32 bits; the original 64-bit division per pixel
+        // is unnecessary on ARM11.
+        std::array<unsigned,480> source_x{};
+        for(unsigned x=0;x<480u;++x)source_x[x]=x*static_cast<unsigned>(frame_->width)/480u;
         for(unsigned y=0;y<272u;++y){
             const auto addr=dest+y*stride*bpp;
             auto *out=mem.raw_pointer(addr,480u*bpp);
             if(!out)return false;
-            const auto sy=static_cast<unsigned>(static_cast<std::uint64_t>(y)*frame_->height/272u);
+            const auto sy=y*static_cast<unsigned>(frame_->height)/272u;
             const auto *yp=frame_->data[0]+static_cast<std::ptrdiff_t>(sy)*frame_->linesize[0];
             const auto *up=frame_->data[1]+static_cast<std::ptrdiff_t>(sy/2u)*frame_->linesize[1];
             const auto *vp=frame_->data[2]+static_cast<std::ptrdiff_t>(sy/2u)*frame_->linesize[2];
             for(unsigned x=0;x<480u;++x){
-                const auto sx=static_cast<unsigned>(static_cast<std::uint64_t>(x)*frame_->width/480u);
+                const auto sx=source_x[x];
                 const int u=static_cast<int>(up[sx/2u])-128,v=static_cast<int>(vp[sx/2u])-128;
                 const int l=full?static_cast<int>(yp[sx])*256:std::max(0,static_cast<int>(yp[sx])-16)*298;
                 const auto r=clip((l+(full?359:409)*v+128)>>8);
@@ -146,7 +166,7 @@ public:
         std::memset(out,0,pcm_bytes);
         const auto block=atrac_detail::psmf_atrac_payload(au.data.data(),au.data.size());
         if(!block){audio_error("header",-1);return;}
-        if(!configure_audio(block)){audio_error("configure",-1);return;}
+        if(!configure_audio(block))return; // error logged only on actual open attempts
         if(au.pts>=0 && last_audio_pts_>=0 && au.pts<last_audio_pts_)avcodec_flush_buffers(audio_codec_);
         if(au.pts>=0)last_audio_pts_=au.pts;
         av_packet_unref(audio_packet_);av_frame_unref(audio_frame_);
@@ -187,4 +207,5 @@ bool install_psp_avc_decoder(p3p3ds::KernelState &kernel) {
     return true;
 }
 }
+
 
