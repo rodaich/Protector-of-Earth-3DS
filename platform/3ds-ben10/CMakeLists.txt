@@ -328,3 +328,15 @@ if(BEN10_BUILD_ASYNC_IO_SELFTEST)
     NAME "PSP ISO and IO test" DESCRIPTION "Synthetic ARM11 regression" AUTHOR "Runtime diagnostics")
   ctr_create_3dsx(arm11_async_io SMDH "${CMAKE_CURRENT_BINARY_DIR}/async-io.smdh" OUTPUT "async-io.3dsx")
 endif()
+
+# Generic display presentation transition regression; no generated game code.
+option(BEN10_BUILD_DISPLAY_PRESENTER_SELFTEST "Build generic display presenter test" OFF)
+if(BEN10_BUILD_DISPLAY_PRESENTER_SELFTEST)
+  add_executable(arm11_display_presenter "${BEN10_ROOT}/tests/arm11_display_presenter.cpp"
+    "${BEN10_ROOT}/3ds-test/source/poe_ge_citro3d.c"
+    "${BEN10_ROOT}/3ds-test/source/psp_ge_c3d_hle_callback.cpp")
+  target_link_libraries(arm11_display_presenter PRIVATE ben10_hle ben10_psp_core ben10_ge_cpu ben10_ge_shader_bin citro3d ctru m)
+  ctr_generate_smdh(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/display-presenter.smdh"
+    NAME "PSP display presenter test" DESCRIPTION "Generic ARM11 display transition regression" AUTHOR "Runtime diagnostics")
+  ctr_create_3dsx(arm11_display_presenter SMDH "${CMAKE_CURRENT_BINARY_DIR}/display-presenter.smdh" OUTPUT "display-presenter.3dsx")
+endif()
