@@ -242,13 +242,17 @@ static uint32_t pica_rgba8(const uint8_t *p) {
 int poe_ge_c3d_upload_rgba_texture(C3D_Tex *t,const uint8_t *rgba,
                                   uint16_t w,uint16_t h,GPU_TEXCOLOR fmt) {
     uint32_t tw,th,x,y;
-    if(!t||!rgba||!w||!h||fmt!=GPU_RGBA8)return 0;
+    if(!t||!rgba||!w||!h||(fmt!=GPU_RGBA8 && fmt!=GPU_RGBA4))return 0;
     tw=w<8u?8u:w; th=h<8u?8u:h;
     if(!C3D_TexInit(t,(u16)tw,(u16)th,fmt))return 0;
     for(y=0;y<th;++y)for(x=0;x<tw;++x) {
         const uint32_t sx=x%w,sy=y%h;
         const uint32_t dst=pica_tiled_index(x,th-1u-y,tw);
-        ((uint32_t*)t->data)[dst]=pica_rgba8(rgba+((size_t)sy*w+sx)*4u);
+        const uint8_t *p=rgba+((size_t)sy*w+sx)*4u;
+        if(fmt==GPU_RGBA4) {
+            /* RGBA4 keeps alpha (unlike RGB565) at half the storage cost. */
+            ((uint16_t*)t->data)[dst]=(uint16_t)(((p[0]>>4u)<<12u)|((p[1]>>4u)<<8u)|((p[2]>>4u)<<4u)|(p[3]>>4u));
+        } else ((uint32_t*)t->data)[dst]=pica_rgba8(p);
     }
     C3D_TexFlush(t);
     return 1;
@@ -283,7 +287,14 @@ static PoeGeC3DTextureEntry *oldest_texture(PoeGeC3DRenderer *r) {
 static PoeGeC3DTextureEntry *cached_texture(PoeGeC3DRenderer *r,const uint8_t *rgba,
     uint16_t w,uint16_t h,uint64_t hash) {
     if(w>1024u||h>1024u)return NULL;
-    const size_t bytes=(size_t)(w<8u?8u:w)*(h<8u?8u:h)*4u;
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+    const GPU_TEXCOLOR format=GPU_RGBA4;
+    const size_t bpp=2u;
+#else
+    const GPU_TEXCOLOR format=GPU_RGBA8;
+    const size_t bpp=4u;
+#endif
+    const size_t bytes=(size_t)(w<8u?8u:w)*(h<8u?8u:h)*bpp;
     if(bytes>POE_GE_C3D_TEXTURE_BUDGET)return NULL;
     PoeGeC3DTextureEntry *slot=NULL;
     for(size_t i=0;i<POE_GE_C3D_TEXTURE_SLOTS;++i) {
@@ -299,7 +310,7 @@ static PoeGeC3DTextureEntry *cached_texture(PoeGeC3DRenderer *r,const uint8_t *r
         if(!victim||!evict_texture(r,victim))return NULL;
         if(!slot)slot=victim;
     }
-    if(!poe_ge_c3d_upload_rgba_texture(&slot->texture,rgba,w,h,GPU_RGBA8))return NULL;
+    if(!poe_ge_c3d_upload_rgba_texture(&slot->texture,rgba,w,h,format))return NULL;
     slot->valid=1;slot->used_this_frame=1;slot->stamp=++r->texture_clock;
     slot->hash=hash;slot->width=w;slot->height=h;slot->bytes=bytes;
     r->texture_cache_bytes+=bytes;++r->texture_uploads;
