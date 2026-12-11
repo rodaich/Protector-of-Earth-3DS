@@ -27,6 +27,7 @@
 #include <cctype>
 #include <filesystem>
 #include <memory>
+#include <malloc.h>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -78,7 +79,19 @@ void interpreted_import(psprecomp::Runtime &rt, psprecomp::AllegrexContext &ctx)
     if (it == g_static_imports.end()) { rt.stop("Unbound ELF import"); return; }
     const auto token = psprecomp::capture_runtime_execution_context();
     const auto pc = ctx.pc, ra = ctx.gpr[31];
-    rt.invoke_import(it->second.first, it->second.second, ctx);
+    try {
+        rt.invoke_import(it->second.first, it->second.second, ctx);
+    } catch (const std::bad_alloc &) {
+        if (auto *file = std::fopen(PSP_REPORT_ROOT "/boot-report.txt", "a")) {
+            const auto heap = mallinfo();
+            std::fprintf(file, "allocation_import=%s nid=%08lX pc=%08lX heap_used=%lu heap_free=%lu\n",
+                it->second.first.c_str(), static_cast<unsigned long>(it->second.second),
+                static_cast<unsigned long>(pc), static_cast<unsigned long>(heap.uordblks),
+                static_cast<unsigned long>(heap.fordblks));
+            std::fclose(file);
+        }
+        throw;
+    }
     if (!rt.stopped() && psprecomp::runtime_execution_context_matches(token) && ctx.pc == pc)
         ctx.pc = ra;
 }
@@ -678,7 +691,7 @@ int main() {
         if (boot_path.empty()) throw std::runtime_error("No plaintext ELF/PRX boot executable in ISO. Encrypted executables are unsupported.");
         write_boot_report("boot-elf-found", boot_path.c_str());
         const auto runtime_boot_sha256 = ben10::sha256_hex(boot_bytes);
-        auto elf = psprecomp::Elf32Image::from_bytes(boot_bytes, boot_path);
+        auto elf = psprecomp::Elf32Image::from_bytes(std::move(boot_bytes), boot_path);
 #else
         write_boot_report("sd-scan", "Searching sdmc:/3ds/ben10/ for a .iso whose BOOT.BIN SHA-256 matches this build.");
         const std::string iso_path = find_iso();
@@ -866,6 +879,11 @@ int main() {
 #else
             relocation, runtime.function_count(), imports);
 #endif
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+        // The relocated guest memory owns executable segments now.
+        // Do not retain the entire original ELF file while the guest runs.
+        elf = psprecomp::Elf32Image{};
+#endif
         kernel.modules().set_host_imports(std::move(imports));
         kernel.threads().set_import_stubs(std::move(stubs));
         write_boot_report("imports-registered", "Static PSP import stubs registered with the runtime and ThreadMan.");
@@ -921,6 +939,10 @@ int main() {
                     " gpu_frames=" + std::to_string(presenter.gpu_frames) +
                     " scanout_frames=" + std::to_string(presenter.scanout_frames) +
                     " instructions=" + std::to_string(interpreter.executed());
+                const auto heap = mallinfo();
+                detail += " heap_used=" + std::to_string(heap.uordblks) +
+                    " heap_free=" + std::to_string(heap.fordblks) +
+                    " linear_free=" + std::to_string(linearSpaceFree());
                 write_boot_report("guest-vblank", detail.c_str());
             }
 #endif
