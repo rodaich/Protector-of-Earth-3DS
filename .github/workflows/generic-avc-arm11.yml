@@ -6,6 +6,8 @@ on:
       - 'runtime/ben10/psp_avc_decoder.*'
       - 'runtime/ben10/psp_atrac_hle.hpp'
       - 'platform/3ds-ben10/main.cpp'
+      - 'platform/3ds-ben10/CMakeLists.txt'
+      - 'cmake/apply_psp_fast_graphics_patch.cmake'
       - 'tools/build_psp_avcodec.sh'
       - '.github/workflows/generic-avc-arm11.yml'
   workflow_dispatch:
@@ -34,7 +36,7 @@ jobs:
           bash tools/build_psp_avcodec.sh build/ffmpeg-source build/avcodec-arm11 4
       - name: Link decoder into generic PSP ISO runtime
         run: |
-          cmake -S platform/3ds-ben10 -B build/arm11-avc -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DCMAKE_BUILD_TYPE=Release -DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON -DPSP_FFMPEG_PREFIX="$PWD/build/avcodec-arm11"
+          cmake -S platform/3ds-ben10 -B build/arm11-avc -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DCMAKE_BUILD_TYPE=Release -DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON -DPSP_FAST_GRAPHICS=ON -DPSP_FFMPEG_PREFIX="$PWD/build/avcodec-arm11"
           cmake --build build/arm11-avc --target psp_iso_launcher_3dsx --parallel 4
           test -s build/arm11-avc/psp-iso-launcher.3dsx
 
