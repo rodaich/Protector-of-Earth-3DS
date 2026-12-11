@@ -1121,6 +1121,16 @@ int main() {
                     " audio_enqueue=" + std::to_string(audio_output.enqueue_calls()) +
                     " audio_pcm_frames=" + std::to_string(audio_output.submitted_frames()) +
                     " audio_dropped_frames=" + std::to_string(audio_output.dropped_frames());
+#ifdef PSP_ISO_CACHE
+                const auto cache = iso->cache_stats();
+                detail += " iso_cache_hits=" + std::to_string(cache.hits) +
+                    " iso_cache_misses=" + std::to_string(cache.misses) +
+                    " iso_disk_reads=" + std::to_string(cache.disk_reads) +
+                    " iso_disk_bytes=" + std::to_string(cache.disk_bytes) +
+                    " iso_requested_bytes=" + std::to_string(cache.requested_bytes) +
+                    " iso_cache_allocated=" + std::to_string(cache.allocated_bytes) +
+                    " iso_bypass_reads=" + std::to_string(cache.bypass_reads);
+#endif
                 write_boot_report("guest-vblank", detail.c_str());
             }
 #endif
