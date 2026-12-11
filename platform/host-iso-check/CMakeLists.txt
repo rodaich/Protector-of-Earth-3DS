@@ -43,3 +43,12 @@ target_include_directories(generic-iso-check PRIVATE
   "${BEN10_P3P3DS_ROOT}/core/include" "${BEN10_P3P3DS_ROOT}/recomp/PSPRecomp/include"
   "${BEN10_ROOT}/runtime/ben10" "${BEN10_ROOT}/3ds-test/source")
 target_link_libraries(generic-iso-check PRIVATE Threads::Threads m)
+
+option(PSP_ENABLE_HOST_AVCODEC "Enable real H264 decoder in host regression" OFF)
+if(PSP_ENABLE_HOST_AVCODEC)
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(AVCODEC REQUIRED IMPORTED_TARGET libavcodec libavutil)
+  target_sources(generic-iso-check PRIVATE "${BEN10_ROOT}/runtime/ben10/psp_avc_decoder.cpp")
+  target_compile_definitions(generic-iso-check PRIVATE PSP_HAVE_AVCODEC=1)
+  target_link_libraries(generic-iso-check PRIVATE PkgConfig::AVCODEC)
+endif()
