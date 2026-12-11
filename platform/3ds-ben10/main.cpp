@@ -679,6 +679,39 @@ void wait_for_exit(const char *message) {
 }
 }
 
+// Experimental affinity probe. Only public libctru APIs; no kernel patches.
+static void report_new3ds_cpu_profile() {
+    bool is_new = false;
+    const Result model_result = APT_CheckNew3DS(&is_new);
+    const Result cpu_limit = APT_SetAppCpuTimeLimit(30u);
+    const std::string model = "new3ds=" + std::to_string(R_SUCCEEDED(model_result) && is_new) +
+        " model_result=" + std::to_string(static_cast<u32>(model_result)) +
+        " cpu_limit_result=" + std::to_string(static_cast<u32>(cpu_limit)) +
+        " main_core=" + std::to_string(svcGetProcessorID());
+    write_boot_report("new3ds-platform", model.c_str());
+    static std::atomic<int> actual[3];
+    for (int core = 0; core < 3; ++core) {
+        if (core == 2 && !is_new) continue;
+        if (core == 1 && R_FAILED(cpu_limit)) continue;
+        actual[core].store(-1);
+        Thread t = threadCreate([](void *p) {
+            static_cast<std::atomic<int> *>(p)->store(svcGetProcessorID());
+        }, &actual[core], 16u * 1024u, 0x30, core, false);
+        bool joined = false;
+        if (t) {
+            joined = R_SUCCEEDED(threadJoin(t, 500000000ULL));
+            if (joined) threadFree(t);
+        }
+        const std::string detail = "requested=" + std::to_string(core) +
+            " created=" + std::to_string(t != nullptr) +
+            " joined=" + std::to_string(joined) +
+            " actual=" + std::to_string(actual[core].load());
+        write_boot_report("new3ds-core-probe", detail.c_str());
+    }
+    // Core 3 is intentionally not requested: unavailable to a normal app.
+    // Keep the CPU budget for the existing audio worker.
+}
+
 int main() {
     osSetSpeedupEnable(true);
     gfxInitDefault();
@@ -686,6 +719,9 @@ int main() {
     reset_boot_report();
     write_boot_report("native-build", "Runner compiled with the PSPRecomp module-info discovery/GP-zero compatibility patch enabled.");
     write_boot_report("startup", "CIA/3DSX process entered main(); initializing native services.");
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+    report_new3ds_cpu_profile();
+#endif
 #ifdef PSP_GENERIC_ISO_LAUNCHER
 #ifdef PSP_GENERIC_AOT
     std::printf("PSP ISO Launcher - native ARM11 AOT\n");
