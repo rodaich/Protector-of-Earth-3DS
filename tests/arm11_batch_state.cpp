@@ -72,6 +72,46 @@ static bool cache_frame(PoeGeC3DRenderer&r,C3D_RenderTarget*t,bool first){
     }
     return poe_ge_c3d_end_frame(&r);
 }
+// Ordered state coalescing: no primitive reordering, no crossing a
+// texture, sampler, clip, clear or borrowed-buffer boundary.
+static bool coalescing_frame(PoeGeC3DRenderer&r,C3D_RenderTarget*t,psprecomp::GuestMemory&mem){
+    ben10::PspGeC3DStartupContext c;c.renderer=&r;c.target_width=240;c.target_height=400;c.depth_test=0;
+    PoeGeState s;poe_ge_state_reset(&s);s.viewport_valid=1;s.has_texture_function=1;
+    s.texture_function=3;s.has_vertex_type=1;s.vertex_type=0x800000;
+    p3p3ds::ge::GeRegisters regs{};
+    auto red=std::make_shared<const std::vector<uint8_t>>(256,255);
+    auto blue=std::make_shared<const std::vector<uint8_t>>(256,128);
+    uint8_t borrowed[256]{};
+    ben10::PspGeHleTextureView none{},a{red->data(),256,8,8,501,true,false,red},
+        b{blue->data(),256,8,8,502,true,false,blue},raw{borrowed,256,8,8,503,true};
+    if(!poe_ge_c3d_begin_frame(&r,t))return false;
+    C3D_RenderTargetClear(t,C3D_CLEAR_ALL,0x000000FF,0);
+    const auto draws=r.pica_draw_calls,vertices=r.pica_vertices_submitted,overflow=r.vbo_overflow_triangles;
+    auto batch=[&](const ben10::PspGeHleTextureView &tex,unsigned index){
+        ben10::psp_ge_c3d_hle_state_callback(&c,mem,regs,s,tex);
+        quad(c,(index%3)*160,255,255,255);
+    };
+    batch(none,0);
+    s.vertex_address=0x08001000;s.index_address=0x08002000;s.primitive_count=6;s.has_primitive=1;
+    batch(none,1); // identical GPU state despite different source metadata
+    batch(a,2);batch(a,3); // same immutable texture
+    s.texture_filter=1;batch(a,4); // sampler boundary
+    batch(b,5); // texture boundary
+    s.scissor_valid=1;s.scissor_x1=10;s.scissor_y1=10;s.scissor_x2=400;s.scissor_y2=200;
+    batch(b,6); // clip boundary
+    s.clear_mode=1;s.clear_mask=7;batch(none,7);batch(none,8); // never merge clears
+    s.clear_mode=0;batch(none,9);
+    batch(raw,10);batch(raw,11); // borrowed views never assumed identical
+    ben10::psp_ge_c3d_present_prepared_batches(c);
+    if(!poe_ge_c3d_end_frame(&r))return false;
+    if(c.batches_presented!=12||c.batch_state_binds!=10||c.batch_state_reuse!=2||
+       c.batch_state_bind_failures||c.batch_sequence_gaps||
+       r.pica_draw_calls!=draws+10||r.pica_vertices_submitted!=vertices+72||
+       r.vbo_overflow_triangles!=overflow)return false;
+    mark("PASS ordered coalescing 12 batches 10 GPU draws 72 vertices");
+    mark("PASS sampler texture clip clear borrowed boundaries");
+    return true;
+}
 int main(){
     gfxInitDefault();consoleInit(GFX_BOTTOM,nullptr);
     mkdir("sdmc:/3ds",0777);mkdir("sdmc:/3ds/ge-batch",0777);remove(REPORT);
@@ -95,6 +135,7 @@ int main(){
            borrowed.texture_copied_views!=1||borrowed.texture_bytes_copied!=4){mark("failed-borrowed");return 1;}
         mark("PASS borrowed texture defensive copy");
     }
+    if(!coalescing_frame(r,t,rt->memory())){mark("failed-coalescing");return 1;}
     unsigned frames=0;
     while(aptMainLoop()){
         hidScanInput();if(hidKeysDown()&KEY_START)break;
