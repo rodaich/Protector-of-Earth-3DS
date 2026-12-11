@@ -16,6 +16,7 @@ struct PspGeHleTextureView {
     bool cache_hit{}; // decoded RGBA reused from the bounded working set
     // Optional immutable owner: consumers may retain this beyond the callback.
     std::shared_ptr<const std::vector<std::uint8_t>> owner{};
+    bool native_unavailable{}; // textured PSP draw could not be represented by the bounded native cache
 };
 using PspGeHleStateCallback = void (*)(void *user, psprecomp::GuestMemory &memory,
     const p3p3ds::ge::GeRegisters &registers, const PoeGeState &state,
