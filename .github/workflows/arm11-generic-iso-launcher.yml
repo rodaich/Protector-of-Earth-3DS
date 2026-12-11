@@ -63,71 +63,72 @@ jobs:
           mv "$ISO" azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
           chmod a-w azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
           rm -rf input
-      - name: Execute the original ISO in the generic runtime
+      - name: Confirm original warning and capture subsequent screen
         shell: bash
         run: |
           mkdir -p evidence azahar-config
           export LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb
           export XDG_DATA_HOME="$PWD/azahar-data" XDG_CONFIG_HOME="$PWD/azahar-config"
-          timeout --kill-after=5s 445s xvfb-run -a -s '-screen 0 1280x800x24' bash <<'AZAHAR'
+          timeout --kill-after=5s 650s xvfb-run -a -s '-screen 0 1280x800x24' bash <<'AZAHAR'
           set -eu
           "$PWD/squashfs-root/AppRun" "$PWD/fixture/psp-iso-launcher.3dsx" > evidence/console.log 2>&1 &
           pid=$!
-          trap 'kill "$pid" 2>/dev/null || true; sleep 1; kill -KILL "$pid" 2>/dev/null || true; rm -f /tmp/guest-screen.png /tmp/guest-crop.png /tmp/guest-ocr.txt' EXIT
+          trap 'kill "$pid" 2>/dev/null || true; sleep 1; kill -KILL "$pid" 2>/dev/null || true; rm -f /tmp/screen.png /tmp/crop.png /tmp/ocr.txt' EXIT
           report="$XDG_DATA_HOME/azahar-emu/sdmc/3ds/psp-iso/boot-report.txt"
-          start_key=m
-          cross_key=a
+          confirmed=0
           menu_seen=0
-          continue_seen=0
-          for n in $(seq 1 390); do
-            if [ -f "$report" ] && grep -Eq "^stage=(boot-error|runtime-stopped)$" "$report"; then break; fi
+          for n in $(seq 1 520); do
             if ! kill -0 "$pid" 2>/dev/null; then break; fi
-            if [ "$n" -ge 30 ] && [ $((n % 30)) -eq 0 ]; then
-              echo "sample_seconds=$n" | tee -a evidence/menu-progress.txt
-              if [ -f "$report" ]; then grep -A1 '^stage=guest-vblank$' "$report" | tail -2 | tee -a evidence/menu-progress.txt || true; fi
-              if timeout 5s import -window root /tmp/guest-screen.png; then
-                /usr/bin/python3 - <<'PY' | tee -a evidence/menu-progress.txt
+            if [ -f "$report" ] && grep -Eq '^stage=(boot-error|runtime-stopped)$' "$report"; then break; fi
+            if [ "$n" -ge 30 ] && [ $((n % 15)) -eq 0 ]; then
+              if timeout 5s import -window root /tmp/screen.png; then
+                /usr/bin/python3 - <<'PY'
           from PIL import Image
-          import hashlib
-          im=Image.open('/tmp/guest-screen.png').convert('RGB').crop((460,220,820,420))
-          px=list(im.getdata())
-          print(f'nonblack={sum(max(p)>12 for p in px)} colors={len(set(px))} hash={hashlib.sha256(im.tobytes()).hexdigest()[:16]}')
-          im.resize((1080,600)).save('/tmp/guest-crop.png')
+          im=Image.open('/tmp/screen.png').convert('RGB').crop((460,220,820,420))
+          im.resize((1080,600)).save('/tmp/crop.png')
           PY
-                timeout 8s tesseract /tmp/guest-crop.png /tmp/guest-ocr --psm 11 2>/dev/null || true
-                if [ -f /tmp/guest-ocr.txt ]; then
-                  matches="$(grep -Eio 'press start|new game|load game|continue|options|main menu|start game|play game|story mode|extras|settings|credits' /tmp/guest-ocr.txt | sort -fu | paste -sd, - || true)"
-                  echo "menu_text=$matches" | tee -a evidence/menu-progress.txt
-                  if grep -Eiq 'continue|press (x|cross)' /tmp/guest-ocr.txt; then continue_seen=1; else continue_seen=0; fi
-                  if grep -Eiq 'new game|load game|start game|play game|story mode' /tmp/guest-ocr.txt && grep -Eiq 'options|continue|load game|main menu|extras|settings|credits' /tmp/guest-ocr.txt; then
+                rm -f /tmp/ocr.txt
+                timeout 5s tesseract /tmp/crop.png /tmp/ocr --psm 11 2>/dev/null || true
+                if [ -f "$report" ] && grep -Fxq stage=guest-vblank "$report"; then
+                  cp "$report" evidence/boot-report.txt
+                  cp /tmp/screen.png evidence/azahar-screen.png
+                fi
+                if [ -f /tmp/ocr.txt ]; then
+                  labels="$(grep -Eio 'continue|press start|new game|load game|main menu|options|play game|story mode|extras|settings' /tmp/ocr.txt | sort -fu | paste -sd, - || true)"
+                  printf 'sample=%s labels=%s\n' "$n" "$labels" | tee -a evidence/recognized-text.txt
+                  if grep -Eiq 'new game|load game|play game|story mode' /tmp/ocr.txt && grep -Eiq 'options|continue|load game|main menu|extras|settings' /tmp/ocr.txt; then
+                    cp /tmp/screen.png evidence/menu-screen.png
                     menu_seen=1
-                    echo "menu_candidate=1" | tee -a evidence/menu-progress.txt
                     break
                   fi
-                fi
-              fi
-              if [ "$continue_seen" -eq 1 ] || { [ "$n" -ge 90 ] && [ $((n % 90)) -eq 0 ]; }; then
-                win="$(xdotool search --onlyvisible --name 'Azahar' 2>/dev/null | tail -1 || true)"
-                if [ -n "$win" ]; then
-                  xdotool windowfocus "$win" || true
-                  key="$start_key"
-                  [ "$continue_seen" -eq 0 ] || key="$cross_key"
-                  xdotool keydown "$key" || true
-                  sleep 4
-                  xdotool keyup "$key" || true
-                  echo "input_key=$key sample_seconds=$n" | tee -a evidence/menu-progress.txt
+                  if grep -Eiq 'continue' /tmp/ocr.txt; then
+                    if [ "$confirmed" -eq 0 ]; then cp /tmp/screen.png evidence/warning-screen.png; fi
+                    win="$(xdotool search --onlyvisible --name 'Azahar' 2>/dev/null | tail -1 || true)"
+                    if [ -n "$win" ]; then
+                      xdotool windowfocus "$win" || true
+                      # Default Azahar keyboard binding A maps to Nintendo 3DS A,
+                      # translated by ConsoleInput to PSP Cross.
+                      xdotool keydown a || true
+                      sleep 4
+                      xdotool keyup a || true
+                      confirmed=$((confirmed+1))
+                      echo "cross_pulse=$confirmed" | tee -a evidence/recognized-text.txt
+                    fi
+                  elif [ "$confirmed" -gt 0 ]; then
+                    cp /tmp/screen.png evidence/after-continue.png
+                  fi
                 fi
               fi
             fi
             sleep 1
           done
-          test -s "$report"
-          cp "$report" evidence/boot-report.txt
-          grep -E "^(stage=|detail=|aot_function_count=|static_import_count=)" "$report" || true
-          grep -Fxq stage=runtime-starting "$report"
-          grep -Fxq aot_function_count=0 "$report"
-          grep -Fxq stage=guest-vblank "$report"
-          echo "menu_candidate=$menu_seen" | tee -a evidence/menu-progress.txt
+          if [ -f "$report" ]; then cp "$report" evidence/boot-report.txt; fi
+          timeout 5s import -window root evidence/final-screen.png || true
+          echo "cross_pulses=$confirmed menu_candidate=$menu_seen" | tee -a evidence/recognized-text.txt
+          test -s evidence/azahar-screen.png
+          grep -Fxq stage=runtime-starting evidence/boot-report.txt
+          grep -Fxq aot_function_count=0 evidence/boot-report.txt
+          grep -Fxq stage=guest-vblank evidence/boot-report.txt
           AZAHAR
       - name: Remove temporary game files and collect boot evidence
         if: always()
