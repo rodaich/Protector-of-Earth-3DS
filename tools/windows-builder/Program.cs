@@ -1,0 +1,218 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace PspRecompBuilder {
+    static class Program {
+        [STAThread]
+        static void Main() {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new BuilderForm());
+        }
+    }
+
+    sealed class Profile {
+        public readonly string Label, Output;
+        public readonly string[] Flags;
+        public Profile(string label, string output, params string[] flags) {
+            Label=label; Output=output; Flags=flags;
+        }
+        public override string ToString() { return Label; }
+    }
+
+    sealed class BuilderForm : Form {
+        const string Repo="https://github.com/rodaich/Protector-of-Earth-3DS.git";
+        const string Branch="performance/psp-recomp-new3ds-native";
+        readonly TextBox iso=new TextBox(), source=new TextBox(), log=new TextBox();
+        readonly ComboBox profile=new ComboBox();
+        readonly NumericUpDown jobs=new NumericUpDown();
+        readonly Button selectIso=new Button(), selectSource=new Button(), build=new Button(), openOutput=new Button();
+        readonly Label status=new Label();
+        readonly ProgressBar progress=new ProgressBar();
+        readonly ConcurrentQueue<string> events=new ConcurrentQueue<string>();
+        readonly Timer timer=new Timer();
+        readonly object logLock=new object();
+        StreamWriter logWriter;
+        string outputFolder;
+        bool busy;
+
+        public BuilderForm() {
+            Text="PSP Recomp Builder • New Nintendo 3DS";
+            StartPosition=FormStartPosition.CenterScreen;
+            ClientSize=new Size(860,560); MinimumSize=new Size(730,535);
+            Font=new Font("Segoe UI",10f);
+            BackColor=Color.FromArgb(24,27,35); ForeColor=Color.White;
+            var table=new TableLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(20), ColumnCount=3, RowCount=9 };
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,115));
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,130));
+            foreach (int size in new[]{62,42,42,42,42,52,30}) table.RowStyles.Add(new RowStyle(SizeType.Absolute,size));
+            table.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            table.RowStyles.Add(new RowStyle(SizeType.Absolute,28));
+            var title=new Label { Text="PSP RECOMP  /  NEW 3DS\nBuilder AOT • ISO local → ARM11 • 3DSX", Font=new Font("Segoe UI",15f,FontStyle.Bold), Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleLeft, ForeColor=Color.FromArgb(111,230,164) };
+            table.Controls.Add(title,0,0); table.SetColumnSpan(title,3);
+            AddLabel(table,"ISO original",1);
+            iso.Dock=DockStyle.Fill; iso.PlaceholderFallback();
+            table.Controls.Add(iso,1,1);
+            SetupButton(selectIso,"Selecionar...");
+            selectIso.Click+=delegate { using(var d=new OpenFileDialog { Filter="ISO de PSP (*.iso)|*.iso|Todos os arquivos (*.*)|*.*", CheckFileExists=true, Title="Selecione a sua ISO original" }) if(d.ShowDialog(this)==DialogResult.OK) iso.Text=d.FileName; };
+            table.Controls.Add(selectIso,2,1);
+            AddLabel(table,"Código-fonte",2);
+            source.Dock=DockStyle.Fill;
+            source.Text=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PSPRecompBuilder","source");
+            table.Controls.Add(source,1,2);
+            SetupButton(selectSource,"Alterar pasta...");
+            selectSource.Click+=delegate { using(var d=new FolderBrowserDialog { Description="Pasta para o código-fonte e as compilações", ShowNewFolderButton=true }) { if(Directory.Exists(source.Text)) d.SelectedPath=source.Text; if(d.ShowDialog(this)==DialogResult.OK) source.Text=d.SelectedPath; } };
+            table.Controls.Add(selectSource,2,2);
+            AddLabel(table,"Perfil",3);
+            profile.DropDownStyle=ComboBoxStyle.DropDownList; profile.Dock=DockStyle.Fill;
+            profile.Items.Add(new Profile("Reference — ARM11 / software (recomendado inicialmente)","psp-aot-software","--software-ge"));
+            profile.Items.Add(new Profile("Worker — ARM11 / PICA200 / núcleo 2","psp-aot-pica200-worker","--ge-worker"));
+            profile.Items.Add(new Profile("Worker Cache — PICA200 / núcleo 2 / cache RAM","psp-aot-pica200-worker-cache","--ge-worker","--iso-cache"));
+            profile.Items.Add(new Profile("PICA200 — controle síncrono","psp-aot-pica200"));
+            profile.Items.Add(new Profile("Software Cache — ARM11 / software / cache RAM","psp-aot-software-cache","--software-ge","--iso-cache"));
+            profile.SelectedIndex=0; table.Controls.Add(profile,1,3); table.SetColumnSpan(profile,2);
+            AddLabel(table,"Compilação",4);
+            var jobsPanel=new FlowLayoutPanel { Dock=DockStyle.Fill, WrapContents=false };
+            jobs.Minimum=1; jobs.Maximum=8; jobs.Value=2; jobs.Width=65;
+            jobsPanel.Controls.Add(jobs); jobsPanel.Controls.Add(new Label { Text="tarefas simultâneas (2 recomendado para 8 GB de RAM)", AutoSize=true, Margin=new Padding(5,5,0,0) });
+            table.Controls.Add(jobsPanel,1,4); table.SetColumnSpan(jobsPanel,2);
+            SetupButton(build,"GERAR 3DSX");
+            build.BackColor=Color.FromArgb(23,147,89); build.ForeColor=Color.White; build.Font=new Font(Font,FontStyle.Bold);
+            build.Click+=async delegate { await Build(); }; table.Controls.Add(build,0,5); table.SetColumnSpan(build,2);
+            SetupButton(openOutput,"Abrir saída");
+            openOutput.Enabled=false;
+            openOutput.Click+=delegate { if(!String.IsNullOrEmpty(outputFolder)&&Directory.Exists(outputFolder)) Process.Start("explorer.exe",Quote(outputFolder)); };
+            table.Controls.Add(openOutput,2,5);
+            progress.Dock=DockStyle.Fill; progress.Style=ProgressBarStyle.Blocks; table.Controls.Add(progress,0,6); table.SetColumnSpan(progress,3);
+            log.Multiline=true; log.ReadOnly=true; log.WordWrap=false; log.ScrollBars=ScrollBars.Both; log.Dock=DockStyle.Fill;
+            log.Font=new Font("Consolas",9f); log.BackColor=Color.FromArgb(15,17,23); log.ForeColor=Color.FromArgb(202,213,223);
+            table.Controls.Add(log,0,7); table.SetColumnSpan(log,3);
+            status.Text="Pré-requisitos: Docker Desktop (Linux containers) e Git para Windows."; status.Dock=DockStyle.Fill; status.ForeColor=Color.FromArgb(180,190,205);
+            table.Controls.Add(status,0,8); table.SetColumnSpan(status,3);
+            Controls.Add(table);
+            timer.Interval=150; timer.Tick+=delegate { Drain(); }; timer.Start();
+            FormClosing+=delegate(object sender, FormClosingEventArgs e) { if(busy) { e.Cancel=true; MessageBox.Show(this,"A compilação ainda está em andamento. Aguarde a conclusão para fechar.","Builder",MessageBoxButtons.OK,MessageBoxIcon.Information); } };
+        }
+
+        void AddLabel(TableLayoutPanel t,string text,int row) {
+            t.Controls.Add(new Label {Text=text,Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft},0,row);
+        }
+        void SetupButton(Button b,string title) {
+            b.Text=title;b.Dock=DockStyle.Fill;b.FlatStyle=FlatStyle.Flat;b.BackColor=Color.FromArgb(51,61,76);b.ForeColor=Color.White;b.Margin=new Padding(4,2,4,7);
+        }
+
+        // Windows command-line quoting: no user paths are interpolated into shell code.
+        static string Quote(string s) {
+            if(s.Length>0 && s.IndexOfAny(new[]{' ','\t','\n','\v','"'})<0) return s;
+            var r=new StringBuilder("\"");int slashes=0;
+            foreach(char c in s) {
+                if(c=='\\') { slashes++; continue; }
+                if(c=='"') { r.Append('\\',slashes*2+1);r.Append('"'); }
+                else { r.Append('\\',slashes);r.Append(c); }
+                slashes=0;
+            }
+            r.Append('\\',slashes*2);r.Append('"');return r.ToString();
+        }
+        void Write(string value) {
+            events.Enqueue(value);
+            lock(logLock) { if(logWriter!=null) logWriter.WriteLine(value); }
+        }
+        void Drain() {
+            var b=new StringBuilder();string line;int count=0;
+            while(count++<500 && events.TryDequeue(out line)) b.AppendLine(line);
+            if(b.Length==0)return;
+            if(log.TextLength>90000) { log.Select(0,log.TextLength-60000);log.SelectedText=""; }
+            log.AppendText(b.ToString());log.SelectionStart=log.TextLength;log.ScrollToCaret();
+        }
+        string Run(string exe, string[] args) {
+            var list=new List<string>();foreach(string a in args)list.Add(Quote(a));
+            Write("> "+exe+" "+String.Join(" ",list));
+            var info=new ProcessStartInfo(exe,String.Join(" ",list)) {
+                UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            };
+            using(var p=new Process { StartInfo=info }) {
+                var stdout=new StringBuilder();
+                p.OutputDataReceived+=delegate(object sender,DataReceivedEventArgs e) { if(e.Data!=null) { if(stdout.Length<65536)stdout.AppendLine(e.Data);Write(e.Data); } };
+                p.ErrorDataReceived+=delegate(object sender,DataReceivedEventArgs e) { if(e.Data!=null)Write(e.Data); };
+                try { p.Start(); } catch(Exception ex) { throw new InvalidOperationException("Não foi possível iniciar "+exe+". Verifique a instalação e o PATH.",ex); }
+                p.BeginOutputReadLine();p.BeginErrorReadLine();p.WaitForExit();
+                if(p.ExitCode!=0)throw new InvalidOperationException(exe+" falhou (código "+p.ExitCode+"). Consulte o log.");
+                return stdout.ToString();
+            }
+        }
+
+        async Task Build() {
+            if(busy)return;
+            string image, root;
+            try {
+                image=Path.GetFullPath(iso.Text.Trim()); root=Path.GetFullPath(source.Text.Trim());
+                if(!File.Exists(image)||new FileInfo(image).Length==0||!String.Equals(Path.GetExtension(image),".iso",StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Selecione um arquivo ISO válido.");
+                if(String.Equals(root,Path.GetPathRoot(root),StringComparison.OrdinalIgnoreCase))throw new ArgumentException("Escolha uma subpasta para o código-fonte.");
+            } catch(Exception ex) { MessageBox.Show(this,ex.Message,"Entrada inválida");return; }
+            Profile picked=(Profile)profile.SelectedItem;int threads=(int)jobs.Value;
+            busy=true;outputFolder=null;SetEnabled(false);log.Clear();progress.Style=ProgressBarStyle.Marquee;status.Text="Preparando ambiente de compilação...";
+            string logPath="";
+            try {
+                string logs=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PSPRecompBuilder","logs");
+                Directory.CreateDirectory(logs);logPath=Path.Combine(logs,DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".txt");
+                lock(logLock)logWriter=new StreamWriter(logPath,false,new UTF8Encoding(false)){AutoFlush=true};
+                string result=await Task.Run(delegate {
+                    Write("ISO: "+image);Write("Perfil: "+picked.Label);
+                    Run("git",new[]{"--version"});
+                    string os=Run("docker",new[]{"info","--format","{{.OSType}}"}).Trim();
+                    if(os!="linux")throw new InvalidOperationException("Configure o Docker Desktop para Linux containers.");
+                    Directory.CreateDirectory(Path.GetDirectoryName(root));
+                    if(!Directory.Exists(root)||Directory.GetFileSystemEntries(root).Length==0)
+                        Run("git",new[]{"clone","--recursive","--branch",Branch,Repo,root});
+                    if(!File.Exists(Path.Combine(root,"tools","build_new3ds_native.sh")))throw new InvalidOperationException("A pasta não contém o builder corrigido. Escolha uma pasta vazia.");
+                    string current=Run("git",new[]{"-C",root,"rev-parse","--abbrev-ref","HEAD"}).Trim();
+                    if(current!=Branch)throw new InvalidOperationException("A pasta usa a branch "+current+". Escolha uma pasta vazia para a branch New3DS.");
+                    Run("git",new[]{"-C",root,"submodule","update","--init","--recursive"});
+                    // ISO is mounted read-only outside the repository. Only source/build files are writable.
+                    var args=new List<string>{"run","--rm","-v",root+":/work","-v",image+":/input/game.iso:ro","-w","/work","devkitpro/devkitarm:latest","bash","-lc",
+                        "set -e; git config --global --add safe.directory /work; dkp-pacman -S --needed --noconfirm 3ds-dev; apt-get update; apt-get install -y curl xz-utils make g++ cmake git python3 p7zip-full; bash tools/build_new3ds_native.sh /input/game.iso \"$@\"","--","--jobs",threads.ToString()};
+                    args.AddRange(picked.Flags);
+                    DateTime started=DateTime.UtcNow;
+                    Run("docker",args.ToArray());
+                    string baseDir=Path.Combine(root,"build","psp-aot-local");
+                    if(!Directory.Exists(baseDir))throw new IOException("Pasta de saída não encontrada.");
+                    string found=null;DateTime newest=DateTime.MinValue;
+                    foreach(string path in Directory.GetFiles(baseDir,picked.Output+".3dsx",SearchOption.AllDirectories)) {
+                        DateTime modified=File.GetLastWriteTimeUtc(path);
+                        if(new FileInfo(path).Length>0 && modified>=started.AddSeconds(-5) && modified>newest && File.Exists(Path.ChangeExtension(path,".json"))) { found=path;newest=modified; }
+                    }
+                    if(found==null)throw new IOException("A compilação terminou, mas não foi encontrado um novo 3DSX com manifesto.");
+                    return found;
+                });
+                outputFolder=Path.GetDirectoryName(result);
+                status.Text="Concluído: "+Path.GetFileName(result);
+                Write("3DSX: "+result);
+                Write("Copie o 3DSX para SD:/3ds/<pasta>/ e a ISO original para SD:/3ds/psp-iso/.");
+                MessageBox.Show(this,"3DSX gerado!\n\n"+result+"\n\nA ISO original permanece necessária no SD.\nBuild não equivale a validação no console.","Compilação concluída",MessageBoxButtons.OK,MessageBoxIcon.Information);
+            } catch(Exception ex) {
+                Write("ERRO: "+ex.Message);
+                status.Text="Falha. Veja o log.";
+                MessageBox.Show(this,ex.Message+"\n\nLog: "+logPath,"Falha na compilação",MessageBoxButtons.OK,MessageBoxIcon.Error);
+            } finally {
+                lock(logLock){if(logWriter!=null){logWriter.Dispose();logWriter=null;}}
+                busy=false;SetEnabled(true);progress.Style=ProgressBarStyle.Blocks;Drain();
+            }
+        }
+        void SetEnabled(bool enabled) {
+            iso.Enabled=source.Enabled=selectIso.Enabled=selectSource.Enabled=profile.Enabled=jobs.Enabled=build.Enabled=enabled;
+            openOutput.Enabled=enabled&&outputFolder!=null;
+        }
+    }
+
+    static class TextBoxExtensions {
+        public static void PlaceholderFallback(this TextBox t) { t.AccessibleDescription="Caminho da ISO original do PSP"; }
+    }
+}
