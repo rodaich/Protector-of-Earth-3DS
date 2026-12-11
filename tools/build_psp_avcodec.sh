@@ -19,7 +19,7 @@ cd "$build"
 "$src/configure" \
   --prefix="$prefix" --enable-cross-compile --target-os=none --arch=arm \
   --cpu=arm1176jzf-s --cross-prefix="$DEVKITARM/bin/arm-none-eabi-" \
-  --extra-cflags="-march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft -mword-relocations -ffunction-sections -fdata-sections" \
+  --extra-cflags="-march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft -mword-relocations -fno-short-enums -ffunction-sections -fdata-sections" \
   --extra-ldflags="-march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft -specs=nosys.specs" \
   --disable-shared --enable-static --disable-everything --enable-decoder=h264,atrac3,atrac3plus \
   --disable-network --disable-autodetect --disable-programs --disable-doc \
