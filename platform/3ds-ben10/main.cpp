@@ -122,11 +122,13 @@ static int checked_core(int raw) { return raw >= 0 && raw <= 3 ? raw : -1; }
 ben10::GeWorkerLaunch g_ge_launch; // outlives a worker scheduled late
 struct Ctr3dsThreadPlatform {
     bool create(void (*fn)(void *), void *arg, void *&handle) {
-        Thread thread = threadCreate(fn, arg, 96u * 1024u, 0x2Cu, 2, false);
+        std::printf("[GE] Creating core 2 thread...\n");
+        Thread thread = threadCreate(fn, arg, 96u * 1024u, 0x30, 2, false);
+        std::printf("[GE] threadCreate returned %s\n", thread ? "OK" : "failure");
         handle = thread;
         return thread != nullptr;
     }
-    std::uint64_t now_ms() { return osGetTime(); }
+    std::uint64_t now_ms() { return svcGetSystemTick() / 268112ULL; }
     void sleep_ms(unsigned ms) { svcSleepThread(static_cast<s64>(ms) * 1000000LL); }
 };
 #ifdef PSP_GENERIC_ISO_LAUNCHER
@@ -831,8 +833,21 @@ int main() {
             g_ge_worker_started=false;
         }
     };
-    ge_context.ge_worker_hooks.pause = [] { svcSleepThread(1000); };
+    ge_context.ge_worker_hooks.pause = [] { svcSleepThread(1000000LL); };
     ge_context.ge_worker_hooks.clock = [] { return svcGetSystemTick(); };
+#if defined(PSP_GENERIC_ISO_LAUNCHER) && BEN10_GE_WORKER_MODE != 0
+    // Hardware core-affinity probes pass, but worker construction can hang
+    // before the readiness handshake. Keep the synchronous renderer usable
+    // even in worker-capable builds; explicitly opt in for isolated testing.
+    if (FILE *opt_in = std::fopen(PSP_REPORT_ROOT "/ge-worker-enable.flag", "rb")) {
+        std::fclose(opt_in);
+        write_boot_report("ge-worker-opt-in", "Experimental core 2 worker explicitly enabled.");
+    } else {
+        ge_context.ge_worker_hooks.start = {};
+        write_boot_report("ge-worker-safe-boot", "Core 2 worker disabled for hardware startup validation; synchronous PICA200 and ISO cache remain enabled.");
+        std::printf("[GE] Safe boot: synchronous renderer\n");
+    }
+#endif
 
     try {
 #ifdef PSP_GENERIC_ISO_LAUNCHER
