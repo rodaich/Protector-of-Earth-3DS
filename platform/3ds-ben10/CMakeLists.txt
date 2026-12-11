@@ -211,6 +211,48 @@ if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
     string(REPLACE "                std::cout << \"[DISPLAY] PSP framebuffer request: addr=0x\"" "                // PSP_GENERIC_QUIET_SCANOUT\n                if (rt.frontier_diagnostics) std::cout << \"[DISPLAY] PSP framebuffer request: addr=0x\"" _display "${_display}")
     file(WRITE "${_display_cpp}" "${_display}")
   endif()
+  # Validated contiguous render target spans avoid two guest mapping calls
+  # per pixel, without ever crossing guest RAM/EDRAM allocation boundaries.
+  file(READ "${_sw_cpp}" _sw)
+  if(NOT _sw MATCHES "PSP_GENERIC_TARGET_SPANS")
+    string(REPLACE "    std::int32_t x1{}, y1{}, x2{}, y2{}; // inclusive scissor" "    std::int32_t x1{}, y1{}, x2{}, y2{}; // inclusive scissor\n    // PSP_GENERIC_TARGET_SPANS\n    std::uint8_t *color_base{}, *depth_base{};" _sw "${_sw}")
+    set(_cp_old [=[    auto *cp = pixel_ptr(c, t.color_address + (static_cast<std::uint32_t>(y) * t.color_stride + static_cast<std::uint32_t>(x)) * bpp, bpp);
+    if (cp == nullptr) return;
+    auto *dp = pixel_ptr(c, t.depth_address + (static_cast<std::uint32_t>(y) * t.depth_stride + static_cast<std::uint32_t>(x)) * 2u, 2u);]=])
+    set(_cp_new [=[    const auto co = (static_cast<std::uint32_t>(y) * t.color_stride + static_cast<std::uint32_t>(x)) * bpp;
+    auto *cp = t.color_base ? t.color_base + co : pixel_ptr(c, t.color_address + co, bpp);
+    if (cp == nullptr) return;
+    const auto doff = (static_cast<std::uint32_t>(y) * t.depth_stride + static_cast<std::uint32_t>(x)) * 2u;
+    auto *dp = t.depth_base ? t.depth_base + doff : pixel_ptr(c, t.depth_address + doff, 2u);]=])
+    string(FIND "${_sw}" "${_cp_old}" _cp_offset)
+    if(_cp_offset EQUAL -1)
+      message(FATAL_ERROR "Pinned software rasterizer no longer matches render target patch.")
+    endif()
+    string(REPLACE "${_cp_old}" "${_cp_new}" _sw "${_sw}")
+    set(_span_old [=[    if (target.color_stride == 0u) return;]=])
+    set(_span_new [=[    if (target.color_stride == 0u) return;
+    if (target.x2 >= 0 && target.y2 >= 0) {
+        const auto span_for = [&](std::uint32_t stride, std::uint32_t bytes) {
+            return (static_cast<std::uint64_t>(target.y2) * stride +
+                    static_cast<std::uint32_t>(target.x2) + 1u) * bytes;
+        };
+        const auto color_span = span_for(target.color_stride, target.format == 3 ? 4u : 2u);
+        const auto depth_span = span_for(target.depth_stride, 2u);
+        if (color_span <= 0xFFFFFFFFull && static_cast<std::uint64_t>(target.color_address) + color_span <= 0x100000000ull)
+            target.color_base = memory.raw_pointer(target.color_address, static_cast<std::size_t>(color_span));
+        if (depth_span <= 0xFFFFFFFFull && static_cast<std::uint64_t>(target.depth_address) + depth_span <= 0x100000000ull)
+            target.depth_base = memory.raw_pointer(target.depth_address, static_cast<std::size_t>(depth_span));
+    }]=])
+    string(REPLACE "${_span_old}" "${_span_new}" _sw "${_sw}")
+    set(_depth_old [=[        if (!early_depth || x < 0 || y < 0) return true;
+        const auto *dp = pixel_ptr(c, target.depth_address +
+            (static_cast<std::uint32_t>(y) * target.depth_stride + static_cast<std::uint32_t>(x)) * 2u, 2u);]=])
+    set(_depth_new [=[        if (!early_depth || x < 0 || y < 0 || x > target.x2 || y > target.y2) return true;
+        const auto doff = (static_cast<std::uint32_t>(y) * target.depth_stride + static_cast<std::uint32_t>(x)) * 2u;
+        const auto *dp = target.depth_base ? target.depth_base + doff : pixel_ptr(c, target.depth_address + doff, 2u);]=])
+    string(REPLACE "${_depth_old}" "${_depth_new}" _sw "${_sw}")
+    file(WRITE "${_sw_cpp}" "${_sw}")
+  endif()
   # Generic dispatches are sparse (HLE and dynamic exports). A conservative
   # presence filter avoids a map/table function call on most interpreted PCs.
   # Low address bits are alias-invariant; collisions only cause extra lookups.
