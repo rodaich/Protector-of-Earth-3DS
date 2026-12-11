@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 namespace ben10 {
 void psp_ge_c3d_triangle_sink(void *user,const PoeGePipelineVertex *a,const PoeGePipelineVertex *b,const PoeGePipelineVertex *c) {
     auto *context=static_cast<PspGeC3DStartupContext *>(user);
@@ -78,6 +79,31 @@ void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
         }
     }
 }
+// Only coalesce consecutive triangle streams with identical effective state.
+// Source addresses/counts have already been consumed by vertex decoding.
+// Everything else is compared conservatively; different padding may prevent
+// a merge but cannot make different render fields compare equal.
+static bool same_render_state(const PoeGeState &a,const PoeGeState &b) {
+    if(a.clear_mode||b.clear_mode)return false;
+    PoeGeState x,y;
+    std::memcpy(&x,&a,sizeof x);std::memcpy(&y,&b,sizeof y);
+    x.vertex_address=y.vertex_address=0;
+    x.index_address=y.index_address=0;
+    x.primitive_type=y.primitive_type=0;
+    x.primitive_count=y.primitive_count=0;
+    x.has_vertex_address=y.has_vertex_address=0;
+    x.has_index_address=y.has_index_address=0;
+    x.has_primitive=y.has_primitive=0;
+    return std::memcmp(&x,&y,sizeof x)==0;
+}
+static bool same_texture(const PspGePreparedBatch &a,const PspGePreparedBatch &b) {
+    if(!a.texture_data()&&!b.texture_data())return true;
+    // Borrowed buffers have independently owned copies; avoid trusting their
+    // caller-provided hash alone. Shared immutable snapshots identify bytes.
+    return a.texture_snapshot && a.texture_snapshot==b.texture_snapshot
+        && a.texture_width==b.texture_width && a.texture_height==b.texture_height
+        && a.texture_hash==b.texture_hash;
+}
 void psp_ge_c3d_present_prepared_batches(PspGeC3DStartupContext &context) {
     auto &building=context.building_batch;
     if(!building.vertices.empty()) {
@@ -95,19 +121,31 @@ void psp_ge_c3d_present_prepared_batches(PspGeC3DStartupContext &context) {
         ready.swap(context.ready_batches);
     }
     ++context.presentation_frame_id;
+    const PspGePreparedBatch *previous=nullptr;
+    int previous_mode=0;
     for(auto &batch:ready) {
         batch.presentation_frame=context.presentation_frame_id;
-        if(context.has_presented_sequence &&
-           batch.sequence!=context.last_presented_sequence+1u)
-            ++context.batch_sequence_gaps;
+        const bool gap=context.has_presented_sequence &&
+                       batch.sequence!=context.last_presented_sequence+1u;
+        if(gap)++context.batch_sequence_gaps;
         context.last_presented_sequence=batch.sequence;
         context.has_presented_sequence=true;
-        poe_ge_c3d_set_performance_mode(context.renderer,
-            context.performance.performance_mode()?1:0);
-        poe_ge_c3d_bind_psp_texture(context.renderer,
-            batch.texture_data(),
-            batch.texture_width,batch.texture_height,batch.texture_hash,
-            &batch.state,context.target_width,context.target_height,context.depth_test);
+        const int mode=context.performance.performance_mode()?1:0;
+        if(!gap && previous && previous_mode==mode &&
+           same_render_state(previous->state,batch.state) && same_texture(*previous,batch)) {
+            ++context.batch_state_reuse;
+            // Do not flush: triangles are appended to the same VBO slice in order.
+            previous=&batch;
+        } else {
+            ++context.batch_state_binds;
+            poe_ge_c3d_set_performance_mode(context.renderer,mode);
+            const int bound=poe_ge_c3d_bind_psp_texture(context.renderer,
+                batch.texture_data(),batch.texture_width,batch.texture_height,batch.texture_hash,
+                &batch.state,context.target_width,context.target_height,context.depth_test);
+            // Failed binds retain no reusable state; allow the next batch to retry.
+            previous=bound?&batch:nullptr;previous_mode=mode;
+            if(!bound)++context.batch_state_bind_failures;
+        }
         for(std::size_t i=0;i+2u<batch.vertices.size();i+=3u)
             poe_ge_c3d_emit_triangle(context.renderer,&batch.vertices[i],
                 &batch.vertices[i+1u],&batch.vertices[i+2u]);
@@ -133,6 +171,9 @@ void psp_ge_c3d_write_calibration_report(std::FILE *out,const PspGeC3DStartupCon
     std::fprintf(out,"texture_shared_views=%llu\ntexture_copied_views=%llu\ntexture_bytes_avoided=%llu\ntexture_bytes_copied=%llu\n",
         (unsigned long long)c.texture_shared_views,(unsigned long long)c.texture_copied_views,
         (unsigned long long)c.texture_bytes_avoided,(unsigned long long)c.texture_bytes_copied);
+    std::fprintf(out,"batch_state_binds=%llu\nbatch_state_reuse=%llu\nbatch_state_bind_failures=%llu\n",
+        (unsigned long long)c.batch_state_binds,(unsigned long long)c.batch_state_reuse,
+        (unsigned long long)c.batch_state_bind_failures);
     if(c.renderer)std::fprintf(out,"gpu_texture_hits=%llu\ngpu_texture_uploads=%llu\ngpu_texture_evictions=%llu\ngpu_texture_failures=%llu\n",
         (unsigned long long)c.renderer->texture_cache_hits,(unsigned long long)c.renderer->texture_uploads,
         (unsigned long long)c.renderer->texture_evictions,(unsigned long long)c.renderer->texture_failures);
