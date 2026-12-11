@@ -1,6 +1,8 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <vector>
 #include "poe_ge_state.h"
 namespace psprecomp { class GuestMemory; }
 namespace p3p3ds::ge { struct GeRegisters; }
@@ -12,6 +14,8 @@ struct PspGeHleTextureView {
     std::uint64_t hash{};
     bool valid{};
     bool cache_hit{}; // decoded RGBA reused from the bounded working set
+    // Optional immutable owner: consumers may retain this beyond the callback.
+    std::shared_ptr<const std::vector<std::uint8_t>> owner{};
 };
 using PspGeHleStateCallback = void (*)(void *user, psprecomp::GuestMemory &memory,
     const p3p3ds::ge::GeRegisters &registers, const PoeGeState &state,
