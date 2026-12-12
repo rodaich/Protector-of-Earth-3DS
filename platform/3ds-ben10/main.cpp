@@ -7,6 +7,9 @@
 
 #include "psp_ge_c3d_startup.hpp"
 #include "psp_ge_hle_renderer.hpp"
+#if defined(PSP_ISO_PLAN_V6) && defined(PSP_GENERIC_AOT)
+#include "generated_iso_plan.hpp"
+#endif
 #include "psp_display_presenter.hpp"
 #include "psp_memory_layout.hpp"
 #include "ben10_sha256.hpp"
@@ -924,6 +927,16 @@ int main() {
             throw std::runtime_error("Selected ISO does not match this AOT build's boot ELF SHA-256.");
         write_boot_report("boot-hash-valid", "ISO matches locally recompiled executable.");
 #endif
+#ifdef PSP_ISO_PLAN_V6
+#ifdef PSP_GENERIC_AOT
+        iso->configure_iso_plan(kIsoPlanBlocks,kIsoPlanCount,kIsoPlanSize);
+#else
+        iso->configure_iso_plan(nullptr,0,iso->iso_image_size());
+#endif
+        const auto plan_detail=std::string("blocks=")+std::to_string(iso->iso_plan_count())+
+            " (lazy demand, original ISO bytes)";
+        write_boot_report("iso-plan-v6",plan_detail.c_str());
+#endif
         auto elf = psprecomp::Elf32Image::from_bytes(std::move(boot_bytes), boot_path);
 #else
         write_boot_report("sd-scan", "Searching sdmc:/3ds/ben10/ for a .iso whose BOOT.BIN SHA-256 matches this build.");
@@ -1406,6 +1419,22 @@ int main() {
         write_runtime_event_report(runtime);
         std::printf("\nRuntime stopped: %s\n", runtime.stop_reason().c_str());
         write_boot_report("runtime-stopped", runtime.stop_reason().c_str(), &ge_context);
+#ifdef PSP_ISO_PLAN_V6
+        const auto cache_v6=iso->cache_stats();
+        const auto plan_report=std::string("planned_requests=")+std::to_string(cache_v6.planned_requests)+
+            " planned_bytes="+std::to_string(cache_v6.planned_bytes)+
+            " seeded_blocks="+std::to_string(cache_v6.planned_seed_blocks)+
+            " hits="+std::to_string(cache_v6.hits)+" disk_reads="+std::to_string(cache_v6.disk_reads);
+        write_boot_report("iso-plan-v6-summary",plan_report.c_str(),&ge_context);
+        // Single bounded export, never write to SD during guest disk reads.
+        if(auto *trace=std::fopen("sdmc:/3ds/psp-iso/iso-read-trace.txt","w")) {
+            std::fprintf(trace,"PSP_ISO_TRACE_V6\niso_size=%llu\nboot_sha256=%s\n",
+                static_cast<unsigned long long>(iso->iso_image_size()),runtime_boot_sha256.c_str());
+            for(const auto &e:iso->iso_trace()) if(e.count>=2)
+                std::fprintf(trace,"%llu %u\n",static_cast<unsigned long long>(e.block),static_cast<unsigned>(e.count));
+            std::fclose(trace);
+        }
+#endif
         const double tick_to_ms = 1000.0 / 268111856.0;
         const std::string runtime_summary =
             "elapsed_wall_ms=" + std::to_string(runtime_elapsed_ticks * tick_to_ms) +

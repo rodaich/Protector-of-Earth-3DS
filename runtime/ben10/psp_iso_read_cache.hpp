@@ -22,9 +22,23 @@ public:
     static constexpr std::size_t max_bytes = block_size * sets * ways;
     struct Stats {
         std::uint64_t hits{}, misses{}, disk_reads{}, disk_bytes{},
-                      requested_bytes{}, bypass_reads{}, allocated_bytes{};
+                      requested_bytes{}, bypass_reads{}, allocated_bytes{},
+                      planned_requests{}, planned_bytes{}, planned_seed_blocks{};
     };
     Stats stats() const noexcept { return stats_; }
+#ifdef PSP_ISO_PLAN_V6
+    static constexpr std::size_t max_plan = 16;
+    struct TraceEntry { std::uint64_t block{}; std::uint16_t count{}; };
+    void configure_plan(const std::uint64_t *blocks, std::size_t count) {
+        plan_count_=std::min(count,max_plan);
+        for(std::size_t i=0;i<plan_count_;++i) plan_[i]=blocks[i];
+        std::sort(plan_.begin(),plan_.begin()+plan_count_);
+        plan_count_=static_cast<std::size_t>(std::unique(plan_.begin(),plan_.begin()+plan_count_)-plan_.begin());
+        plan_enabled_=true;
+    }
+    const auto &trace() const noexcept { return trace_; }
+    std::size_t plan_count() const noexcept { return plan_count_; }
+#endif
 
     template<class Reader>
     std::size_t read(std::uint64_t image_size, std::uint64_t offset,
@@ -38,12 +52,64 @@ public:
             stats_.disk_bytes += got;
             return got;
         };
-        // Large sequential reads already amortize SD overhead; don't pollute
-        // the hot small-read cache or add a bounce-buffer copy.
+#ifdef PSP_ISO_PLAN_V6
+        if(plan_enabled_) {
+            // Bounded heavy-hitter telemetry, buffered in RAM; no SD logging in read().
+            const auto first=offset/block_size;
+            const auto last=(offset+length-1)/block_size;
+            for(auto block=first;block<=last && block-first<64u;++block) {
+                auto &e=trace_[block%trace_.size()];
+                if(!e.count || e.block==block) {
+                    e.block=block; if(e.count<65535u) ++e.count;
+                } else if(--e.count==0) { e.block=block; e.count=1; }
+            }
+            // Reuse only the planned blocks already resident in RAM. A cold
+            // large read stays contiguous, then seeds complete planned blocks
+            // directly from the caller's buffer (no extra disk I/O).
+            if(length>=2*block_size) {
+                auto *out=static_cast<std::uint8_t *>(destination);
+                std::size_t done=0;
+                while(done<length) {
+                    const auto pos=offset+done;
+                    const auto block=pos/block_size;
+                    auto it=std::lower_bound(plan_.begin(),plan_.begin()+plan_count_,block);
+                    while(it!=plan_.begin()+plan_count_ && !resident(*it)) ++it;
+                    if(it!=plan_.begin()+plan_count_ && *it==block) {
+                        const auto n=std::min(length-done,block_size-static_cast<std::size_t>(pos%block_size));
+                        ++stats_.planned_requests;
+                        const auto got=read_cached(image_size,pos,out+done,n,disk);
+                        stats_.planned_bytes+=got;
+                        done+=got;
+                        if(got!=n) return done;
+                    } else {
+                        auto n=length-done;
+                        if(it!=plan_.begin()+plan_count_ && *it<=UINT64_MAX/block_size) {
+                            const auto next=*it*block_size;
+                            if(next>pos) n=static_cast<std::size_t>(std::min<std::uint64_t>(n,next-pos));
+                        }
+                        ++stats_.bypass_reads;
+                        const auto got=disk(pos,out+done,n);
+                        seed_blocks(image_size,pos,out+done,got);
+                        done+=got;
+                        if(got!=n) return done;
+                    }
+                }
+                return done;
+            }
+        }
+#endif
+        // Reference profiles preserve the original bypass policy.
         if (length >= 2 * block_size) {
             ++stats_.bypass_reads;
             return disk(offset,destination,length);
         }
+        return read_cached(image_size,offset,destination,length,disk);
+    }
+
+private:
+    template<class Reader>
+    std::size_t read_cached(std::uint64_t image_size, std::uint64_t offset,
+                     void *destination, std::size_t length, Reader disk) {
         auto *out = static_cast<std::uint8_t *>(destination);
         std::size_t done = 0;
         while (done < length) {
@@ -90,12 +156,45 @@ public:
         return done;
     }
 
-private:
+#ifdef PSP_ISO_PLAN_V6
+    std::array<std::uint64_t,max_plan> plan_{};
+    std::array<TraceEntry,512> trace_{};
+    std::size_t plan_count_{};
+    bool plan_enabled_{};
+#endif
     struct Slot {
         std::unique_ptr<std::uint8_t[]> bytes;
         std::uint64_t block{}, age{};
         bool valid{};
     };
+#ifdef PSP_ISO_PLAN_V6
+    bool resident(std::uint64_t block) const {
+        for(const auto &s:slots_[block%sets]) if(s.valid && s.block==block) return true;
+        return false;
+    }
+    void seed_blocks(std::uint64_t image_size,std::uint64_t pos,const std::uint8_t *data,std::size_t got) {
+        if(!got) return;
+        for(std::size_t i=0;i<plan_count_;++i) {
+            const auto block=plan_[i];
+            if(block>UINT64_MAX/block_size) continue;
+            const auto base=block*block_size;
+            if(base<pos || base>=image_size || base-pos>=got || resident(block)) continue;
+            const auto valid=static_cast<std::size_t>(std::min<std::uint64_t>(block_size,image_size-base));
+            if(valid>got-(base-pos)) continue;
+            auto &set=slots_[block%sets];
+            auto *slot=&set[0];
+            for(auto &s:set) if(!s.valid || (slot->valid && s.age<slot->age)) slot=&s;
+            if(!slot->bytes) {
+                slot->bytes.reset(new(std::nothrow) std::uint8_t[block_size]);
+                if(slot->bytes) stats_.allocated_bytes+=block_size;
+            }
+            if(!slot->bytes) continue;
+            std::memcpy(slot->bytes.get(),data+(base-pos),valid);
+            slot->block=block; slot->age=++age_; slot->valid=true;
+            ++stats_.planned_seed_blocks;
+        }
+    }
+#endif
     std::array<std::array<Slot,ways>,sets> slots_{};
     std::uint64_t age_{};
     Stats stats_{};

@@ -15,6 +15,7 @@ import subprocess
 import sys
 import traceback
 import tempfile
+from psp_iso_plan import build_plan, write_header
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "0x08804000"
@@ -64,6 +65,7 @@ def main():
     parser.add_argument("--7z", dest="sevenzip", default=shutil.which("7z") or shutil.which("7zz"))
     parser.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1))
     parser.add_argument("--software-ge", action="store_true", help="Use EDRAM scanout instead of experimental PICA200 front-end")
+    parser.add_argument("--offline-plan-v6", action="store_true", help="Build offline ISO resource plan and enable bounded runtime access trace")
     parser.add_argument("--gpu-first-v5", action="store_true", help="Experimental shared geometry and safe no-effect rejection")
     parser.add_argument("--ge-worker", action="store_true", help="Experimental GE worker requesting New3DS core 2; PICA200 only")
     parser.add_argument("--iso-cache", action="store_true", help="Enable bounded ISO read cache")
@@ -74,6 +76,8 @@ def main():
     parser.add_argument("--recompiler", type=Path, help="Use an existing compatible PSPRecomp executable")
     parser.add_argument("--ffmpeg-prefix", type=Path, help="Optional locally built ARM11 static libavcodec prefix for real AVC video")
     args = parser.parse_args()
+    if args.offline_plan_v6 and not args.iso_cache:
+        parser.error("--offline-plan-v6 requires --iso-cache")
     if args.software_ge and args.gpu_first_v5:
         parser.error("--gpu-first-v5 requires PICA200")
     if args.software_ge and args.ge_worker:
@@ -123,6 +127,14 @@ def main():
     units = sorted(generated.glob("generated_unit_*.cpp"))
     if not units:
         raise ValueError("PSPRecomp emitted zero translation units")
+    plan_blocks, plan_source = [], "disabled"
+    if args.offline_plan_v6:
+        try:
+            plan_blocks, plan_source = build_plan(iso, digest)
+        except (OSError, ValueError, struct.error):
+            plan_source = "empty"
+        write_header(generated / "generated_iso_plan.hpp", plan_blocks, iso.stat().st_size)
+        print(f"Offline ISO plan: {len(plan_blocks)} blocks ({plan_source}), no asset copies", flush=True)
     profile = ("software" if args.software_ge else "pica200")
     if args.ge_worker:
         profile += "-worker"
@@ -134,6 +146,8 @@ def main():
         profile += "-o2"
     if args.gpu_first_v5:
         profile += "-v5"
+    if args.offline_plan_v6:
+        profile += "-v6"
     arm_cmake = os.environ.get("PSP_ARM_CMAKE_WRAPPER")
     def run_arm(*args):
         if arm_cmake:
@@ -158,6 +172,7 @@ def main():
         "-DPSP_ISO_CACHE_MIB=" + str(args.iso_cache_mib),
         "-DBEN10_AOT_OPT=" + ("-O2 -fno-gcse -fno-schedule-insns -fno-schedule-insns2" if args.aot_opt == "speed" else "-Os -fno-gcse -fno-schedule-insns -fno-schedule-insns2"),
         "-DPSP_FAST_GRAPHICS=ON",
+        "-DPSP_ISO_PLAN_V6=" + ("ON" if args.offline_plan_v6 else "OFF"),
         "-DPSP_GPU_FIRST_V5=" + ("ON" if args.gpu_first_v5 else "OFF"),
         "-DBEN10_AOT_DIR=" + str(generated), "-DBEN10_EXPECTED_BOOT_SHA256=" + digest,
         "-DBEN10_LOAD_BASE=" + BASE,
@@ -172,7 +187,8 @@ def main():
                 "aot_translation_units": len(units), "graphics": "software" if args.software_ge else "PICA200",
                 "ge_worker_requested": args.ge_worker, "iso_cache": args.iso_cache,
                 "iso_cache_mib": args.iso_cache_mib if args.iso_cache else 0,
-                "aot_opt": args.aot_opt, "performance_revision": 5, "gpu_first_v5": args.gpu_first_v5,
+                "aot_opt": args.aot_opt, "performance_revision": 6, "offline_plan_v6": args.offline_plan_v6,
+                "iso_plan_blocks": len(plan_blocks), "iso_plan_source": plan_source, "gpu_first_v5": args.gpu_first_v5,
                 "avc_decoder": bool(args.ffmpeg_prefix),
                 "3dsx_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
                 "3dsx": output.name, "iso_sd_directory": "/3ds/psp-iso/"}
