@@ -36,8 +36,8 @@ if [[ ! -f build/windows-ffmpeg-source/configure ]]; then
     tar -xJf build/windows-ffmpeg-7.1.2.tar.xz --strip-components=1 -C build/windows-ffmpeg-source
 fi
 # FFmpeg configure needs POSIX paths and the native host compiler.
-# V18: isolate a newly validated FFmpeg build from the historical H264-only cache.
-avprefix=build/windows-avcodec-v18
+# V19.1: isolate corrected ATRAC3P configuration from historical incomplete caches.
+avprefix=build/windows-avcodec-v19-1
 if ! bash tools/verify_psp_avcodec.sh "$avprefix"; then
     bash tools/build_psp_avcodec.sh build/windows-ffmpeg-source "$avprefix" "$jobs"
 fi

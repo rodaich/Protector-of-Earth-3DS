@@ -22,11 +22,19 @@ cd "$build"
   --cpu=arm1176jzf-s --cross-prefix="$DEVKITARM/bin/arm-none-eabi-" \
   --extra-cflags="-march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft -mword-relocations -fno-short-enums -ffunction-sections -fdata-sections" \
   --extra-ldflags="-march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft -specs=nosys.specs" \
-  --disable-shared --enable-static --disable-everything --enable-decoder=h264,atrac3,atrac3plus \
+  --disable-shared --enable-static --disable-everything --enable-decoder=h264,atrac3,atrac3p \
   --disable-network --disable-autodetect --disable-programs --disable-doc \
   --disable-avdevice --disable-avformat --disable-avfilter --disable-swscale \
   --disable-swresample --disable-postproc --disable-pthreads --disable-runtime-cpudetect \
   --disable-asm --disable-inline-asm --disable-debug --enable-small || { tail -n 100 ffbuild/config.log; exit 1; }
+# The public codec name is atrac3plus, but the configure component is atrac3p.
+# Fail at configuration, not after the entire compilation.
+for decoder in H264 ATRAC3 ATRAC3P; do
+  if ! grep -Eq "^#define CONFIG_${decoder}_DECODER[[:space:]]+1([[:space:]]|$)" config_components.h; then
+    echo "FFmpeg configure did not enable ${decoder}; check $build/ffbuild/config.log" >&2
+    exit 1
+  fi
+done
 make -j"$jobs"
 make install
 test -s "$prefix/lib/libavcodec.a"
