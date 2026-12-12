@@ -22,7 +22,9 @@ jobs:
           tar -xJf /tmp/ffmpeg-7.1.2.tar.xz --strip-components=1 -C build/ffmpeg-source
           bash tools/build_psp_avcodec.sh build/ffmpeg-source build/arm11-avcodec 4
           bash tools/verify_psp_avcodec.sh build/arm11-avcodec
-          cmake -S platform/3ds-ben10 -B build/arm11 -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DCMAKE_BUILD_TYPE=Release -DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON -DPSP_ISO_CACHE=ON -DPSP_ISO_CACHE_MIB=4 -DPSP_GPU_FIRST_V5=ON -DPSP_ISO_PLAN_V6=ON -DPSP_RASTER_V7=ON -DPSP_RESOURCE_PACK_V8=ON -DPSP_TEXTURE_V9=ON -DPSP_NATIVE_OPT_V10=ON -DPSP_CACHE_V11=ON -DPSP_VFPU_V13=ON -DPSP_GE_V14=ON -DPSP_MEDIA_V15=ON -DPSP_NATIVE_LTO_V16=ON -DPSP_GE_V18=ON -DPSP_NATIVE_V19=ON -DPSP_GE_V20=ON -DCMAKE_CXX_FLAGS=-DPSP_GENERIC_AOT_PICA200=1 -DPSP_FFMPEG_PREFIX="$PWD/build/arm11-avcodec"
+          # QA-only: enable the existing PICA200 path without guest AOT.
+          sed -i '/target_compile_definitions(psp_iso_launcher PRIVATE PSP_GENERIC_ISO_LAUNCHER=1)/a\  target_compile_definitions(psp_iso_launcher PRIVATE PSP_GENERIC_AOT_PICA200=1)' platform/3ds-ben10/CMakeLists.txt
+          cmake -S platform/3ds-ben10 -B build/arm11 -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DCMAKE_BUILD_TYPE=Release -DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON -DPSP_ISO_CACHE=ON -DPSP_ISO_CACHE_MIB=4 -DPSP_GPU_FIRST_V5=ON -DPSP_ISO_PLAN_V6=ON -DPSP_RASTER_V7=ON -DPSP_RESOURCE_PACK_V8=ON -DPSP_TEXTURE_V9=ON -DPSP_NATIVE_OPT_V10=ON -DPSP_CACHE_V11=ON -DPSP_VFPU_V13=ON -DPSP_GE_V14=ON -DPSP_MEDIA_V15=ON -DPSP_NATIVE_LTO_V16=ON -DPSP_GE_V18=ON -DPSP_NATIVE_V19=ON -DPSP_GE_V20=ON -DPSP_FFMPEG_PREFIX="$PWD/build/arm11-avcodec"
           cmake --build build/arm11 --target psp_iso_launcher_3dsx --parallel 4
 
       - uses: actions/upload-artifact@v4
