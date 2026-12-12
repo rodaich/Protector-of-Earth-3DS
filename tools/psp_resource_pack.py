@@ -1,0 +1,75 @@
+"""Build a generic indexed read-only resource archive from a local ISO9660."""
+import os
+import struct
+from pathlib import Path
+
+SECTOR = 2048
+MAGIC = b"PSPRPK08"
+def build_pack(iso, output):
+    iso, output = Path(iso), Path(output)
+    if iso.resolve() == output.resolve():
+        raise ValueError("input and output must differ")
+    size = iso.stat().st_size
+    entries, seen, names = [], set(), set()
+    def extent(r):
+        return struct.unpack_from("<I", r, 2)[0]*SECTOR, struct.unpack_from("<I", r, 10)[0]
+    with iso.open("rb") as f:
+        f.seek(16*SECTOR)
+        pvd = f.read(SECTOR)
+        if len(pvd)!=SECTOR or pvd[:7]!=b"\x01CD001\x01":
+            raise ValueError("unsupported ISO9660")
+        def walk(path, off, length, depth):
+            if depth>32 or (off,length) in seen or not 0<length<=16*1024*1024 or off+length>size:
+                raise ValueError("invalid directory extent")
+            seen.add((off,length))
+            f.seek(off); data=f.read(length)
+            pos=0
+            while pos<len(data):
+                n=data[pos]
+                if not n:
+                    pos=(pos//SECTOR+1)*SECTOR; continue
+                if n<34 or pos+n>len(data) or pos%SECTOR+n>SECTOR:
+                    raise ValueError("invalid directory record")
+                r=data[pos:pos+n]; pos+=n
+                if not 0<r[32]<=n-33: raise ValueError("invalid name")
+                raw=r[33:33+r[32]]
+                if raw in (b"\0",b"\1"): continue
+                name=raw.decode("ascii").split(";")[0]
+                if not name or name in (".","..") or any(ord(c)<32 or c in "/\\:" for c in name):
+                    raise ValueError("unsafe name")
+                child=path+"/"+name if path else name
+                if child.upper() in names or len(entries)>=99999 or len(child)>1024:
+                    raise ValueError("duplicate or excessive entries")
+                names.add(child.upper())
+                start,count=extent(r)
+                if start+count>size or r[25]&128: raise ValueError("unsupported extent")
+                directory=bool(r[25]&2)
+                entries.append((child.encode("ascii"),directory,start,count))
+                if directory: walk(child,start,count,depth+1)
+        walk("",*extent(pvd[156:190]),0)
+        index_size=sum(16+len(p) for p,_,_,_ in entries)
+        if index_size>16*1024*1024: raise ValueError("index too large")
+        cursor=(16+index_size+SECTOR-1)//SECTOR*SECTOR
+        records=[]
+        for p,d,start,count in entries:
+            records.append(struct.pack("<IIII",len(p),int(d),0 if d else cursor//SECTOR,0 if d else count)+p)
+            if not d: cursor=(cursor+count+SECTOR-1)//SECTOR*SECTOR
+        if cursor>0xffffffff: raise ValueError("archive exceeds FAT32 limit")
+        tmp=output.with_suffix(".tmp")
+        try:
+            with tmp.open("wb") as dst:
+                dst.write(MAGIC+struct.pack("<II",len(entries),index_size))
+                for r in records: dst.write(r)
+                dst.write(b"\0"*((-dst.tell())%SECTOR))
+                for _,d,start,count in entries:
+                    if d: continue
+                    f.seek(start)
+                    while count:
+                        data=f.read(min(count,1024*1024))
+                        if not data: raise ValueError("short source read")
+                        dst.write(data); count-=len(data)
+                    dst.write(b"\0"*((-dst.tell())%SECTOR))
+            os.replace(tmp,output)
+        finally:
+            if tmp.exists(): tmp.unlink()
+    return len(entries)

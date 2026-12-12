@@ -174,8 +174,15 @@ private:
     }
     void seed_blocks(std::uint64_t image_size,std::uint64_t pos,const std::uint8_t *data,std::size_t got) {
         if(!got) return;
+#ifdef PSP_CACHE_V11
+        const auto first=pos/block_size+(pos%block_size!=0);
+        const auto limit=std::min<std::size_t>(16,got/block_size+1);
+        for(std::size_t i=0;i<plan_count_+limit;++i) {
+            const auto block=i<plan_count_?plan_[i]:first+i-plan_count_;
+#else
         for(std::size_t i=0;i<plan_count_;++i) {
             const auto block=plan_[i];
+#endif
             if(block>UINT64_MAX/block_size) continue;
             const auto base=block*block_size;
             if(base<pos || base>=image_size || base-pos>=got || resident(block)) continue;

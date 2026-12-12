@@ -454,6 +454,10 @@ std::string find_iso() {
     std::error_code ec;
     const std::filesystem::path root(kRoot);
     if (!std::filesystem::exists(root, ec)) return {};
+#ifdef PSP_RESOURCE_PACK_V8
+    const auto pack=root/"resources.pak";
+    return std::filesystem::is_regular_file(pack,ec)?pack.string():std::string{};
+#endif
 #ifdef PSP_GENERIC_ISO_LAUNCHER
     std::vector<std::string> candidates;
 #endif
@@ -904,7 +908,7 @@ int main() {
 #ifdef PSP_GENERIC_ISO_LAUNCHER
         write_boot_report("sd-scan", "Searching for user-supplied PSP ISO.");
         const std::string iso_path = find_iso();
-        if (iso_path.empty()) throw std::runtime_error("No ISO selected. Place a PSP ISO in sdmc:/3ds/psp-iso/.");
+        if (iso_path.empty()) throw std::runtime_error("No input selected. Place the ISO (legacy) or resources.pak (V8+) in sdmc:/3ds/psp-iso/.");
         write_boot_report("iso-found", iso_path.c_str());
         auto iso = std::make_shared<p3p3ds::vfs::IsoFileSystem>(iso_path);
         std::vector<std::uint8_t> boot_bytes;

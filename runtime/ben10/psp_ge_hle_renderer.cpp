@@ -87,12 +87,22 @@ public:
             }
         }
         std::uint64_t key=1469598103934665603ull;
+#ifdef PSP_TEXTURE_V9
+        const bool fast_key=source_size+clut_bytes<=128u*1024u;
+        if(fast_key) key=(1ull<<63)|++texture_serial_;
+        else {
+#endif
         auto hash_bytes=[&](const std::uint8_t *p,std::size_t n) {
             for(std::size_t i=0;i<n;++i){key^=p[i];key*=1099511628211ull;}
         };
         hash_bytes(source,source_size);
         if(clut_bytes) hash_bytes(palette,clut_bytes);
         hash_bytes(reinterpret_cast<const std::uint8_t*>(meta.data()),meta.size()*sizeof(meta[0]));
+#ifdef PSP_TEXTURE_V9
+        key &= ~(1ull<<63);
+        }
+        if(!fast_key)
+#endif
         for(auto &entry:entries_) {
             if(entry.valid && entry.hash==key && entry.width==w && entry.height==h) {
                 entry.stamp=++clock_;
@@ -170,6 +180,9 @@ private:
 #endif
     std::size_t bytes_{};
     std::uint64_t clock_{};
+#ifdef PSP_TEXTURE_V9
+    std::uint64_t texture_serial_{};
+#endif
 };
 
 class PspGeHleRenderer final : public p3p3ds::ge::GeRenderer {

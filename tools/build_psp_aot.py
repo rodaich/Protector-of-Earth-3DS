@@ -15,7 +15,8 @@ import subprocess
 import sys
 import traceback
 import tempfile
-from psp_iso_plan import build_plan, write_header
+from psp_iso_plan import build_plan, write_header, trace_candidates
+from psp_resource_pack import build_pack
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "0x08804000"
@@ -76,6 +77,7 @@ def main():
                         help="AOT optimization experiment: size or speed")
     parser.add_argument("--recompiler", type=Path, help="Use an existing compatible PSPRecomp executable")
     parser.add_argument("--ffmpeg-prefix", type=Path, help="Optional locally built ARM11 static libavcodec prefix for real AVC video")
+    parser.add_argument("--revision", type=int, choices=range(7,13), default=7)
     args = parser.parse_args()
     if args.offline_plan_v6 and not args.iso_cache:
         parser.error("--offline-plan-v6 requires --iso-cache")
@@ -128,13 +130,21 @@ def main():
     units = sorted(generated.glob("generated_unit_*.cpp"))
     if not units:
         raise ValueError("PSPRecomp emitted zero translation units")
+    resource = work / "resources.pak" if args.revision >= 8 else None
+    if resource:
+        print("Packing local resources:", build_pack(iso, resource), flush=True)
     plan_blocks, plan_source = [], "disabled"
     if args.offline_plan_v6:
         try:
-            plan_blocks, plan_source = build_plan(iso, digest)
+            if resource:
+                scores=trace_candidates(iso.with_name("iso-read-trace.txt"), resource.stat().st_size, digest)
+                plan_blocks=sorted(b for b,_ in scores.most_common(16))
+                plan_source="pack-trace" if plan_blocks else "empty"
+            else:
+                plan_blocks, plan_source = build_plan(iso, digest)
         except (OSError, ValueError, struct.error):
             plan_source = "empty"
-        write_header(generated / "generated_iso_plan.hpp", plan_blocks, iso.stat().st_size)
+        write_header(generated / "generated_iso_plan.hpp", plan_blocks, (resource or iso).stat().st_size)
         print(f"Offline ISO plan: {len(plan_blocks)} blocks ({plan_source}), no asset copies", flush=True)
     profile = ("software" if args.software_ge else "pica200")
     if args.ge_worker:
@@ -151,6 +161,8 @@ def main():
         profile += "-v6"
     if args.raster_v7:
         profile += "-v7"
+    if args.revision >= 8:
+        profile += "-r" + str(args.revision)
     arm_cmake = os.environ.get("PSP_ARM_CMAKE_WRAPPER")
     def run_arm(*args):
         if arm_cmake:
@@ -175,6 +187,10 @@ def main():
         "-DPSP_ISO_CACHE_MIB=" + str(args.iso_cache_mib),
         "-DBEN10_AOT_OPT=" + ("-O2 -fno-gcse -fno-schedule-insns -fno-schedule-insns2" if args.aot_opt == "speed" else "-Os -fno-gcse -fno-schedule-insns -fno-schedule-insns2"),
         "-DPSP_FAST_GRAPHICS=ON",
+        "-DPSP_RESOURCE_PACK_V8=" + ("ON" if args.revision >= 8 else "OFF"),
+        "-DPSP_TEXTURE_V9=" + ("ON" if args.revision >= 9 else "OFF"),
+        "-DPSP_NATIVE_OPT_V10=" + ("ON" if args.revision >= 10 else "OFF"),
+        "-DPSP_CACHE_V11=" + ("ON" if args.revision >= 11 else "OFF"),
         "-DPSP_RASTER_V7=" + ("ON" if args.raster_v7 else "OFF"),
         "-DPSP_ISO_PLAN_V6=" + ("ON" if args.offline_plan_v6 else "OFF"),
         "-DPSP_GPU_FIRST_V5=" + ("ON" if args.gpu_first_v5 else "OFF"),
@@ -191,14 +207,14 @@ def main():
                 "aot_translation_units": len(units), "graphics": "software" if args.software_ge else "PICA200",
                 "ge_worker_requested": args.ge_worker, "iso_cache": args.iso_cache,
                 "iso_cache_mib": args.iso_cache_mib if args.iso_cache else 0,
-                "aot_opt": args.aot_opt, "performance_revision": 7, "raster_v7": args.raster_v7, "offline_plan_v6": args.offline_plan_v6,
+                "aot_opt": args.aot_opt, "resource_pack": resource.name if resource else None, "performance_revision": args.revision, "raster_v7": args.raster_v7, "offline_plan_v6": args.offline_plan_v6,
                 "iso_plan_blocks": len(plan_blocks), "iso_plan_source": plan_source, "gpu_first_v5": args.gpu_first_v5,
                 "avc_decoder": bool(args.ffmpeg_prefix),
                 "3dsx_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
                 "3dsx": output.name, "iso_sd_directory": "/3ds/psp-iso/"}
     output.with_suffix(".json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print("Build complete:", output)
-    print("Copy the original ISO to SD:/3ds/psp-iso/ and the 3DSX to your homebrew folder.")
+    print("Copy resources.pak (no ISO required) to SD:/3ds/psp-iso/." if resource else "Copy the original ISO to SD:/3ds/psp-iso/.")
     print("Compilation is not a proof of game compatibility; validate on Azahar or hardware.")
 
 
