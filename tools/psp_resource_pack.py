@@ -1,11 +1,12 @@
 """Build a generic indexed read-only resource archive from a local ISO9660."""
 import os
+import hashlib
 import struct
 from pathlib import Path
 
 SECTOR = 2048
 MAGIC = b"PSPRPK08"
-def build_pack(iso, output, optimize=False):
+def build_pack(iso, output, optimize=False, deduplicate=False):
     iso, output = Path(iso), Path(output)
     if iso.resolve() == output.resolve():
         raise ValueError("input and output must differ")
@@ -57,9 +58,36 @@ def build_pack(iso, output, optimize=False):
         if optimize: files.sort(key=lambda f:(f[1],f[2],f[0]))
         offsets={}
         copies=[]
+        # Only hash repeated sizes; verify equality byte-for-byte before aliasing.
+        from collections import Counter
+        size_counts = Counter(count for _, _, count in files)
+        content_offsets = {}
+        def digest_extent(start, count):
+            f.seek(start)
+            h = hashlib.sha256()
+            while count:
+                chunk = f.read(min(count, 1024*1024))
+                if not chunk: raise ValueError("short file extent")
+                h.update(chunk); count -= len(chunk)
+            return h.digest()
+        def equal_extents(a, b, count):
+            for off in range(0, count, 1024*1024):
+                n = min(count-off, 1024*1024)
+                f.seek(a+off); left = f.read(n)
+                f.seek(b+off); right = f.read(n)
+                if len(left)!=n or left!=right: return False
+            return True
         for p,start,count in files:
             key=(start,count) if optimize else p
             if key not in offsets:
+                if deduplicate and size_counts[count]>1:
+                    identity=(count,digest_extent(start,count))
+                    matches=content_offsets.setdefault(identity,[])
+                    alias=next((lba for source,lba in matches if equal_extents(start,source,count)),None)
+                    if alias is not None:
+                        offsets[key]=alias
+                        continue
+                    matches.append((start,cursor//SECTOR))
                 offsets[key]=cursor//SECTOR
                 copies.append((start,count))
                 cursor=(cursor+count+SECTOR-1)//SECTOR*SECTOR

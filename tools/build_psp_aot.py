@@ -77,7 +77,7 @@ def main():
                         help="AOT optimization experiment: size or speed")
     parser.add_argument("--recompiler", type=Path, help="Use an existing compatible PSPRecomp executable")
     parser.add_argument("--ffmpeg-prefix", type=Path, help="Optional locally built ARM11 static libavcodec prefix for real AVC video")
-    parser.add_argument("--revision", type=int, choices=range(7,19), default=7)
+    parser.add_argument("--revision", type=int, choices=range(7,20), default=7)
     args = parser.parse_args()
     if args.offline_plan_v6 and not args.iso_cache:
         parser.error("--offline-plan-v6 requires --iso-cache")
@@ -132,7 +132,7 @@ def main():
         raise ValueError("PSPRecomp emitted zero translation units")
     resource = work / "resources.pak" if args.revision >= 8 else None
     if resource:
-        print("Packing local resources:", build_pack(iso, resource, optimize=args.revision >= 18), flush=True)
+        print("Packing local resources:", build_pack(iso, resource, optimize=args.revision >= 18, deduplicate=args.revision >= 19), flush=True)
     plan_blocks, plan_source = [], "disabled"
     if args.offline_plan_v6:
         try:
@@ -190,6 +190,7 @@ def main():
         "-DPSP_ISO_CACHE_MIB=" + str(args.iso_cache_mib),
         "-DBEN10_AOT_OPT=" + ("-O2 -fno-gcse -fno-schedule-insns -fno-schedule-insns2" if args.aot_opt == "speed" else "-Os -fno-gcse -fno-schedule-insns -fno-schedule-insns2"),
         "-DPSP_FAST_GRAPHICS=ON",
+        "-DPSP_NATIVE_V19=" + ("ON" if args.revision >= 19 else "OFF"),
         "-DPSP_GE_V18=" + ("ON" if args.revision >= 18 else "OFF"),
         "-DPSP_VFPU_V13=" + ("ON" if args.revision >= 13 else "OFF"),
         "-DPSP_GE_V14=" + ("ON" if args.revision >= 14 else "OFF"),
