@@ -1,0 +1,53 @@
+name: Azahar V20 ARM11 validation (pinned)
+on:
+  push:
+    branches: [performance/psp-recomp-windows-nodocker]
+    paths: ['.github/workflows/azahar-v20-validation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  azahar-v20:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ge-v20-native-selftest
+          run-id: 49021797159
+          github-token: ${{ github.token }}
+      - name: Run synthetic 3DSX in Azahar
+        run: |
+          mkdir -p evidence
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1 mesa-utils libgl1-mesa-dri libegl1 libxkbcommon-x11-0 libxcb-cursor0 libopengl0 libjack-jackd2-0 libpulse0 libasound2t64 libpipewire-0.3-0t64 imagemagick
+          curl -fL --retry 3 https://github.com/azahar-emu/azahar/releases/download/2127.1/azahar.AppImage -o azahar.AppImage
+          chmod +x azahar.AppImage
+          ./azahar.AppImage --appimage-extract >/dev/null
+          mkdir -p evidence "$RUNNER_TEMP/azahar-home/.local/share/azahar-emu/sdmc/3ds/ge-v20"
+          export HOME="$RUNNER_TEMP/azahar-home"
+          export XDG_DATA_HOME="$HOME/.local/share" XDG_CONFIG_HOME="$HOME/.config"
+          export LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb
+          Xvfb :98 -screen 0 1280x800x24 >evidence/xvfb.log 2>&1 &
+          export DISPLAY=:98
+          sleep 2
+          ./squashfs-root/AppRun "$PWD/ge-v20.3dsx" >evidence/azahar.log 2>&1 &
+          pid=$!
+          report=""
+          for i in $(seq 1 90); do
+            report=$(find "$HOME" -path "*/ge-v20/report.txt" -type f -print -quit)
+            if [ -n "$report" ] && grep -q "ALL-PASS V20" "$report"; then break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          import -window root evidence/azahar.png || true
+          if [ -n "$report" ]; then cp "$report" evidence/report.txt; cat evidence/report.txt; fi
+          kill "$pid" 2>/dev/null || true
+          test -f evidence/report.txt
+          grep -q "ALL-PASS V20" evidence/report.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: azahar-v20-evidence
+          path: evidence/
