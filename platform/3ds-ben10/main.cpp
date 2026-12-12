@@ -6,6 +6,7 @@
 #include <3ds/allocator/mappable.h>
 
 #include "psp_ge_c3d_startup.hpp"
+#include "psp_ge_hle_renderer.hpp"
 #include "psp_display_presenter.hpp"
 #include "psp_memory_layout.hpp"
 #include "ben10_sha256.hpp"
@@ -819,6 +820,9 @@ int main() {
     }
 #else
     write_boot_report("graphics-memory-mode", "EDRAM scanout only: no Citro3D render target, shader, VBO or texture cache allocated.");
+#ifdef PSP_GPU_FIRST_V5
+    write_boot_report("ge-v5-profile", "Shared geometry; safe no-effect elimination; authoritative software EDRAM retained.");
+#endif
 #ifdef PSP_FAST_GRAPHICS
     write_boot_report("graphics-performance-profile", "Opaque 3D 2x2 shading; full coverage/depth, RGB fast path, 30 FPS target (not a guaranteed rate).");
 #endif
@@ -1430,6 +1434,15 @@ int main() {
             " batches_presented=" + std::to_string(ge_context.batches_presented) +
             " batch_queue_high_water=" + std::to_string(ge_context.batch_queue_high_water);
         write_boot_report("ge-worker-summary", ge_worker_summary.c_str(), &ge_context);
+#ifdef PSP_GPU_FIRST_V5
+        const auto v5=ben10::ge_v5_stats();
+        const auto v5_report=std::string("shared_draws=")+std::to_string(v5.shared_draws)+
+            " shared_vertices="+std::to_string(v5.shared_vertices)+
+            " rejected_draws="+std::to_string(v5.rejected_draws)+
+            " shadow_us="+std::to_string(v5.shadow_us)+
+            " native_prepare_us="+std::to_string(v5.native_us);
+        write_boot_report("ge-v5-summary",v5_report.c_str(),&ge_context);
+#endif
         const std::string audio_summary = std::string("ndsp_ready=") +
             (audio_ready ? "true" : "false") +
             " enqueue_calls=" + std::to_string(audio_output.enqueue_calls()) +

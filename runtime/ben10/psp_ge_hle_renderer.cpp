@@ -11,8 +11,18 @@
 #include <memory>
 #include <new>
 #include <cstdio>
+#include <chrono>
+#include "psp_ge_fast_reject.hpp"
 namespace ben10 {
 namespace {
+GeV5Stats v5_stats{};
+#ifdef PSP_GPU_FIRST_V5
+using GeClock=std::chrono::steady_clock;
+struct GeTimer {
+    std::uint64_t &us; GeClock::time_point start=GeClock::now();
+    ~GeTimer(){ us+=static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(GeClock::now()-start).count()); }
+};
+#endif
 void hle_checkpoint(const char *stage, const char *detail) {
     if (FILE *file = std::fopen("sdmc:/3ds/ben10/boot-report.txt", "a")) {
         std::fprintf(file, "stage=%s\ndetail=%s\n", stage, detail);
@@ -173,8 +183,23 @@ public:
               std::uint32_t vertex_address, std::uint32_t index_address) override {
         // Keep PSP-visible EDRAM correct for render-to-texture/readback while
         // forwarding the same decoded scene to the 3DS PICA200 sink.
+#ifdef PSP_GPU_FIRST_V5
+        {
+            GeTimer timer{v5_stats.shadow_us};
+            software_.draw_with_vertices(memory,regs,prim,count,vertex_address,index_address,vertices_);
+        }
+        if (ge_draw_has_no_effect(regs.reg[0xD3],regs.reg[0x24],regs.reg[0x22],regs.reg[0xDB])) {
+            ++v5_stats.rejected_draws;
+            return;
+        }
+        if (!sink_) return;
+        ++v5_stats.shared_draws;
+        v5_stats.shared_vertices+=vertices_.size();
+        GeTimer native_timer{v5_stats.native_us};
+#else
         software_.draw(memory, regs, prim, count, vertex_address, index_address);
         if (!sink_) return;
+#endif
         PoeGeState state{};
         decode_psp_ge_hle_state(regs, state);
         PspGeHleTextureView texture{};
@@ -186,8 +211,10 @@ public:
 #endif
         }
         if (count==0u) return;
+#ifndef PSP_GPU_FIRST_V5
         p3p3ds::ge::decode_screen_vertices(memory, regs, count, vertex_address,
                                             index_address, vertices_);
+#endif
         auto emit_triangle = [&](const PoeGePipelineVertex &a,const PoeGePipelineVertex &b,
                                   const PoeGePipelineVertex &c) {
             sink_(sink_user_,&a,&b,&c);
@@ -298,6 +325,7 @@ private:
     PspGeHleTextureCache texture_cache_;
 };
 }
+GeV5Stats ge_v5_stats() { return v5_stats; }
 void decode_psp_ge_hle_state(const p3p3ds::ge::GeRegisters &g, PoeGeState &s) {
     poe_ge_state_reset(&s);
     auto copy43=[](PoeGumMatrix &dst,const std::array<float,12> &src) {
@@ -386,6 +414,7 @@ void install_psp_ge_hle_renderer(p3p3ds::KernelState &kernel,
     PoeGePipelineTriangleFn sink, void *sink_user,
     PspGeHleStateCallback state_callback, void *state_user,
     p3p3ds::ge::WorkerHooks worker_hooks) {
+    v5_stats={};
     // A null native triangle sink intentionally selects the bounded
     // software GE path. It still renders every original draw into EDRAM.
     if (!sink) hle_checkpoint("hle-ge-software-scanout", "Using guest VRAM software GE output without duplicate native geometry.");
