@@ -8,6 +8,7 @@ if [[ $# -lt 2 ]]; then
 fi
 : "${DEVKITPRO:?Set DEVKITPRO to devkitPro installation}"
 : "${DEVKITARM:=$DEVKITPRO/devkitARM}"
+script_dir="$(cd "$(dirname "$0")" && pwd)"
 src="$(cd "$1" && pwd)"
 mkdir -p "$2"
 prefix="$(cd "$2" && pwd)"
@@ -30,4 +31,8 @@ make -j"$jobs"
 make install
 test -s "$prefix/lib/libavcodec.a"
 test -s "$prefix/lib/libavutil.a"
+# Archive presence alone is insufficient: old cached H264-only libraries
+# silently omitted ATRAC. Verify decoder registration objects before use.
+bash "$script_dir/verify_psp_avcodec.sh" "$prefix"
 printf 'AVC prefix: %s\n' "$prefix"
+

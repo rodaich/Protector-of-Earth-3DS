@@ -11,6 +11,7 @@
 #include "generated_iso_plan.hpp"
 #endif
 #include "psp_display_presenter.hpp"
+#include "psp_media_v15.hpp"
 #include "psp_memory_layout.hpp"
 #include "ben10_sha256.hpp"
 #include "ge_worker_launch.hpp"
@@ -1208,6 +1209,7 @@ int main() {
         ben10::PspDisplayPresenter presenter;
 #ifdef PSP_GENERIC_ISO_LAUNCHER
         std::uint64_t guest_vblanks = 0;
+        std::uint32_t perf_last_video_frames=0;
         std::uint64_t perf_last_ms=osGetTime(), perf_last_vblank=0, perf_last_presented=0;
         constexpr std::uint64_t host_vblank_ticks=268111856ull/60u;
         std::uint64_t perf_last_callback_end=svcGetSystemTick();
@@ -1313,7 +1315,10 @@ int main() {
             const auto report_now=osGetTime();
             if (guest_vblanks == 1u || guest_vblanks % 120u == 0u ||
                 report_now-perf_last_ms >= 3000u) {
+                const auto decoded_video=ben10::media_v15::video_frames.load(std::memory_order_relaxed);
                 auto detail = "vblanks=" + std::to_string(guest_vblanks) +
+                    " video_frames_total="+std::to_string(decoded_video)+
+                    " video_frames_interval="+std::to_string(decoded_video-perf_last_video_frames)+
                     " gpu_frames=" + std::to_string(presenter.gpu_frames) +
                     " scanout_frames=" + std::to_string(presenter.scanout_frames) +
                     " instructions=" + std::to_string(interpreter.executed()) +
@@ -1322,6 +1327,7 @@ int main() {
                     " ge_worker_core_raw=" + std::to_string(g_ge_worker_core_raw.load()) +
                     " ge_worker_ideal_core=" + std::to_string(g_ge_worker_ideal.load());
                 const auto perf_now=osGetTime();
+                perf_last_video_frames=decoded_video;
                 const auto presented=presenter.gpu_frames+presenter.scanout_frames;
                 if(perf_now>perf_last_ms){
                     const auto elapsed=perf_now-perf_last_ms;
@@ -1419,6 +1425,14 @@ int main() {
             " begin_failures="+std::to_string(presenter.begin_failures)+
             " empty_gpu_frames="+std::to_string(presenter.empty_gpu_frames);
         write_boot_report("display-presenter-summary",display_summary.c_str(),&ge_context);
+        const auto reasons=std::string("vertices=")+std::to_string(ge_context.fallback_vertices)+
+          " batches="+std::to_string(ge_context.fallback_batches)+
+          " texture_budget="+std::to_string(ge_context.fallback_texture_budget)+
+          " texture_unavailable="+std::to_string(ge_context.fallback_texture_unavailable)+
+          " scanout_no_geometry="+std::to_string(ge_context.scanout_no_geometry)+
+          " scanout_after_fallback="+std::to_string(ge_context.scanout_after_fallback)+
+          " scanout_native_failure="+std::to_string(ge_context.scanout_native_failure);
+        write_boot_report("ge-v18-fallback-reasons",reasons.c_str(),&ge_context);
         write_pica_submission_report(renderer);
         write_runtime_event_report(runtime);
         std::printf("\nRuntime stopped: %s\n", runtime.stop_reason().c_str());

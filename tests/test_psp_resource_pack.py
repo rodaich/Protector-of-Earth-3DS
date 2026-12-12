@@ -1,7 +1,7 @@
 import tempfile, unittest, struct
 from pathlib import Path
 from test_psp_iso_plan import record, SECTOR
-from psp_resource_pack import build_pack
+from psp_resource_pack import build_pack, pack_metadata_plan
 class PackTest(unittest.TestCase):
     def test_roundtrip_and_rejection(self):
         with tempfile.TemporaryDirectory() as d:
@@ -20,4 +20,21 @@ class PackTest(unittest.TestCase):
             old=b; data[20*SECTOR+25]=128; iso.write_bytes(data)
             with self.assertRaises(ValueError): build_pack(iso,pack)
             self.assertEqual(pack.read_bytes(),old)
+    def test_alias_and_plan(self):
+        with tempfile.TemporaryDirectory() as d:
+            iso=Path(d)/"a.iso"; pack=Path(d)/"resources.pak"
+            data=bytearray(50*SECTOR); p=16*SECTOR
+            data[p:p+7]=b"\x01CD001\x01"
+            r=record(20,SECTOR,b"\0",2); data[p+156:p+156+len(r)]=r
+            r=record(30,5,b"A;1")+record(30,5,b"B;1")
+            data[20*SECTOR:20*SECTOR+len(r)]=r
+            data[30*SECTOR:30*SECTOR+5]=b"hello"; iso.write_bytes(data)
+            self.assertEqual(build_pack(iso,pack,optimize=True),2)
+            b=pack.read_bytes()
+            n,flags,a,size=struct.unpack_from("<IIII",b,16)
+            n,flags,c,size=struct.unpack_from("<IIII",b,32+n)
+            self.assertEqual(a,c)
+            self.assertEqual(b[a*SECTOR:a*SECTOR+size],b"hello")
+            self.assertEqual(len(b),2*SECTOR)
+            self.assertEqual(pack_metadata_plan(pack),[0])
 if __name__=="__main__": unittest.main()

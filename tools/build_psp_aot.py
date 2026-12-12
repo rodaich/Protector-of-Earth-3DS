@@ -16,7 +16,7 @@ import sys
 import traceback
 import tempfile
 from psp_iso_plan import build_plan, write_header, trace_candidates
-from psp_resource_pack import build_pack
+from psp_resource_pack import build_pack, pack_metadata_plan
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "0x08804000"
@@ -77,7 +77,7 @@ def main():
                         help="AOT optimization experiment: size or speed")
     parser.add_argument("--recompiler", type=Path, help="Use an existing compatible PSPRecomp executable")
     parser.add_argument("--ffmpeg-prefix", type=Path, help="Optional locally built ARM11 static libavcodec prefix for real AVC video")
-    parser.add_argument("--revision", type=int, choices=range(7,18), default=7)
+    parser.add_argument("--revision", type=int, choices=range(7,19), default=7)
     args = parser.parse_args()
     if args.offline_plan_v6 and not args.iso_cache:
         parser.error("--offline-plan-v6 requires --iso-cache")
@@ -132,7 +132,7 @@ def main():
         raise ValueError("PSPRecomp emitted zero translation units")
     resource = work / "resources.pak" if args.revision >= 8 else None
     if resource:
-        print("Packing local resources:", build_pack(iso, resource), flush=True)
+        print("Packing local resources:", build_pack(iso, resource, optimize=args.revision >= 18), flush=True)
     plan_blocks, plan_source = [], "disabled"
     if args.offline_plan_v6:
         try:
@@ -140,6 +140,9 @@ def main():
                 scores=trace_candidates(iso.with_name("iso-read-trace.txt"), resource.stat().st_size, digest)
                 plan_blocks=sorted(b for b,_ in scores.most_common(16))
                 plan_source="pack-trace" if plan_blocks else "empty"
+                if args.revision >= 18 and not plan_blocks:
+                    plan_blocks=pack_metadata_plan(resource)
+                    plan_source="pack-metadata" if plan_blocks else "empty"
             else:
                 plan_blocks, plan_source = build_plan(iso, digest)
         except (OSError, ValueError, struct.error):
@@ -187,6 +190,7 @@ def main():
         "-DPSP_ISO_CACHE_MIB=" + str(args.iso_cache_mib),
         "-DBEN10_AOT_OPT=" + ("-O2 -fno-gcse -fno-schedule-insns -fno-schedule-insns2" if args.aot_opt == "speed" else "-Os -fno-gcse -fno-schedule-insns -fno-schedule-insns2"),
         "-DPSP_FAST_GRAPHICS=ON",
+        "-DPSP_GE_V18=" + ("ON" if args.revision >= 18 else "OFF"),
         "-DPSP_VFPU_V13=" + ("ON" if args.revision >= 13 else "OFF"),
         "-DPSP_GE_V14=" + ("ON" if args.revision >= 14 else "OFF"),
         "-DPSP_MEDIA_V15=" + ("ON" if args.revision >= 15 else "OFF"),

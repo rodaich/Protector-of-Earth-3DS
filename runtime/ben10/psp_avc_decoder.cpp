@@ -128,6 +128,7 @@ class AvcDecoder final : public p3p3ds::hle::MpegDecoder {
             }
             mem.notify_vram_write(addr,480u*bpp);
         }
+        media_v15::video_frames.fetch_add(1,std::memory_order_relaxed);
         if(++decoded_==1u || decoded_%60u==0u)
             std::printf("[AVC] decoded=%llu resolution=%dx%d\n",(unsigned long long)decoded_,frame_->width,frame_->height);
         return true;
@@ -223,6 +224,13 @@ public:
 };
 }
 bool install_psp_avc_decoder(p3p3ds::KernelState &kernel) {
+    if(auto *f=std::fopen("sdmc:/3ds/psp-iso/media-report.txt","a")) {
+        std::fprintf(f,"codec_available h264=%d atrac3=%d atrac3plus=%d\n",
+            avcodec_find_decoder(AV_CODEC_ID_H264)!=nullptr,
+            avcodec_find_decoder(AV_CODEC_ID_ATRAC3)!=nullptr,
+            avcodec_find_decoder(AV_CODEC_ID_ATRAC3P)!=nullptr);
+        std::fclose(f);
+    }
     auto decoder=std::make_unique<AvcDecoder>();
     if(!decoder->ready())return false;
     kernel.mpeg().decoder=std::move(decoder);

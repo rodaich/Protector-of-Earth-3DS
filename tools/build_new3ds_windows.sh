@@ -36,8 +36,10 @@ if [[ ! -f build/windows-ffmpeg-source/configure ]]; then
     tar -xJf build/windows-ffmpeg-7.1.2.tar.xz --strip-components=1 -C build/windows-ffmpeg-source
 fi
 # FFmpeg configure needs POSIX paths and the native host compiler.
-if [[ ! -s build/windows-avcodec/lib/libavcodec.a || ! -s build/windows-avcodec/lib/libavutil.a ]]; then
-    bash tools/build_psp_avcodec.sh build/windows-ffmpeg-source build/windows-avcodec "$jobs"
+# V18: isolate a newly validated FFmpeg build from the historical H264-only cache.
+avprefix=build/windows-avcodec-v18
+if ! bash tools/verify_psp_avcodec.sh "$avprefix"; then
+    bash tools/build_psp_avcodec.sh build/windows-ffmpeg-source "$avprefix" "$jobs"
 fi
 # CMake and Python are native Windows executables; use Windows-style paths.
 export DEVKITPRO="$(cygpath -m "$dkp")" DEVKITARM="$(cygpath -m "$dkp/devkitARM")"
@@ -46,4 +48,6 @@ export DEVKITPRO="$(cygpath -m "$dkp")" DEVKITARM="$(cygpath -m "$dkp/devkitARM"
 export PSP_ARM_CMAKE_WRAPPER="$(cygpath -m "$PWD/tools/build_arm_msys_cmake.sh")"
 export PSP_MSYS_BASH="$(cygpath -m /usr/bin/bash.exe)"
 # Avoid an inherited CMake generator from a former Windows/Docker checkout.
-python tools/build_psp_aot.py "$(cygpath -m "$iso")" --out build/psp-aot-local --devkitpro "$DEVKITPRO" --7z "$(cygpath -m "$sevenzip")" --ffmpeg-prefix "$(cygpath -m "$PWD/build/windows-avcodec")" "${args[@]}" </dev/null
+bash tools/verify_psp_avcodec.sh "$avprefix"
+python tools/build_psp_aot.py "$(cygpath -m "$iso")" --out build/psp-aot-local --devkitpro "$DEVKITPRO" --7z "$(cygpath -m "$sevenzip")" --ffmpeg-prefix "$(cygpath -m "$PWD/$avprefix")" "${args[@]}" </dev/null
+

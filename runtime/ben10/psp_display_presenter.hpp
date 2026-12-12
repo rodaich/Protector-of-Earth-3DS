@@ -14,6 +14,7 @@ struct PspDisplayPresenter {
         Memory &memory,const p3p3ds::hle::DisplayFramebufInfo &info,uint32_t clear_color) {
         // After fencing/draining GE, retire the previous interval's budget.
         // An overflow discarded all native batches; scan out real guest VRAM.
+        const bool fell_back=context.software_scanout_pending;
         context.queued_gpu_vertices=0;
         context.queued_gpu_texture_bytes=0;
         context.queued_gpu_texture_owners.clear();
@@ -70,7 +71,11 @@ struct PspDisplayPresenter {
         // Do not swap the bottom screen's independent console.
         GSPGPU_FlushDataCache(fb,400u*240u*3u);
         gfxScreenSwapBuffers(GFX_TOP,false);
+        if(fell_back) ++context.scanout_after_fallback;
+        else if(pending) ++context.scanout_native_failure;
+        else ++context.scanout_no_geometry;
         ++scanout_frames;return PspPresentationResult::scanout;
     }
 };
 }
+

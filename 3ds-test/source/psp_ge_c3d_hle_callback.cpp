@@ -8,7 +8,11 @@ namespace ben10 {
 #ifdef PSP_GENERIC_ISO_LAUNCHER
 namespace {
 constexpr std::size_t kMaxQueuedGpuVertices = 16384;
+#ifdef PSP_GE_V18
+constexpr std::size_t kMaxQueuedGpuBatches = 256;
+#else
 constexpr std::size_t kMaxQueuedGpuBatches = 128;
+#endif
 constexpr std::size_t kMaxQueuedGpuTextureBytes = 3u << 20;
 void fall_back_to_guest_scanout(PspGeC3DStartupContext &context) {
     // Do not render a partial native frame. SoftwareRenderer has already
@@ -27,6 +31,7 @@ void psp_ge_c3d_triangle_sink(void *user,const PoeGePipelineVertex *a,const PoeG
 #ifdef PSP_GENERIC_ISO_LAUNCHER
     if (context->software_scanout_pending) return;
     if (context->queued_gpu_vertices + 3u > kMaxQueuedGpuVertices) {
+        ++context->fallback_vertices;
         fall_back_to_guest_scanout(*context);
         return;
     }
@@ -45,6 +50,7 @@ void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
 #ifdef PSP_GENERIC_ISO_LAUNCHER
     if (context->software_scanout_pending) return;
     if (texture.native_unavailable) {
+        ++context->fallback_texture_unavailable;
         fall_back_to_guest_scanout(*context);
         return;
     }
@@ -56,6 +62,8 @@ void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
     const std::size_t charge = texture.valid && !seen ? texture.size : 0;
     if (context->ready_batches.size() >= kMaxQueuedGpuBatches ||
         charge > kMaxQueuedGpuTextureBytes - context->queued_gpu_texture_bytes) {
+        if(context->ready_batches.size() >= kMaxQueuedGpuBatches) ++context->fallback_batches;
+        else ++context->fallback_texture_budget;
         fall_back_to_guest_scanout(*context);
         return;
     }
@@ -226,3 +234,4 @@ void psp_ge_c3d_write_calibration_report(std::FILE *out,const PspGeC3DStartupCon
     if(c.has_depth_sample)std::fprintf(out,"near_z_min=%u\nfar_z_max=%u\n",c.min_near_z,c.max_far_z);
 }
 }
+

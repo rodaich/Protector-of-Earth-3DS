@@ -5,7 +5,7 @@ from pathlib import Path
 
 SECTOR = 2048
 MAGIC = b"PSPRPK08"
-def build_pack(iso, output):
+def build_pack(iso, output, optimize=False):
     iso, output = Path(iso), Path(output)
     if iso.resolve() == output.resolve():
         raise ValueError("input and output must differ")
@@ -51,9 +51,21 @@ def build_pack(iso, output):
         if index_size>16*1024*1024: raise ValueError("index too large")
         cursor=(16+index_size+SECTOR-1)//SECTOR*SECTOR
         records=[]
+        # Preserve directory enumeration; arrange payload separately by source
+        # extent. Identical extents are aliases on a read-only filesystem.
+        files=[(p,start,count) for p,d,start,count in entries if not d]
+        if optimize: files.sort(key=lambda f:(f[1],f[2],f[0]))
+        offsets={}
+        copies=[]
+        for p,start,count in files:
+            key=(start,count) if optimize else p
+            if key not in offsets:
+                offsets[key]=cursor//SECTOR
+                copies.append((start,count))
+                cursor=(cursor+count+SECTOR-1)//SECTOR*SECTOR
         for p,d,start,count in entries:
-            records.append(struct.pack("<IIII",len(p),int(d),0 if d else cursor//SECTOR,0 if d else count)+p)
-            if not d: cursor=(cursor+count+SECTOR-1)//SECTOR*SECTOR
+            key=(start,count) if optimize else p
+            records.append(struct.pack("<IIII",len(p),int(d),0 if d else offsets[key],0 if d else count)+p)
         if cursor>0xffffffff: raise ValueError("archive exceeds FAT32 limit")
         tmp=output.with_suffix(".tmp")
         try:
@@ -61,8 +73,7 @@ def build_pack(iso, output):
                 dst.write(MAGIC+struct.pack("<II",len(entries),index_size))
                 for r in records: dst.write(r)
                 dst.write(b"\0"*((-dst.tell())%SECTOR))
-                for _,d,start,count in entries:
-                    if d: continue
+                for start,count in copies:
                     f.seek(start)
                     while count:
                         data=f.read(min(count,1024*1024))
@@ -73,3 +84,20 @@ def build_pack(iso, output):
         finally:
             if tmp.exists(): tmp.unlink()
     return len(entries)
+
+def pack_metadata_plan(path, limit=16):
+    """Rank already indexed small and adjacent files by block locality."""
+    from collections import Counter
+    scores=Counter()
+    with Path(path).open("rb") as f:
+        magic,count,index_size=struct.unpack("<8sII",f.read(16))
+        if magic!=MAGIC or index_size>16*1024*1024 or count>99999:
+            raise ValueError("invalid pack")
+        for _ in range(count):
+            n,d,lba,size=struct.unpack("<IIII",f.read(16))
+            if not 0<n<=1024: raise ValueError("invalid pack name")
+            f.seek(n,1)
+            if not d and 0<size<=128*1024:
+                for block in range(lba*SECTOR//32768,(lba*SECTOR+size-1)//32768+1):
+                    scores[block]+=1
+    return sorted(b for b,_ in sorted(scores.items(),key=lambda x:(-x[1],x[0]))[:limit])

@@ -35,6 +35,9 @@ struct PspGeC3DStartupContext {
     std::size_t queued_gpu_vertices{}, queued_gpu_texture_bytes{};
     std::vector<const void*> queued_gpu_texture_owners;
     std::uint64_t software_scanout_fallbacks{};
+    std::uint64_t fallback_vertices{}, fallback_batches{}, fallback_texture_budget{}, fallback_texture_unavailable{};
+    std::uint64_t scanout_no_geometry{}, scanout_after_fallback{}, scanout_native_failure{};
+
     std::uint64_t next_batch_sequence{}, presentation_frame_id{}, last_presented_sequence{};
     std::uint64_t batch_sequence_gaps{};
     std::uint64_t batch_state_binds{},batch_state_reuse{},batch_state_bind_failures{};
@@ -58,3 +61,4 @@ void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &memory,
     const p3p3ds::ge::GeRegisters &registers, const PoeGeState &state,
     const PspGeHleTextureView &texture);
 }
+
