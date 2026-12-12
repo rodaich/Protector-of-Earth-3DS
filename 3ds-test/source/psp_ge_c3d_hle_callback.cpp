@@ -21,6 +21,11 @@ void fall_back_to_guest_scanout(PspGeC3DStartupContext &context) {
     context.ready_batches.clear();
     context.building_batch = PspGePreparedBatch{};
     context.software_scanout_pending = true;
+#ifdef PSP_GE_V20
+    context.queued_gpu_texture_owners.clear();
+    context.queued_gpu_texture_bytes=0;
+    context.queued_gpu_vertices=0;
+#endif
     ++context.software_scanout_fallbacks;
 }
 }
@@ -35,6 +40,21 @@ void psp_ge_c3d_triangle_sink(void *user,const PoeGePipelineVertex *a,const PoeG
         fall_back_to_guest_scanout(*context);
         return;
     }
+#ifdef PSP_GE_V20
+    if(context->building_batch.vertices.empty()) {
+        const auto &batch=context->building_batch;
+        const auto &owner=batch.texture_snapshot;
+        auto &owners=context->queued_gpu_texture_owners;
+        const bool seen=owner && std::find(owners.begin(),owners.end(),owner)!=owners.end();
+        const auto charge=owner ? (seen?0u:owner->size()) : batch.texture_rgba.size();
+        if(charge>kMaxQueuedGpuTextureBytes-context->queued_gpu_texture_bytes) {
+            ++context->fallback_texture_budget;
+            fall_back_to_guest_scanout(*context); return;
+        }
+        context->queued_gpu_texture_bytes+=charge;
+        if(owner && !seen) owners.push_back(owner);
+    }
+#endif
     context->queued_gpu_vertices += 3u;
 #endif
     auto &vertices=context->building_batch.vertices;
@@ -56,6 +76,7 @@ void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
     }
     // Shared immutable textures are charged once; borrowed textures are
     // copied by this callback and therefore charged on each use.
+#ifndef PSP_GE_V20
     const void *owner = texture.owner ? texture.owner.get() : nullptr;
     const auto &owners = context->queued_gpu_texture_owners;
     const bool seen = owner && std::find(owners.begin(), owners.end(), owner) != owners.end();
@@ -69,6 +90,16 @@ void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
     }
     context->queued_gpu_texture_bytes += charge;
     if (texture.valid && owner && !seen) context->queued_gpu_texture_owners.push_back(owner);
+#else
+    if(context->ready_batches.size()>=kMaxQueuedGpuBatches) {
+        ++context->fallback_batches;
+        fall_back_to_guest_scanout(*context); return;
+    }
+    if(texture.valid && texture.size>kMaxQueuedGpuTextureBytes) {
+        ++context->fallback_texture_budget;
+        fall_back_to_guest_scanout(*context); return;
+    }
+#endif
 #endif
     auto &building=context->building_batch;
     if(!building.vertices.empty()) {

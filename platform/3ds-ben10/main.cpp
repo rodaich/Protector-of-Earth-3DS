@@ -1495,7 +1495,8 @@ int main() {
             " shared_vertices="+std::to_string(v5.shared_vertices)+
             " rejected_draws="+std::to_string(v5.rejected_draws)+
             " shadow_us="+std::to_string(v5.shadow_us)+
-            " native_prepare_us="+std::to_string(v5.native_us);
+            " native_prepare_us="+std::to_string(v5.native_us)+
+            " native_skipped="+std::to_string(v5.native_skipped);
         write_boot_report("ge-v5-summary",v5_report.c_str(),&ge_context);
 #endif
         const std::string audio_summary = std::string("ndsp_ready=") +

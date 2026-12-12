@@ -10,7 +10,7 @@
 namespace psprecomp { class GuestMemory; }
 namespace p3p3ds::ge { struct GeRegisters; }
 namespace ben10 {
-struct GeV5Stats { std::uint64_t shared_draws{}, shared_vertices{}, rejected_draws{}, shadow_us{}, native_us{}; };
+struct GeV5Stats { std::uint64_t shared_draws{}, shared_vertices{}, rejected_draws{}, shadow_us{}, native_us{}, native_skipped{}; };
 // Call only after GE drain (or before guest execution).
 GeV5Stats ge_v5_stats();
 void decode_psp_ge_hle_state(const p3p3ds::ge::GeRegisters &registers, PoeGeState &state);
@@ -19,5 +19,5 @@ void decode_psp_ge_hle_state(const p3p3ds::ge::GeRegisters &registers, PoeGeStat
 void install_psp_ge_hle_renderer(p3p3ds::KernelState &kernel,
     PoeGePipelineTriangleFn triangle_sink, void *triangle_user,
     PspGeHleStateCallback state_callback = nullptr, void *state_user = nullptr,
-    p3p3ds::ge::WorkerHooks worker_hooks = {});
+    p3p3ds::ge::WorkerHooks worker_hooks = {}, bool (*native_ready)(void *) = nullptr);
 }

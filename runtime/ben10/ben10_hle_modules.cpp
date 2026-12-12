@@ -34,7 +34,7 @@ void hle_checkpoint(const char *stage, const char *detail) {
 void register_psp_hle_modules(psprecomp::Runtime &runtime, p3p3ds::KernelState &kernel,
     PoeGePipelineTriangleFn ge_triangle_sink, void *ge_triangle_user,
     PspGeHleStateCallback ge_state_callback, void *ge_state_user,
-    p3p3ds::ge::WorkerHooks ge_worker_hooks) {
+    p3p3ds::ge::WorkerHooks ge_worker_hooks, bool (*native_ready)(void *)) {
     kernel.system_params().timezone_minutes = 0;
     hle_checkpoint("hle-timezone-ready", "System parameter defaults configured.");
     hle_checkpoint("hle-threadman-hook-starting", "Installing ThreadMan post-import hook.");
@@ -106,8 +106,9 @@ void register_psp_hle_modules(psprecomp::Runtime &runtime, p3p3ds::KernelState &
     if (ge_triangle_sink) {
         hle_checkpoint("hle-ge-renderer-starting", "Installing GE-to-PICA200 renderer callbacks.");
         install_psp_ge_hle_renderer(kernel, ge_triangle_sink, ge_triangle_user,
-                                    ge_state_callback, ge_state_user, std::move(ge_worker_hooks));
+                                    ge_state_callback, ge_state_user, std::move(ge_worker_hooks), native_ready);
         hle_checkpoint("hle-ge-renderer-complete", "GE-to-PICA200 renderer callbacks installed.");
     }
 }
 } // namespace ben10
+

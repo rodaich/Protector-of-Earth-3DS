@@ -33,7 +33,11 @@ struct PspGeC3DStartupContext {
     // Bound optional native duplicate geometry per display interval.
     bool software_scanout_pending{};
     std::size_t queued_gpu_vertices{}, queued_gpu_texture_bytes{};
+#ifdef PSP_GE_V20
+    std::vector<std::shared_ptr<const std::vector<std::uint8_t>>> queued_gpu_texture_owners;
+#else
     std::vector<const void*> queued_gpu_texture_owners;
+#endif
     std::uint64_t software_scanout_fallbacks{};
     std::uint64_t fallback_vertices{}, fallback_batches{}, fallback_texture_budget{}, fallback_texture_unavailable{};
     std::uint64_t scanout_no_geometry{}, scanout_after_fallback{}, scanout_native_failure{};

@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <chrono>
 #include "psp_ge_fast_reject.hpp"
+#include "psp_ge_texture_v20.hpp"
 namespace ben10 {
 namespace {
 GeV5Stats v5_stats{};
@@ -79,7 +80,12 @@ public:
         // unchanged textures. Comparing all bytes preserves guest writes
         // and palette invalidation; large textures keep the previous path.
         for(auto &entry:entries_) {
-            if(entry.valid && entry.snapshot && entry.meta==meta &&
+            if(entry.valid && entry.snapshot &&
+#ifdef PSP_GE_V20
+               ge_v20::same_texture_meta(entry.meta,meta) &&
+#else
+               entry.meta==meta &&
+#endif
                std::memcmp(entry.snapshot.get(),source,source_size)==0 &&
                (!clut_bytes || std::memcmp(entry.snapshot.get()+source_size,palette,clut_bytes)==0)) {
                 entry.stamp=++clock_;
@@ -88,7 +94,12 @@ public:
         }
         std::uint64_t key=1469598103934665603ull;
 #ifdef PSP_TEXTURE_V9
-        const bool fast_key=source_size+clut_bytes<=128u*1024u;
+        const bool fast_key=source_size+clut_bytes<=
+#ifdef PSP_GE_V20
+            ge_v20::max_snapshot;
+#else
+            128u*1024u;
+#endif
         if(fast_key) key=(1ull<<63)|++texture_serial_;
         else {
 #endif
@@ -125,6 +136,10 @@ public:
         auto evict=[&](Entry &entry) {
             bytes_-=entry.rgba->size();
             entry.rgba.reset();
+#ifdef PSP_GE_V20
+            snapshot_bytes_-=entry.snapshot_size;
+            entry.snapshot_size=0;
+#endif
             entry.snapshot.reset();
             entry.valid=false;
         };
@@ -150,9 +165,30 @@ public:
         slot->meta=meta;
         // At most 128 KiB per entry (1 MiB total), and allocation failure
         // simply leaves the original hash route active.
+#ifdef PSP_GE_V20
+        const auto snapshot_size=source_size+clut_bytes;
+        // Metadata and bytes, not address/short hashes, authorize reuse.
+        // Retire oldest snapshots without evicting reusable RGBA unnecessarily.
+        if(snapshot_size<=ge_v20::max_snapshot) {
+            while(snapshot_bytes_+snapshot_size>ge_v20::snapshot_budget) {
+                Entry *victim=nullptr;
+                for(auto &entry:entries_) if(entry.snapshot && (!victim || entry.stamp<victim->stamp)) victim=&entry;
+                if(!victim) break;
+                snapshot_bytes_-=victim->snapshot_size;
+                victim->snapshot_size=0;
+                victim->snapshot.reset();
+                // A serial key without exact source bytes cannot match new content;
+                // normal hashed entries still retain the original hash path.
+            }
+#else
         if (source_size+clut_bytes <= 128u*1024u) {
+#endif
             slot->snapshot.reset(new(std::nothrow) std::uint8_t[source_size+clut_bytes]);
             if (slot->snapshot) {
+#ifdef PSP_GE_V20
+                slot->snapshot_size=snapshot_size;
+                snapshot_bytes_+=snapshot_size;
+#endif
                 std::memcpy(slot->snapshot.get(),source,source_size);
                 if(clut_bytes) std::memcpy(slot->snapshot.get()+source_size,palette,clut_bytes);
             }
@@ -166,6 +202,9 @@ private:
     struct Entry {
         std::shared_ptr<const std::vector<std::uint8_t>> rgba;
         std::unique_ptr<std::uint8_t[]> snapshot;
+#ifdef PSP_GE_V20
+        std::size_t snapshot_size{};
+#endif
         std::array<std::uint32_t,12> meta{};
         std::uint64_t hash{},stamp{};
         std::uint16_t width{},height{};
@@ -173,12 +212,19 @@ private:
     };
 #ifdef PSP_GRAPHICS_LOW_MEMORY
     static constexpr std::size_t budget_=2u<<20;
+#ifdef PSP_GE_V20
+    std::array<Entry,16> entries_{};
+#else
     std::array<Entry,4> entries_{};
+#endif
 #else
     static constexpr std::size_t budget_=4u<<20;
     std::array<Entry,8> entries_{};
 #endif
     std::size_t bytes_{};
+#ifdef PSP_GE_V20
+    std::size_t snapshot_bytes_{};
+#endif
     std::uint64_t clock_{};
 #ifdef PSP_TEXTURE_V9
     std::uint64_t texture_serial_{};
@@ -188,9 +234,9 @@ private:
 class PspGeHleRenderer final : public p3p3ds::ge::GeRenderer {
 public:
     PspGeHleRenderer(PoeGePipelineTriangleFn sink, void *sink_user,
-                     PspGeHleStateCallback state_cb, void *state_user)
+                     PspGeHleStateCallback state_cb, void *state_user, bool (*native_ready)(void *))
         : sink_(sink), sink_user_(sink_user), state_callback_(state_cb),
-          state_user_(state_user) {}
+          state_user_(state_user), native_ready_(native_ready) {}
     void draw(psprecomp::GuestMemory &memory, const p3p3ds::ge::GeRegisters &regs,
               p3p3ds::ge::Prim prim, std::uint32_t count,
               std::uint32_t vertex_address, std::uint32_t index_address) override {
@@ -206,12 +252,14 @@ public:
             return;
         }
         if (!sink_) return;
+        if (native_ready_ && !native_ready_(state_user_)) { ++v5_stats.native_skipped; return; }
         ++v5_stats.shared_draws;
         v5_stats.shared_vertices+=vertices_.size();
         GeTimer native_timer{v5_stats.native_us};
 #else
         software_.draw(memory, regs, prim, count, vertex_address, index_address);
         if (!sink_) return;
+        if (native_ready_ && !native_ready_(state_user_)) { ++v5_stats.native_skipped; return; }
 #endif
 #ifdef PSP_GE_V14
         if(count==0u) return;
@@ -225,6 +273,7 @@ public:
         if (state_callback_) {
             texture=texture_cache_.update(memory,regs,state);
             state_callback_(state_user_,memory,regs,state,texture);
+            if (native_ready_ && !native_ready_(state_user_)) { ++v5_stats.native_skipped; return; }
 #ifdef PSP_GRAPHICS_LOW_MEMORY
             if (texture.native_unavailable) return;
 #endif
@@ -358,6 +407,7 @@ private:
     void *sink_user_{};
     PspGeHleStateCallback state_callback_{};
     void *state_user_{};
+    bool (*native_ready_)(void *){};
     std::vector<p3p3ds::ge::ScreenVertex> vertices_;
     PspGeHleTextureCache texture_cache_;
 };
@@ -450,14 +500,14 @@ void decode_psp_ge_hle_state(const p3p3ds::ge::GeRegisters &g, PoeGeState &s) {
 void install_psp_ge_hle_renderer(p3p3ds::KernelState &kernel,
     PoeGePipelineTriangleFn sink, void *sink_user,
     PspGeHleStateCallback state_callback, void *state_user,
-    p3p3ds::ge::WorkerHooks worker_hooks) {
+    p3p3ds::ge::WorkerHooks worker_hooks, bool (*native_ready)(void *)) {
     v5_stats={};
     // A null native triangle sink intentionally selects the bounded
     // software GE path. It still renders every original draw into EDRAM.
     if (!sink) hle_checkpoint("hle-ge-software-scanout", "Using guest VRAM software GE output without duplicate native geometry.");
     hle_checkpoint("hle-ge-renderer-cpu-constructing", "Constructing PSP GE CPU renderer.");
     auto cpu_renderer=std::make_unique<PspGeHleRenderer>(
-        sink, sink_user, state_callback, state_user);
+        sink, sink_user, state_callback, state_user, native_ready);
     hle_checkpoint("hle-ge-renderer-cpu-constructed", "PSP GE CPU renderer constructed.");
     // The worker only executes the CPU GE backend. Ben10's sink now records
     // immutable draw batches; all Citro3D calls happen on the main thread.
