@@ -1,4 +1,5 @@
 #include "psp_avc_decoder.hpp"
+#include "psp_media_v15.hpp"
 #include "psp_atrac_stream.hpp"
 #include "p3p3ds/kernel_state.hpp"
 #include "p3p3ds/hle/mpeg.hpp"
@@ -96,13 +97,27 @@ class AvcDecoder final : public p3p3ds::hle::MpegDecoder {
             const auto *yp=frame_->data[0]+static_cast<std::ptrdiff_t>(sy)*frame_->linesize[0];
             const auto *up=frame_->data[1]+static_cast<std::ptrdiff_t>(sy/2u)*frame_->linesize[1];
             const auto *vp=frame_->data[2]+static_cast<std::ptrdiff_t>(sy/2u)*frame_->linesize[2];
+#ifdef PSP_MEDIA_V15
+            unsigned last_chroma=UINT32_MAX;
+            media_v15::Chroma coeff{};
+#endif
             for(unsigned x=0;x<480u;++x){
                 const auto sx=source_x[x];
                 const int u=static_cast<int>(up[sx/2u])-128,v=static_cast<int>(vp[sx/2u])-128;
                 const int l=full?static_cast<int>(yp[sx])*256:std::max(0,static_cast<int>(yp[sx])-16)*298;
+#ifdef PSP_MEDIA_V15
+                if(last_chroma!=sx/2u) {
+                    last_chroma=sx/2u;
+                    coeff=media_v15::chroma(u,v,full);
+                }
+                const auto r=media_v15::channel(l,coeff.r);
+                const auto g=media_v15::channel(l,coeff.g);
+                const auto b=media_v15::channel(l,coeff.b);
+#else
                 const auto r=clip((l+(full?359:409)*v+128)>>8);
                 const auto g=clip((l-(full?88:100)*u-(full?183:208)*v+128)>>8);
                 const auto b=clip((l+(full?454:516)*u+128)>>8);
+#endif
                 if(bpp==4u){out[4*x]=r;out[4*x+1]=g;out[4*x+2]=b;out[4*x+3]=255;}
                 else {
                     const std::uint16_t p=fmt==0u?((r>>3)|((g>>2)<<5)|((b>>3)<<11)):
@@ -169,8 +184,16 @@ public:
         if(!configure_audio(block))return; // error logged only on actual open attempts
         if(au.pts>=0 && last_audio_pts_>=0 && au.pts<last_audio_pts_)avcodec_flush_buffers(audio_codec_);
         if(au.pts>=0)last_audio_pts_=au.pts;
-        av_packet_unref(audio_packet_);av_frame_unref(audio_frame_);
+        av_frame_unref(audio_frame_);
+#ifdef PSP_MEDIA_V15
+        int rc;
+        if(audio_packet_->buf && audio_packet_->size==static_cast<int>(block))
+            rc=av_packet_make_writable(audio_packet_);
+        else { av_packet_unref(audio_packet_); rc=av_new_packet(audio_packet_,static_cast<int>(block)); }
+#else
+        av_packet_unref(audio_packet_);
         int rc=av_new_packet(audio_packet_,static_cast<int>(block));
+#endif
         if(rc<0){audio_error("allocate",rc);return;}
         std::memcpy(audio_packet_->data,au.data.data()+8,block);
         rc=avcodec_send_packet(audio_codec_,audio_packet_);
@@ -207,5 +230,6 @@ bool install_psp_avc_decoder(p3p3ds::KernelState &kernel) {
     return true;
 }
 }
+
 
 

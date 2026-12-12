@@ -61,3 +61,21 @@ void SoftwareRenderer::draw_with_vertices(psprecomp::GuestMemory &memory, const 
     decode_screen_vertices(memory, regs, count, vertex_address, index_address, vertices);]=])
   file(WRITE "${_v5_src}" "${_v5}")
 endif()
+
+file(READ "${_v5_src}" _v14)
+if(NOT _v14 MATCHES "PSP_GE_V14")
+  set(_old [=[    decode_screen_vertices(memory, regs, count, vertex_address, index_address, vertices);]=])
+  set(_new [=[#ifdef PSP_GE_V14
+    const auto lo=c.r(0xD4), hi=c.r(0xD5);
+    if(count==0u || (lo&1023u)>(hi&1023u) || ((lo>>10)&1023u)>((hi>>10)&1023u)) {
+        vertices.clear();
+        return;
+    }
+#endif
+    decode_screen_vertices(memory, regs, count, vertex_address, index_address, vertices);]=])
+  string(REPLACE "${_old}" "${_new}" _next "${_v14}")
+  if(_next STREQUAL _v14)
+    message(FATAL_ERROR "V14 scissor patch drift")
+  endif()
+  file(WRITE "${_v5_src}" "${_next}")
+endif()

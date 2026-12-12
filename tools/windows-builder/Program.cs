@@ -49,7 +49,7 @@ namespace PspRecompBuilder {
         bool busy;
 
         public BuilderForm() {
-            Text="PSP Recomp Builder V12 • New 3DS Performance (sem Docker)";
+            Text="PSP Recomp Builder V17 • New 3DS Performance (sem Docker)";
             StartPosition=FormStartPosition.CenterScreen;
             ClientSize=new Size(890,660); MinimumSize=new Size(760,620);
             Font=new Font("Segoe UI",10f);
@@ -61,7 +61,7 @@ namespace PspRecompBuilder {
             foreach (int size in new[]{62,42,42,42,42,42,42,52,30}) table.RowStyles.Add(new RowStyle(SizeType.Absolute,size));
             table.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             table.RowStyles.Add(new RowStyle(SizeType.Absolute,28));
-            var title=new Label { Text="PSP RECOMP  /  NEW 3DS\nBuilder V12 • Performance • ISO local → 3DSX", Font=new Font("Segoe UI",15f,FontStyle.Bold), Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleLeft, ForeColor=Color.FromArgb(111,230,164) };
+            var title=new Label { Text="PSP RECOMP  /  NEW 3DS\nBuilder V17 • Performance • ISO local → 3DSX", Font=new Font("Segoe UI",15f,FontStyle.Bold), Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleLeft, ForeColor=Color.FromArgb(111,230,164) };
             table.Controls.Add(title,0,0); table.SetColumnSpan(title,3);
             AddLabel(table,"ISO original",1);
             iso.Dock=DockStyle.Fill; iso.PlaceholderFallback();
@@ -102,7 +102,7 @@ namespace PspRecompBuilder {
             profile.Items.Add(new Profile("V5 — GE híbrido (GPU-first etapa 1) / síncrono + cache 8 MiB + AOT O2","psp-aot-pica200-cache-mib8-o2-v5","--iso-cache","--iso-cache-mib","8","--aot-opt","speed","--gpu-first-v5"));
             profile.Items.Add(new Profile("PICA200 — controle síncrono","psp-aot-pica200"));
             profile.Items.Add(new Profile("Software Cache — ARM11 / software / cache RAM","psp-aot-software-cache","--software-ge","--iso-cache"));
-            for(int revision=8;revision<=12;revision++) {
+            for(int revision=8;revision<=17;revision++) {
                 profile.Items.Add(new Profile("V"+revision+" — pacote sem ISO / Worker","psp-aot-pica200-worker-cache-mib8-o2-v5-v6-v7-r"+revision,"--ge-worker","--iso-cache","--iso-cache-mib","8","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision",revision.ToString()));
                 profile.Items.Add(new Profile("V"+revision+" — pacote sem ISO / Síncrono","psp-aot-pica200-cache-mib8-o2-v5-v6-v7-r"+revision,"--iso-cache","--iso-cache-mib","8","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision",revision.ToString()));
             }
@@ -217,7 +217,7 @@ namespace PspRecompBuilder {
                 Directory.CreateDirectory(logs);logPath=Path.Combine(logs,DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".txt");
                 lock(logLock)logWriter=new StreamWriter(logPath,false,new UTF8Encoding(false)){AutoFlush=true};
                 string result=await Task.Run(delegate {
-                    Write("Builder V12 — Performance");Write("ISO: "+image);Write("Perfil: "+picked.Label);
+                    Write("Builder V17 — Performance");Write("ISO: "+image);Write("Perfil: "+picked.Label);
                     Run("git",new[]{"--version"});
                     Write("devkitPro: "+toolchain); Write("MSYS2: "+shell);
                     Directory.CreateDirectory(Path.GetDirectoryName(root));

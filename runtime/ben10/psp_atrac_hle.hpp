@@ -115,8 +115,18 @@ inline int decode(Track &t,psprecomp::GuestMemory &m,uint32_t out) {
     if(t.window.available()<t.block)return -1;
     auto *p=m.raw_pointer(t.data+(t.window.cursor-t.window.base),t.block);
     if(!p)return -1;
-    av_packet_unref(t.packet);av_frame_unref(t.frame);
+    av_frame_unref(t.frame);
+#ifdef PSP_MEDIA_V15
+    if(t.packet->buf && t.packet->size==static_cast<int>(t.block)) {
+        if(av_packet_make_writable(t.packet)<0)return -1;
+    } else {
+        av_packet_unref(t.packet);
+        if(av_new_packet(t.packet,t.block)<0)return -1;
+    }
+#else
+    av_packet_unref(t.packet);
     if(av_new_packet(t.packet,t.block)<0)return -1;
+#endif
     std::memcpy(t.packet->data,p,t.block);
     if(avcodec_send_packet(t.codec,t.packet)<0||avcodec_receive_frame(t.codec,t.frame)<0)return -1;
     const auto n=t.frame->nb_samples;
@@ -250,5 +260,6 @@ inline void register_psp_atrac_hle(psprecomp::Runtime &runtime){
     });
 }
 }
+
 
 

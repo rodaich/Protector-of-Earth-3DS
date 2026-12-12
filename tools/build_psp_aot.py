@@ -77,7 +77,7 @@ def main():
                         help="AOT optimization experiment: size or speed")
     parser.add_argument("--recompiler", type=Path, help="Use an existing compatible PSPRecomp executable")
     parser.add_argument("--ffmpeg-prefix", type=Path, help="Optional locally built ARM11 static libavcodec prefix for real AVC video")
-    parser.add_argument("--revision", type=int, choices=range(7,13), default=7)
+    parser.add_argument("--revision", type=int, choices=range(7,18), default=7)
     args = parser.parse_args()
     if args.offline_plan_v6 and not args.iso_cache:
         parser.error("--offline-plan-v6 requires --iso-cache")
@@ -187,6 +187,10 @@ def main():
         "-DPSP_ISO_CACHE_MIB=" + str(args.iso_cache_mib),
         "-DBEN10_AOT_OPT=" + ("-O2 -fno-gcse -fno-schedule-insns -fno-schedule-insns2" if args.aot_opt == "speed" else "-Os -fno-gcse -fno-schedule-insns -fno-schedule-insns2"),
         "-DPSP_FAST_GRAPHICS=ON",
+        "-DPSP_VFPU_V13=" + ("ON" if args.revision >= 13 else "OFF"),
+        "-DPSP_GE_V14=" + ("ON" if args.revision >= 14 else "OFF"),
+        "-DPSP_MEDIA_V15=" + ("ON" if args.revision >= 15 else "OFF"),
+        "-DPSP_NATIVE_LTO_V16=" + ("ON" if args.revision >= 16 else "OFF"),
         "-DPSP_RESOURCE_PACK_V8=" + ("ON" if args.revision >= 8 else "OFF"),
         "-DPSP_TEXTURE_V9=" + ("ON" if args.revision >= 9 else "OFF"),
         "-DPSP_NATIVE_OPT_V10=" + ("ON" if args.revision >= 10 else "OFF"),

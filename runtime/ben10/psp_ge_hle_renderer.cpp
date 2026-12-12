@@ -213,6 +213,12 @@ public:
         software_.draw(memory, regs, prim, count, vertex_address, index_address);
         if (!sink_) return;
 #endif
+#ifdef PSP_GE_V14
+        if(count==0u) return;
+#ifdef PSP_GPU_FIRST_V5
+        if(vertices_.empty()) return;
+#endif
+#endif
         PoeGeState state{};
         decode_psp_ge_hle_state(regs, state);
         PspGeHleTextureView texture{};
@@ -237,11 +243,29 @@ public:
             emit_triangle(a,b,c);
             emit_triangle(c,b,d);
         };
+#ifdef PSP_GE_V14
+        // A bounded rolling cache covers adjacent strip triangles and the fan hub.
+        // Reset per draw: no cross-draw state or guest-memory reuse.
+        std::array<std::uint32_t,4> converted_ids{UINT32_MAX,UINT32_MAX,UINT32_MAX,UINT32_MAX};
+        std::array<PoeGePipelineVertex,4> converted{};
+        auto native_vertex=[&](std::uint32_t index) {
+            const auto slot=index==0?0u:1u+index%3u;
+            if(converted_ids[slot]!=index) {
+                converted[slot]=convert(vertices_[index],state);
+                converted_ids[slot]=index;
+            }
+            return converted[slot];
+        };
+#endif
         auto emit = [&](std::uint32_t ia,std::uint32_t ib,std::uint32_t ic) {
             if (ia>=vertices_.size() || ib>=vertices_.size() || ic>=vertices_.size()) return;
             const auto &a=vertices_[ia]; const auto &b=vertices_[ib]; const auto &c=vertices_[ic];
             if (a.clipped || b.clipped || c.clipped) return;
+#ifdef PSP_GE_V14
+            emit_triangle(native_vertex(ia),native_vertex(ib),native_vertex(ic));
+#else
             emit_triangle(convert(a,state),convert(b,state),convert(c,state));
+#endif
         };
         auto offset = [](PoeGePipelineVertex &v,float dx,float dy) {
             v.transformed.screen[0]+=dx; v.transformed.screen[1]+=dy;

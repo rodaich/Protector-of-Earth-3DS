@@ -1,4 +1,4 @@
-name: PSP Recomp Builder V12 indexed resources
+name: PSP Recomp Builder V17 native optimization
 on:
   push:
     branches: [performance/psp-recomp-windows-nodocker]
@@ -39,22 +39,30 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
           $src = (Resolve-Path 'tools\windows-builder\Program.cs').Path
-          $out = Join-Path (Resolve-Path dist).Path 'PSPRecompBuilder-NoDocker-v12.exe'
+          $out = Join-Path (Resolve-Path dist).Path 'PSPRecompBuilder-NoDocker-v17.exe'
           & $csc /nologo /target:winexe /platform:x64 /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$out" $src
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-FileHash dist/PSPRecompBuilder-NoDocker-v12.exe -Algorithm SHA256 | Format-List | Out-File dist/SHA256.txt
+          Get-FileHash dist/PSPRecompBuilder-NoDocker-v17.exe -Algorithm SHA256 | Format-List | Out-File dist/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: PSPRecompBuilder-NoDocker-v12
+          name: PSPRecompBuilder-NoDocker-v17
           path: dist/
           if-no-files-found: error
   host-regression:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - run: |
           python3 -m py_compile tools/build_psp_aot.py tools/psp_resource_pack.py
+          printf 'set(BEN10_P3P3DS_ROOT "%s/third_party/P3P3DS")\ninclude("%s/cmake/apply_psp_vfpu_v13_patch.cmake")\n' "$PWD" "$PWD" >/tmp/v13.cmake
+          cmake -P /tmp/v13.cmake
+          g++ -std=c++20 -O2 -DPSP_VFPU_V13=1 -Ithird_party/P3P3DS/recomp/PSPRecomp/include tests/psp_vfpu_v13_test.cpp -o /tmp/vfpu13
+          /tmp/vfpu13
           python3 tests/test_psp_resource_pack.py
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror tests/psp_media_v15_test.cpp -o /tmp/media-v15
+          /tmp/media-v15
           g++ -std=c++17 -Wall -Wextra -Werror -DPSP_ISO_PLAN_V6=1 -DPSP_CACHE_V11=1 tests/psp_cache_v11_test.cpp -o /tmp/cache-v11
           /tmp/cache-v11
           g++ -std=c++17 -Wall -Wextra -Werror -fsanitize=undefined tests/psp_fast_texel_test.cpp -o /tmp/fast-texel-test
@@ -80,6 +88,6 @@ jobs:
           submodules: recursive
       - run: |
           dkp-pacman -S --needed --noconfirm 3ds-dev
-          cmake -S platform/3ds-ben10 -B build/arm11 -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DCMAKE_BUILD_TYPE=Release -DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON -DPSP_ISO_CACHE=ON -DPSP_ISO_CACHE_MIB=4 -DPSP_GPU_FIRST_V5=ON -DPSP_ISO_PLAN_V6=ON -DPSP_RASTER_V7=ON -DPSP_RESOURCE_PACK_V8=ON -DPSP_TEXTURE_V9=ON -DPSP_NATIVE_OPT_V10=ON -DPSP_CACHE_V11=ON
+          cmake -S platform/3ds-ben10 -B build/arm11 -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DCMAKE_BUILD_TYPE=Release -DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON -DPSP_ISO_CACHE=ON -DPSP_ISO_CACHE_MIB=4 -DPSP_GPU_FIRST_V5=ON -DPSP_ISO_PLAN_V6=ON -DPSP_RASTER_V7=ON -DPSP_RESOURCE_PACK_V8=ON -DPSP_TEXTURE_V9=ON -DPSP_NATIVE_OPT_V10=ON -DPSP_CACHE_V11=ON -DPSP_VFPU_V13=ON -DPSP_GE_V14=ON -DPSP_MEDIA_V15=ON -DPSP_NATIVE_LTO_V16=ON
           cmake --build build/arm11 --target psp_iso_launcher_3dsx --parallel 2
 
