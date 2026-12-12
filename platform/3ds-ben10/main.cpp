@@ -1463,6 +1463,14 @@ int main() {
             " batches_presented=" + std::to_string(ge_context.batches_presented) +
             " batch_queue_high_water=" + std::to_string(ge_context.batch_queue_high_water);
         write_boot_report("ge-worker-summary", ge_worker_summary.c_str(), &ge_context);
+#ifdef PSP_RASTER_V7
+        const auto &raster_stats=kernel.ge().renderer().stats();
+        const auto raster_report=std::string("span_triangles=")+std::to_string(raster_stats.raster_span_triangles)+
+            " span_candidates="+std::to_string(raster_stats.raster_span_candidates)+
+            " span_skipped="+std::to_string(raster_stats.raster_span_skipped)+
+            " opaque_sprite_pixels="+std::to_string(raster_stats.raster_sprite_pixels);
+        write_boot_report("ge-v7-raster-summary",raster_report.c_str(),&ge_context);
+#endif
 #ifdef PSP_GPU_FIRST_V5
         const auto v5=ben10::ge_v5_stats();
         const auto v5_report=std::string("shared_draws=")+std::to_string(v5.shared_draws)+

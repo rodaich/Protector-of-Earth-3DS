@@ -65,6 +65,7 @@ def main():
     parser.add_argument("--7z", dest="sevenzip", default=shutil.which("7z") or shutil.which("7zz"))
     parser.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1))
     parser.add_argument("--software-ge", action="store_true", help="Use EDRAM scanout instead of experimental PICA200 front-end")
+    parser.add_argument("--raster-v7", action="store_true", help="Conservative ARM11 row clipping and opaque sprite spans")
     parser.add_argument("--offline-plan-v6", action="store_true", help="Build offline ISO resource plan and enable bounded runtime access trace")
     parser.add_argument("--gpu-first-v5", action="store_true", help="Experimental shared geometry and safe no-effect rejection")
     parser.add_argument("--ge-worker", action="store_true", help="Experimental GE worker requesting New3DS core 2; PICA200 only")
@@ -148,6 +149,8 @@ def main():
         profile += "-v5"
     if args.offline_plan_v6:
         profile += "-v6"
+    if args.raster_v7:
+        profile += "-v7"
     arm_cmake = os.environ.get("PSP_ARM_CMAKE_WRAPPER")
     def run_arm(*args):
         if arm_cmake:
@@ -172,6 +175,7 @@ def main():
         "-DPSP_ISO_CACHE_MIB=" + str(args.iso_cache_mib),
         "-DBEN10_AOT_OPT=" + ("-O2 -fno-gcse -fno-schedule-insns -fno-schedule-insns2" if args.aot_opt == "speed" else "-Os -fno-gcse -fno-schedule-insns -fno-schedule-insns2"),
         "-DPSP_FAST_GRAPHICS=ON",
+        "-DPSP_RASTER_V7=" + ("ON" if args.raster_v7 else "OFF"),
         "-DPSP_ISO_PLAN_V6=" + ("ON" if args.offline_plan_v6 else "OFF"),
         "-DPSP_GPU_FIRST_V5=" + ("ON" if args.gpu_first_v5 else "OFF"),
         "-DBEN10_AOT_DIR=" + str(generated), "-DBEN10_EXPECTED_BOOT_SHA256=" + digest,
@@ -187,7 +191,7 @@ def main():
                 "aot_translation_units": len(units), "graphics": "software" if args.software_ge else "PICA200",
                 "ge_worker_requested": args.ge_worker, "iso_cache": args.iso_cache,
                 "iso_cache_mib": args.iso_cache_mib if args.iso_cache else 0,
-                "aot_opt": args.aot_opt, "performance_revision": 6, "offline_plan_v6": args.offline_plan_v6,
+                "aot_opt": args.aot_opt, "performance_revision": 7, "raster_v7": args.raster_v7, "offline_plan_v6": args.offline_plan_v6,
                 "iso_plan_blocks": len(plan_blocks), "iso_plan_source": plan_source, "gpu_first_v5": args.gpu_first_v5,
                 "avc_decoder": bool(args.ffmpeg_prefix),
                 "3dsx_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),

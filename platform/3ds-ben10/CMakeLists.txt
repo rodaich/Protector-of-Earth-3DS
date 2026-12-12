@@ -294,6 +294,16 @@ if(PSP_BUILD_GENERIC_ISO_LAUNCHER)
   if(PSP_FAST_GRAPHICS)
     include("${BEN10_ROOT}/cmake/apply_psp_fast_graphics_patch.cmake")
   endif()
+  option(PSP_RASTER_V7 "Conservative row clipping and opaque sprite spans" OFF)
+  if(PSP_RASTER_V7 AND NOT PSP_FAST_GRAPHICS)
+    message(FATAL_ERROR "PSP_RASTER_V7 requires PSP_FAST_GRAPHICS")
+  endif()
+  if(PSP_FAST_GRAPHICS)
+    include("${BEN10_ROOT}/cmake/apply_psp_raster_v7_patch.cmake")
+  endif()
+  if(PSP_RASTER_V7)
+    add_compile_definitions(PSP_RASTER_V7=1)
+  endif()
   # PSP GE regular CALL has two hardware return registers. Extra regular
   # calls are ignored (SIGNAL calls are a separate firmware mechanism).
   # Advance non-indexed vertices by all morph targets, not just one.

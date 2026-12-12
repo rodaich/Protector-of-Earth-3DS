@@ -1,10 +1,13 @@
-name: PSP Recomp Builder V6 offline ISO plan
+name: PSP Recomp Builder V7 ARM11 raster
 on:
   push:
     branches: [performance/psp-recomp-windows-nodocker]
     paths:
       - 'tools/windows-builder/Program.cs'
       - 'tools/build_psp_aot.py'
+      - 'runtime/ben10/psp_raster_v7.hpp'
+      - 'cmake/apply_psp_raster_v7_patch.cmake'
+      - 'tests/psp_raster_v7_test.cpp'
       - 'tools/psp_iso_plan.py'
       - 'cmake/apply_psp_iso_plan_patch.cmake'
       - 'tests/psp_iso_plan_v6_test.cpp'
@@ -36,13 +39,13 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
           $src = (Resolve-Path 'tools\windows-builder\Program.cs').Path
-          $out = Join-Path (Resolve-Path dist).Path 'PSPRecompBuilder-NoDocker-v6.exe'
+          $out = Join-Path (Resolve-Path dist).Path 'PSPRecompBuilder-NoDocker-v7.exe'
           & $csc /nologo /target:winexe /platform:x64 /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$out" $src
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-FileHash dist/PSPRecompBuilder-NoDocker-v6.exe -Algorithm SHA256 | Format-List | Out-File dist/SHA256.txt
+          Get-FileHash dist/PSPRecompBuilder-NoDocker-v7.exe -Algorithm SHA256 | Format-List | Out-File dist/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: PSPRecompBuilder-NoDocker-v6
+          name: PSPRecompBuilder-NoDocker-v7
           path: dist/
           if-no-files-found: error
   host-regression:
@@ -58,6 +61,8 @@ jobs:
           python3 tests/test_psp_iso_plan.py
           g++ -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined -DPSP_ISO_PLAN_V6=1 tests/psp_iso_plan_v6_test.cpp -o /tmp/iso-plan-test
           /tmp/iso-plan-test
+          g++ -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined -ffp-contract=off tests/psp_raster_v7_test.cpp -o /tmp/raster-v7-test
+          /tmp/raster-v7-test
           for sets in 32 64 128 256; do
             g++ -std=c++17 -Wall -Wextra -Werror -fsanitize=undefined -DPSP_ISO_CACHE_SETS=$sets tests/psp_iso_cache_v3_test.cpp -o /tmp/cache-test
             /tmp/cache-test
@@ -72,6 +77,6 @@ jobs:
           submodules: recursive
       - run: |
           dkp-pacman -S --needed --noconfirm 3ds-dev
-          cmake -S platform/3ds-ben10 -B build/arm11 -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DCMAKE_BUILD_TYPE=Release -DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON -DPSP_ISO_CACHE=ON -DPSP_ISO_CACHE_MIB=4 -DPSP_GPU_FIRST_V5=ON -DPSP_ISO_PLAN_V6=ON
+          cmake -S platform/3ds-ben10 -B build/arm11 -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DCMAKE_BUILD_TYPE=Release -DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON -DPSP_ISO_CACHE=ON -DPSP_ISO_CACHE_MIB=4 -DPSP_GPU_FIRST_V5=ON -DPSP_ISO_PLAN_V6=ON -DPSP_RASTER_V7=ON
           cmake --build build/arm11 --target psp_iso_launcher_3dsx --parallel 2
 
