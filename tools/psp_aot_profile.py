@@ -10,7 +10,7 @@ from collections import Counter
 PC = re.compile(r"([0-9a-fA-F]{8}) ([0-9]{1,10})")
 UNIT = re.compile(r"generated_unit_[0-9]+\.cpp")
 # Require a code label, never an arbitrary immediate constant.
-LABEL = re.compile(r"\bcase\s+0x([0-9a-fA-F]{8})[uUlL]*\s*:|\b(?:func|sub)_([0-9a-fA-F]{8})\s*\(")
+LABEL = re.compile(r"\bcase\s+0x([0-9a-fA-F]{8})[uUlL]*\s*:|\bL_([0-9a-fA-F]{8})\s*:|\b(?:func|sub)_([0-9a-fA-F]{8})\s*\(")
 
 def read_profile(path, digest):
     path = Path(path)
@@ -40,7 +40,7 @@ def select_units(units, hits, limit=16):
     for p in units:
         if not UNIT.fullmatch(p.name):
             continue
-        matched = {int(m[1] or m[2],16) for m in LABEL.finditer(p.read_text(encoding="utf-8"))}
+        matched = {int(m[1] or m[2] or m[3],16) for m in LABEL.finditer(p.read_text(encoding="utf-8"))}
         score = sum(hits.get(pc,0) for pc in matched)
         if score:
             scores[p.name] = score
