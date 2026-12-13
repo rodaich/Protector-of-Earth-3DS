@@ -3,6 +3,7 @@
 // only one compressed packet and one decoded frame are retained per context.
 // The first streaming buffer is compacted on refill. Exact priming and second-buffer semantics remain pending.
 #include "psp_atrac_stream.hpp"
+#include "psp_runtime_v21.hpp"
 #include "psprecomp/runtime.hpp"
 #include "psprecomp/guest_memory.hpp"
 extern "C" {
@@ -31,7 +32,7 @@ struct Track {
     uint32_t data{}, bytes{}, block{}, channels{}, rate{}, samples{}, bitrate{}, buffer{}, buffer_size{}, data_offset{};
     int loops{};
     uint32_t end_sample{}, loop_start=uint32_t(-1), loop_end=uint32_t(-1);
-    unsigned decoded_frames{};
+    unsigned decoded_frames{}, decode_failures{}, output_failures{};
     uint64_t nonzero_samples{};
     AVCodecContext *codec{};
     AVFrame *frame{};
@@ -242,16 +243,28 @@ inline void register_psp_atrac_hle(psprecomp::Runtime &runtime){
         });
     runtime.register_hle("sceAtrac3plus",0x6A8C3CD5u,[track](auto &rt,auto &ctx){
         auto *t=track(ctx.gpr[4]);if(!t){ctx.set_gpr(2,bad_id);return;}
-        auto &m=rt.memory();const auto sp=ctx.gpr[29];
-        if(!m.contains(sp+16,4)){ctx.set_gpr(2,bad_data);return;}
-        const auto remain=m.load32(sp+16);
+        auto &m=rt.memory();
+        const auto remain=v21::atrac_remain_address(ctx.gpr);
+        // Validate all outputs before advancing FFmpeg or the stream cursor.
+        if(!v21::valid_word_output(m,ctx.gpr[6]) ||
+           !v21::valid_word_output(m,ctx.gpr[7]) ||
+           !v21::valid_word_output(m,remain) ||
+           (ctx.gpr[5] && !m.contains(ctx.gpr[5],size_t(t->samples)*t->channels*2u))){
+            if(++t->output_failures<=4 || (t->output_failures&(t->output_failures-1))==0)
+                atrac_report("invalid-output",ctx.gpr[6],ctx.gpr[7],remain);
+            ctx.set_gpr(2,bad_data);return;
+        }
         if(t->window.available()<t->block){
             const bool end=t->window.finished(t->block);
             store(m,ctx.gpr[6],0);store(m,ctx.gpr[7],end);store(m,remain,0);
             ctx.set_gpr(2,end?finished:0x80630023u);return;
         }
         const int n=decode(*t,m,ctx.gpr[5]);
-        if(n<0){atrac_report("decode-failed",t->window.cursor,t->window.available(),t->block);ctx.set_gpr(2,bad_data);return;}
+        if(n<0){
+            if(++t->decode_failures<=4 || (t->decode_failures&(t->decode_failures-1))==0)
+                atrac_report("decode-failed",t->window.cursor,t->window.available(),t->block);
+            ctx.set_gpr(2,bad_data);return;
+        }
         const bool end=t->window.finished(t->block);
         if(!store(m,ctx.gpr[6],n)||!store(m,ctx.gpr[7],end)||!store(m,remain,end?0:uint32_t(t->window.remaining_frames(t->block)))){
             ctx.set_gpr(2,bad_data);return;

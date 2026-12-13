@@ -12,6 +12,7 @@
 #endif
 #include "psp_display_presenter.hpp"
 #include "psp_media_v15.hpp"
+#include "psp_runtime_v21.hpp"
 #include "psp_memory_layout.hpp"
 #include "ben10_sha256.hpp"
 #include "ge_worker_launch.hpp"
@@ -256,7 +257,11 @@ public:
     static constexpr std::size_t kPendingCount = 32u;
 
     bool initialize() {
-        if (R_FAILED(ndspInit())) return false;
+        const Result result=ndspInit();
+        if (R_FAILED(result)) {
+            std::printf("[NDSP] init failed: %08lX\n",static_cast<unsigned long>(result));
+            return false;
+        }
         initialized_ = true;
         const std::size_t sample_count = kChannelCount * kBufferCount *
             kFramesPerBuffer * 2u;
@@ -1160,6 +1165,14 @@ int main() {
         kernel.threads().set_import_stubs(std::move(stubs));
         write_boot_report("imports-registered", "Static PSP import stubs registered with the runtime and ThreadMan.");
 
+        ben10::v21::GuestLogBudget guest_log;
+        kernel.io().console_sink=[&guest_log](std::uint32_t fd,std::string_view message) {
+            if(guest_log.allow()){
+                const auto n=static_cast<int>(std::min<std::size_t>(message.size(),180u));
+                std::printf("[PSP IO %lu #%llu] %.*s\n",static_cast<unsigned long>(fd),
+                    static_cast<unsigned long long>(guest_log.calls),n,message.data());
+            }
+        };
         auto input = std::make_shared<ConsoleInput>();
         kernel.input().source = input;
 #ifdef PSP_GENERIC_ISO_LAUNCHER
@@ -1349,7 +1362,9 @@ int main() {
                     " preserved_frames=" + std::to_string(presenter.preserved_frames) +
                     " gpu_begin_failures=" + std::to_string(presenter.begin_failures) +
                     " gpu_empty_frames=" + std::to_string(presenter.empty_gpu_frames) +
-                    " audio_worker_active=" + std::to_string(audio_output.worker_active()?1:0);
+                    " audio_worker_active=" + std::to_string(audio_output.worker_active()?1:0) +
+                    " guest_stdout_calls=" + std::to_string(guest_log.calls) +
+                    " guest_stdout_suppressed=" + std::to_string(guest_log.suppressed);
                 perf_last_ms=perf_now;perf_last_vblank=guest_vblanks;perf_last_presented=presented;
                 perf_guest_ticks=perf_ge_ticks=perf_present_ticks=perf_wait_ticks=0;
                 perf_wait_skipped=perf_samples=0;
