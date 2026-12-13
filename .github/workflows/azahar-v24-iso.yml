@@ -1,0 +1,147 @@
+name: V24 Azahar ISO audio and progression validation
+on:
+  push:
+    branches: [performance/psp-recomp-windows-nodocker]
+    paths: ['.github/workflows/azahar-v24-iso.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-compile:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: |
+          dkp-pacman -S --needed --noconfirm 3ds-dev
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined tests/psp_raster_v23_test.cpp -o /tmp/psp-v24 && /tmp/psp-v24
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined tests/psp_ge_v24_test.cpp -o /tmp/psp-hot && /tmp/psp-hot
+          python -m unittest discover -s tests -p 'test_psp*.py'
+          mkdir -p build/ffmpeg-source
+          curl -fL --retry 3 https://ffmpeg.org/releases/ffmpeg-7.1.2.tar.xz -o /tmp/ffmpeg-7.1.2.tar.xz
+          tar -xJf /tmp/ffmpeg-7.1.2.tar.xz --strip-components=1 -C build/ffmpeg-source
+          bash tools/build_psp_avcodec.sh build/ffmpeg-source build/arm11-avcodec 4
+          bash tools/verify_psp_avcodec.sh build/arm11-avcodec
+          # QA-only: enable the existing PICA200 path without guest AOT.
+          sed -i '/target_compile_definitions(psp_iso_launcher PRIVATE PSP_GENERIC_ISO_LAUNCHER=1)/a\  target_compile_definitions(psp_iso_launcher PRIVATE PSP_GENERIC_AOT_PICA200=1)' platform/3ds-ben10/CMakeLists.txt
+          cmake -S platform/3ds-ben10 -B build/arm11 -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DCMAKE_BUILD_TYPE=Release -DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON -DPSP_ISO_CACHE=ON -DPSP_ISO_CACHE_MIB=4 -DPSP_GPU_FIRST_V5=ON -DPSP_ISO_PLAN_V6=ON -DPSP_RASTER_V7=ON -DPSP_RESOURCE_PACK_V8=OFF -DPSP_TEXTURE_V9=ON -DPSP_NATIVE_OPT_V10=ON -DPSP_CACHE_V11=ON -DPSP_VFPU_V13=ON -DPSP_GE_V14=ON -DPSP_MEDIA_V15=ON -DPSP_NATIVE_LTO_V16=ON -DPSP_GE_V18=ON -DPSP_NATIVE_V19=ON -DPSP_GE_V20=ON -DPSP_GE_V22=ON -DPSP_GE_V23=ON -DPSP_GE_V24=ON -DPSP_FFMPEG_PREFIX="$PWD/build/arm11-avcodec"
+          cmake --build build/arm11 --target psp_iso_launcher_3dsx --parallel 4
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v24-generic-iso-launcher
+          path: build/arm11/psp-iso-launcher.3dsx
+          if-no-files-found: error
+  azahar-iso:
+    needs: native-compile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [hybrid, scanout-only, hybrid-audit]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: v24-generic-iso-launcher
+      - name: Prepare existing Azahar and user-owned ISO
+        run: |
+          mkdir -p evidence input/parts input/extracted azahar-data/azahar-emu/sdmc/3ds/psp-iso
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1 mesa-utils libgl1-mesa-dri libegl1 libxkbcommon-x11-0 libxcb-cursor0 libopengl0 libjack-jackd2-0 libpulse0 libasound2t64 libpipewire-0.3-0t64 imagemagick p7zip-full xdotool tesseract-ocr
+          curl -fL --retry 3 https://github.com/azahar-emu/azahar/releases/download/2127.1/azahar.AppImage -o azahar.AppImage
+          chmod +x azahar.AppImage
+          ./azahar.AppImage --appimage-extract >/dev/null
+          export BASE=https://raw.githubusercontent.com/rodaich/beniso/main
+          seq -f "%03g" 1 18 | xargs -P 4 -I '{}' bash -c 'p="ULUS10307.7z.$1"; curl -fL --retry 3 -o "input/parts/$p" "$BASE/$p"; test -s "input/parts/$p"' _ '{}'
+          cat input/parts/ULUS10307.7z.* > input/owner.7z
+          7z x input/owner.7z -oinput/extracted -y >/dev/null
+          ISO="$(find input/extracted -type f -iname '*.iso' -print -quit)"
+          test -s "$ISO"
+          mv "$ISO" azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
+          chmod a-w azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
+          sha256sum azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso > evidence/iso-sha256.txt
+          rm -rf input
+          touch azahar-data/azahar-emu/sdmc/3ds/psp-iso/report-live.flag
+          if [ "${{ matrix.profile }}" = "hybrid-audit" ]; then
+            touch azahar-data/azahar-emu/sdmc/3ds/psp-iso/hot-pc-profile.flag azahar-data/azahar-emu/sdmc/3ds/psp-iso/v24-audit.flag
+          fi
+          if [ "${{ matrix.profile }}" = scanout-only ]; then
+            touch azahar-data/azahar-emu/sdmc/3ds/psp-iso/ge-scanout-only.flag
+          fi
+          # Emulator HLE only, never included in hardware distributions.
+          # libctru needs the DSP component path to exist; HLE does not execute firmware.
+          dd if=/dev/zero of=azahar-data/azahar-emu/sdmc/3ds/dspfirm.cdc bs=4096 count=1 status=none
+      - name: Execute original ISO using generic V24 interpreter and PICA200
+        run: |
+          export XDG_DATA_HOME="$PWD/azahar-data" XDG_CONFIG_HOME="$PWD/azahar-config" LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb
+          timeout --kill-after=5s 800s xvfb-run -a -s '-screen 0 1280x800x24' bash <<'AZAHAR'
+          set -eu
+          "$PWD/squashfs-root/AppRun" "$PWD/psp-iso-launcher.3dsx" > evidence/console.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          report="$XDG_DATA_HOME/azahar-emu/sdmc/3ds/psp-iso/boot-report.txt"
+          menu_seen=0
+          for n in $(seq 1 640); do
+            kill -0 "$pid" 2>/dev/null || break
+            if [ $((n % 20)) -eq 0 ]; then
+              timeout 5s import -window root "evidence/screen-$n.png" || true
+              if [ -f "$report" ]; then tail -n 2 "$report" | cut -c1-300; fi
+              if [ "$n" -ge 60 ]; then
+                win="$(xdotool search --onlyvisible --name 'Azahar' 2>/dev/null | tail -1 || true)"
+                if [ -n "$win" ]; then
+                  xdotool windowfocus "$win" || true
+                  # Detect title prompts and otherwise confirm, without repeatedly pausing the game.
+                  labels=""
+                  if [ -f "evidence/screen-$n.png" ]; then
+                    labels="$(convert "evidence/screen-$n.png" -crop 400x240+440+199 -resize 200% png:- | tesseract stdin stdout --psm 11 2>/dev/null || true)"
+                    printf '%s\n' "$labels" | tr '\n' ' ' | sed "s/^/capture=$n /" >> evidence/recognized-text.txt
+                    echo >> evidence/recognized-text.txt
+                  fi
+                  if [ "$n" -ge 340 ] && printf '%s' "$labels" | grep -Eqi 'new game|new genre|difficulty|accessing memory stick|continue game'; then menu_seen=1; fi
+                  if printf '%s' "$labels" | grep -Eqi 'press start|press.*start'; then
+                    xdotool keydown m; sleep 1; xdotool keyup m
+                  elif [ "$menu_seen" -eq 0 ] && [ $((n % 40)) -eq 0 ]; then
+                    xdotool keydown m; sleep 1; xdotool keyup m
+                  else
+                    xdotool keydown a; sleep 1; xdotool keyup a
+                    if [ "$n" -ge 520 ]; then xdotool keydown Right; sleep 1; xdotool keyup Right; fi
+                  fi
+                fi
+              fi
+            fi
+            if [ -f "$report" ] && grep -Eq '^stage=(boot-error|runtime-stopped)$' "$report"; then break; fi
+            sleep 1
+          done
+          timeout 5s import -window root evidence/final-screen.png || true
+          # Request clean guest shutdown so all counters are flushed if supported.
+          win="$(xdotool search --onlyvisible --name 'Azahar' 2>/dev/null | tail -1 || true)"
+          if [ -n "$win" ]; then
+            xdotool windowfocus "$win" || true
+            xdotool keydown m keydown n; sleep 3; xdotool keyup m keyup n
+          fi
+          if [ -f "$report" ]; then cp "$report" evidence/boot-report.txt; fi
+          AZAHAR
+      - name: Collect runtime reports and remove disc
+        if: always()
+        run: |
+          base=azahar-data/azahar-emu/sdmc/3ds/psp-iso
+          for f in boot-report.txt input-report.txt media-report.txt hot-pc-profile.txt; do
+            if test -f "$base/$f"; then cp "$base/$f" "evidence/$f"; fi
+          done
+          rm -rf input "$base/owner-supplied.iso" azahar-data/azahar-emu/sdmc/3ds/dspfirm.cdc
+          find azahar-data -name azahar_log.txt -exec cp {} evidence/azahar-log.txt \; || true
+          if test -f evidence/boot-report.txt; then grep -E '^stage=(runtime-starting|guest-vblank|boot-error|runtime-stopped)' evidence/boot-report.txt | sort | uniq -c; fi
+          test -f evidence/boot-report.txt
+          grep -q '^stage=runtime-starting' evidence/boot-report.txt
+          grep -q '^stage=guest-vblank' evidence/boot-report.txt
+          ! grep -q '^stage=boot-error' evidence/boot-report.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v24-azahar-iso-evidence-${{ matrix.profile }}
+          path: evidence/
+          if-no-files-found: error

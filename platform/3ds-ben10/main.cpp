@@ -13,6 +13,9 @@
 #include "psp_display_presenter.hpp"
 #include "psp_media_v15.hpp"
 #include "psp_runtime_v21.hpp"
+#ifdef PSP_GE_V24
+#include "psp_ge_v24.hpp"
+#endif
 #include "psp_memory_layout.hpp"
 #include "ben10_sha256.hpp"
 #include "ge_worker_launch.hpp"
@@ -1439,6 +1442,16 @@ int main() {
 #else
         write_boot_report("runtime-starting", "AOT/HLE/GE initialized; entering PSP guest execution.", &ge_context);
 #endif
+#ifdef PSP_GE_V24
+        if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/hot-pc-profile.flag","rb")) {
+            std::fclose(flag);ben10::v24::hot_pc.enabled=true;
+        }
+#ifdef PSP_V24_AUDIT
+        if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v24-audit.flag","rb")) {
+            std::fclose(flag);runtime.memory().v24_audit_enabled=true;
+        }
+#endif
+#endif
         const std::uint64_t runtime_started_ticks = svcGetSystemTick();
 #ifdef PSP_GENERIC_ISO_LAUNCHER
         perf_last_callback_end=runtime_started_ticks;
@@ -1478,6 +1491,24 @@ int main() {
         const auto v23_report=std::string("sprite_rows_reused=")+std::to_string(v23_stats.v23_sprite_rows_reused)+
             " sprite_shades_avoided="+std::to_string(v23_stats.v23_sprite_shades_avoided);
         write_boot_report("performance-v23-summary",v23_report.c_str(),&ge_context);
+#endif
+#ifdef PSP_GE_V24
+        std::string v24_report="merged_draws="+std::to_string(ge_context.v24_merged_draws)+
+            " hot_pc_dropped="+std::to_string(ben10::v24::hot_pc.dropped);
+#ifdef PSP_V24_AUDIT
+        const auto &audit=runtime.memory().v24_audit;
+        v24_report+=" audit_enabled="+std::to_string(runtime.memory().v24_audit_enabled)+
+            " external_mapping_requests="+std::to_string(audit.external_accesses)+
+            " external_mapping_bytes="+std::to_string(audit.external_bytes)+
+            " ge_mapping_requests="+std::to_string(audit.ge_accesses)+
+            " scanout_mapping_requests="+std::to_string(audit.scanout_accesses);
+#endif
+        write_boot_report("performance-v24-summary",v24_report.c_str(),&ge_context);
+        if(ben10::v24::hot_pc.enabled) {
+            if(FILE *profile=std::fopen(PSP_REPORT_ROOT "/hot-pc-profile.txt","wb")) {
+                ben10::v24::hot_pc.write(profile,runtime_boot_sha256.c_str());std::fclose(profile);
+            }
+        }
 #endif
         const auto reasons=std::string("vertices=")+std::to_string(ge_context.fallback_vertices)+
           " batches="+std::to_string(ge_context.fallback_batches)+

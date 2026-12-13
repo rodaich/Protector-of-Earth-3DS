@@ -17,6 +17,7 @@ import traceback
 import tempfile
 from psp_iso_plan import build_plan, write_header, trace_candidates
 from psp_resource_pack import build_pack, pack_metadata_plan
+from psp_aot_profile import prepare as prepare_hot_units
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "0x08804000"
@@ -77,7 +78,7 @@ def main():
                         help="AOT optimization experiment: size or speed")
     parser.add_argument("--recompiler", type=Path, help="Use an existing compatible PSPRecomp executable")
     parser.add_argument("--ffmpeg-prefix", type=Path, help="Optional locally built ARM11 static libavcodec prefix for real AVC video")
-    parser.add_argument("--revision", type=int, choices=range(7,24), default=7)
+    parser.add_argument("--revision", type=int, choices=range(7,25), default=7)
     args = parser.parse_args()
     if args.offline_plan_v6 and not args.iso_cache:
         parser.error("--offline-plan-v6 requires --iso-cache")
@@ -130,9 +131,14 @@ def main():
     units = sorted(generated.glob("generated_unit_*.cpp"))
     if not units:
         raise ValueError("PSPRecomp emitted zero translation units")
+    hot_units = []
+    if args.revision >= 24:
+        hot_units = prepare_hot_units(generated, iso.with_name("hot-pc-profile.txt"), digest)
+        print(f"V24 sampled-PC AOT profile: {len(hot_units)} hot units (no profile = baseline)", flush=True)
     resource = work / "resources.pak" if args.revision >= 8 else None
     if resource:
-        print("Packing local resources:", build_pack(iso, resource, optimize=args.revision >= 18, deduplicate=args.revision >= 19), flush=True)
+        raw_trace = trace_candidates(iso.with_name("iso-read-trace.txt"), iso.stat().st_size, digest) if args.revision >= 24 else None
+        print("Packing local resources:", build_pack(iso, resource, optimize=args.revision >= 18, deduplicate=args.revision >= 19, hot_blocks=raw_trace), flush=True)
     plan_blocks, plan_source = [], "disabled"
     if args.offline_plan_v6:
         try:
@@ -191,6 +197,7 @@ def main():
         "-DBEN10_AOT_OPT=" + ("-O2 -fno-gcse -fno-schedule-insns -fno-schedule-insns2" if args.aot_opt == "speed" else "-Os -fno-gcse -fno-schedule-insns -fno-schedule-insns2"),
         "-DPSP_FAST_GRAPHICS=ON",
         "-DPSP_NATIVE_V19=" + ("ON" if args.revision >= 19 else "OFF"),
+        "-DPSP_GE_V24=" + ("ON" if args.revision >= 24 else "OFF"),
         "-DPSP_GE_V23=" + ("ON" if args.revision >= 23 else "OFF"),
         "-DPSP_GE_V22=" + ("ON" if args.revision >= 22 else "OFF"),
         "-DPSP_GE_V20=" + ("ON" if args.revision >= 20 else "OFF"),

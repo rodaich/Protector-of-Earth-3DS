@@ -19,6 +19,9 @@ struct PspDisplayPresenter {
     template<class Memory>
     PspPresentationResult present(PspGeC3DStartupContext &context,C3D_RenderTarget *target,
         Memory &memory,const p3p3ds::hle::DisplayFramebufInfo &info,uint32_t clear_color) {
+#ifdef PSP_V24_AUDIT
+        typename Memory::V24Scope audit_scope(memory,2);
+#endif
         // After fencing/draining GE, retire the previous interval's budget.
         // An overflow discarded all native batches; scan out real guest VRAM.
         const bool fell_back=context.software_scanout_pending;

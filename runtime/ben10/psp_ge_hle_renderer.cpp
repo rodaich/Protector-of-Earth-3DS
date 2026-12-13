@@ -240,6 +240,9 @@ public:
     void draw(psprecomp::GuestMemory &memory, const p3p3ds::ge::GeRegisters &regs,
               p3p3ds::ge::Prim prim, std::uint32_t count,
               std::uint32_t vertex_address, std::uint32_t index_address) override {
+#ifdef PSP_V24_AUDIT
+        psprecomp::GuestMemory::V24Scope audit_scope(memory,1);
+#endif
         // Keep PSP-visible EDRAM correct for render-to-texture/readback while
         // forwarding the same decoded scene to the 3DS PICA200 sink.
 #ifdef PSP_GPU_FIRST_V5
@@ -389,6 +392,9 @@ public:
     }
     void transfer(psprecomp::GuestMemory &memory,
                   const p3p3ds::ge::GeRegisters &regs) override {
+#ifdef PSP_V24_AUDIT
+        psprecomp::GuestMemory::V24Scope audit_scope(memory,1);
+#endif
         software_.transfer(memory, regs);
     }
     void sync() override { software_.sync(); }

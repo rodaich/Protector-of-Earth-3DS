@@ -6,7 +6,7 @@ from pathlib import Path
 
 SECTOR = 2048
 MAGIC = b"PSPRPK08"
-def build_pack(iso, output, optimize=False, deduplicate=False):
+def build_pack(iso, output, optimize=False, deduplicate=False, hot_blocks=None):
     iso, output = Path(iso), Path(output)
     if iso.resolve() == output.resolve():
         raise ValueError("input and output must differ")
@@ -55,7 +55,18 @@ def build_pack(iso, output, optimize=False, deduplicate=False):
         # Preserve directory enumeration; arrange payload separately by source
         # extent. Identical extents are aliases on a read-only filesystem.
         files=[(p,start,count) for p,d,start,count in entries if not d]
-        if optimize: files.sort(key=lambda f:(f[1],f[2],f[0]))
+        if optimize and hot_blocks:
+            from bisect import bisect_left, bisect_right
+            from psp_iso_plan import BLOCK
+            blocks = sorted(hot_blocks)
+            prefix = [0]
+            for b in blocks: prefix.append(prefix[-1]+hot_blocks[b])
+            def hot_score(entry):
+                _, start, count = entry
+                if not count: return 0
+                return prefix[bisect_right(blocks,(start+count-1)//BLOCK)]-prefix[bisect_left(blocks,start//BLOCK)]
+            files.sort(key=lambda f:(-hot_score(f),f[1],f[2],f[0]))
+        elif optimize: files.sort(key=lambda f:(f[1],f[2],f[0]))
         offsets={}
         copies=[]
         # Only hash repeated sizes; verify equality byte-for-byte before aliasing.

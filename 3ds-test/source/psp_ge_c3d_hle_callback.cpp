@@ -62,11 +62,25 @@ void psp_ge_c3d_triangle_sink(void *user,const PoeGePipelineVertex *a,const PoeG
     ++context->triangles_emitted;
     context->vertices_submitted+=3u;
 }
+static bool same_render_state(const PoeGeState &,const PoeGeState &);
 void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
     const p3p3ds::ge::GeRegisters &, const PoeGeState &state,
     const PspGeHleTextureView &texture) {
     auto *context=static_cast<PspGeC3DStartupContext *>(user);
     if(!context)return;
+    bool coalesce=false;
+#if defined(PSP_V24_AUDIT) && defined(PSP_GE_V20)
+    const auto &previous=context->building_batch;
+    // Only a shared immutable texture or two genuinely untextured draws.
+    // Keep clear operations separate; preserve triangle order and budgets.
+    const bool same_source=(!texture.valid&&!previous.texture_data()) ||
+        (texture.valid && texture.owner && previous.texture_snapshot==texture.owner &&
+         texture.rgba==texture.owner->data() && texture.size==texture.owner->size() &&
+         previous.texture_width==texture.width && previous.texture_height==texture.height &&
+         previous.texture_hash==texture.hash);
+    coalesce=!previous.vertices.empty() && !texture.native_unavailable &&
+        same_source && same_render_state(previous.state,state);
+#endif
 #ifdef PSP_GENERIC_ISO_LAUNCHER
     if (context->software_scanout_pending) return;
     if (texture.native_unavailable) {
@@ -91,7 +105,7 @@ void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
     context->queued_gpu_texture_bytes += charge;
     if (texture.valid && owner && !seen) context->queued_gpu_texture_owners.push_back(owner);
 #else
-    if(context->ready_batches.size()>=kMaxQueuedGpuBatches) {
+    if(!coalesce && context->ready_batches.size()>=kMaxQueuedGpuBatches) {
         ++context->fallback_batches;
         fall_back_to_guest_scanout(*context); return;
     }
@@ -102,6 +116,11 @@ void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
 #endif
 #endif
     auto &building=context->building_batch;
+    if(coalesce) {
+#ifdef PSP_GE_V24
+        ++context->v24_merged_draws;
+#endif
+    } else {
     if(!building.vertices.empty()) {
         building.sequence=context->next_batch_sequence++;
         std::lock_guard<std::mutex> lock(context->batch_mutex);
@@ -129,6 +148,7 @@ void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
         building.texture_width=texture.width;
         building.texture_height=texture.height;
         building.texture_hash=texture.hash;
+    }
     }
     ++context->draws;
     if(texture.valid) {
