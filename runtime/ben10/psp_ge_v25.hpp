@@ -19,6 +19,11 @@ struct SelectiveSync {
     bool enabled{}, seen{}, mixed{};
     Target target{};
     unsigned cooldown{};
+#ifdef PSP_GE_V27
+    bool adaptive{};
+    unsigned consecutive_failures{},peak_cooldown{};
+    std::uint64_t adaptive_probes{};
+#endif
     std::uint64_t mismatches{}, mixed_targets{}, suppressed_draws{}, cooldown_frames{}, native_matches{};
     bool observe(Target t) noexcept {
         if(!enabled) return true;
@@ -38,10 +43,29 @@ struct SelectiveSync {
     }
     void interval_done(bool valid_scanout,bool resource_fallback) noexcept {
         seen=mixed=false;target={};
-        if(!enabled || !valid_scanout){cooldown=0;return;}
+        if(!enabled || !valid_scanout){
+            cooldown=0;
+#ifdef PSP_GE_V27
+            consecutive_failures=0;
+#endif
+            return;
+        }
         if(cooldown){--cooldown;++cooldown_frames;return;}
         // Re-probe after two intervals; never permanently disable PICA200.
-        if(resource_fallback)cooldown=2;
+        if(resource_fallback) {
+            cooldown=2;
+#ifdef PSP_GE_V27
+            if(adaptive) {
+                if(consecutive_failures<5)++consecutive_failures;
+                cooldown=1u<<consecutive_failures;
+                if(cooldown>peak_cooldown)peak_cooldown=cooldown;
+                ++adaptive_probes;
+            }
+#endif
+        }
+        // No native attempt (e.g. a video/duplicate interval) is not
+        // evidence of recovery. Successful native presentation and invalid
+        // scanout call interval_done(false,false), resetting the streak.
     }
 };
 }

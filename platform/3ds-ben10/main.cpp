@@ -13,6 +13,9 @@
 #include "psp_display_presenter.hpp"
 #include "psp_media_v15.hpp"
 #include "psp_runtime_v21.hpp"
+#ifdef PSP_GE_V27
+#include "psp_raster_v27.hpp"
+#endif
 #ifdef PSP_GE_V26
 #include "psp_texture_v26.hpp"
 #endif
@@ -1195,7 +1198,23 @@ int main() {
         }
         write_boot_report("ge-v25-profile",ge_context.v25_sync.enabled?"Selective color-target checks and bounded native cooldown.":"V24 graphics control.");
 #endif
+#ifdef PSP_GE_V27
+        if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v27-reference.flag","rb")){
+            std::fclose(flag);ben10::v27::fast_fragments=false;
+        }
+#ifdef PSP_V25_SYNC
+        ge_context.v25_sync.adaptive=ben10::v27::fast_fragments;
+#endif
+        write_boot_report("ge-v27-profile",ben10::v27::fast_fragments?"Adaptive native retry, early alpha, conditional depth.":"V25 raster and fixed retry control.");
+#endif
 #ifdef PSP_V26_TEXTURE_CACHE
+#ifdef PSP_GE_V27
+        // V26 did not improve the measured gameplay window. Keep it opt-in.
+        ben10::v26::textures.enabled=false;
+        if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v26-textures.flag","rb")){
+            std::fclose(flag);ben10::v26::textures.enabled=true;
+        }
+#endif
         if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v26-legacy-textures.flag","rb")){
             std::fclose(flag);ben10::v26::textures.enabled=false;
         }
@@ -1562,6 +1581,12 @@ int main() {
             " native_target_matches="+std::to_string(sync.native_matches)+" gpu_fences="+std::to_string(presenter.gpu_fences)+
             " gpu_fences_avoided="+std::to_string(presenter.gpu_fences_avoided);
         write_boot_report("performance-v25-summary",sync_summary.c_str(),&ge_context);
+#ifdef PSP_GE_V27
+        const auto report27=std::string("adaptive=")+std::to_string(sync.adaptive)+
+            " retry_probes="+std::to_string(sync.adaptive_probes)+
+            " peak_cooldown="+std::to_string(sync.peak_cooldown);
+        write_boot_report("performance-v27-summary",report27.c_str(),&ge_context);
+#endif
 #endif
 #endif
 #ifdef PSP_V26_TEXTURE_CACHE
