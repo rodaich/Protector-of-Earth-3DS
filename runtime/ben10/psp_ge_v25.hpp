@@ -25,6 +25,20 @@ struct SelectiveSync {
     std::uint64_t adaptive_probes{};
 #endif
     std::uint64_t mismatches{}, mixed_targets{}, suppressed_draws{}, cooldown_frames{}, native_matches{};
+#ifdef PSP_GE_V29
+    struct Mismatch {Target draw{}, display{};std::uint64_t count{};};
+    Mismatch pairs[16]{};
+    std::uint64_t other_pairs{};
+    void record_mismatch(Target d) noexcept {
+        for(auto &p:pairs) {
+            if(p.count && p.draw.address==target.address && p.draw.stride==target.stride &&
+                p.draw.format==target.format && p.display.address==d.address &&
+                p.display.stride==d.stride && p.display.format==d.format){++p.count;return;}
+            if(!p.count){p={target,d,1};return;}
+        }
+        ++other_pairs;
+    }
+#endif
     bool would_mix(Target t) const noexcept { return enabled && seen && !target.matches(t); }
     bool observe(Target t) noexcept {
         if(!enabled) return true;
@@ -39,7 +53,12 @@ struct SelectiveSync {
     bool reject(Target display) noexcept {
         // Only decline native output if a valid authoritative display exists.
         if(!enabled || !seen || !display.valid())return false;
-        if(mixed || !target.matches(display)){++mismatches;return true;}
+        if(mixed || !target.matches(display)){
+#ifdef PSP_GE_V29
+            record_mismatch(display);
+#endif
+            ++mismatches;return true;
+        }
         ++native_matches;return false;
     }
     void interval_done(bool valid_scanout,bool resource_fallback) noexcept {

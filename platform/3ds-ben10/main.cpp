@@ -16,6 +16,9 @@
 #ifdef PSP_GE_V27
 #include "psp_raster_v27.hpp"
 #endif
+#ifdef PSP_GE_V29
+#include "psp_shade_v29.hpp"
+#endif
 #ifdef PSP_GE_V28
 #include "psp_progress_v28.hpp"
 #endif
@@ -1194,6 +1197,11 @@ int main() {
         input->load_replay(PSP_REPORT_ROOT "/input-replay.txt");
 #endif
         psp_compat::SavedataPicker savedata_picker;
+#ifdef PSP_GE_V29
+        if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v29-reference.flag","rb")){
+            std::fclose(flag);ben10::v29::enabled=false;
+        }
+#endif
 #ifdef PSP_V25_SYNC
         ge_context.v25_sync.enabled=true;
         if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v25-legacy-ge.flag","rb")) {
@@ -1214,7 +1222,14 @@ int main() {
 #ifdef PSP_V25_SYNC
         ge_context.v25_sync.adaptive=ben10::v27::fast_fragments;
 #ifdef PSP_GE_V28
+#ifdef PSP_GE_V29
+        ge_context.v25_sync.adaptive=true;
+        if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v29-reference.flag","rb")){
+            std::fclose(flag);ge_context.v25_sync.adaptive=false;
+        }
+#else
         ge_context.v25_sync.adaptive=false;
+#endif
         if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v28-adaptive.flag","rb")){
             std::fclose(flag);ge_context.v25_sync.adaptive=true;
         }
@@ -1232,6 +1247,12 @@ int main() {
         // V26 did not improve the measured gameplay window. Keep it opt-in.
 #ifdef PSP_GE_V28
         ben10::v26::textures.enabled=true;
+#ifdef PSP_GE_V29
+        if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v29-reference.flag","rb")){
+            std::fclose(flag);ben10::v26::textures.dense_enabled=false;
+        }
+        write_boot_report("ge-v29-profile",ben10::v26::textures.dense_enabled?"Exact dense texel reuse; bounded memory.":"V28 sparse texture control.");
+#endif
 #else
         ben10::v26::textures.enabled=false;
 #endif
@@ -1639,6 +1660,17 @@ int main() {
         const auto report28=std::string("preflight=")+std::to_string(ge_context.v28_preflight)+
             " rejected_before_texture="+std::to_string(ge_context.v28_preflight_rejects);
         write_boot_report("performance-v28-summary",report28.c_str(),&ge_context);
+#ifdef PSP_GE_V29
+        for(const auto &pair:sync.pairs) if(pair.count) {
+            char msg[256];
+            std::snprintf(msg,sizeof(msg),"draw=%08lx/%lu/%lu display=%08lx/%lu/%lu count=%llu",
+                (unsigned long)pair.draw.address,(unsigned long)pair.draw.stride,(unsigned long)pair.draw.format,
+                (unsigned long)pair.display.address,(unsigned long)pair.display.stride,(unsigned long)pair.display.format,
+                (unsigned long long)pair.count);
+            write_boot_report("v29-target-pair",msg);
+        }
+        write_boot_report("v29-target-other",std::to_string(sync.other_pairs).c_str());
+#endif
 #endif
 #endif
 #endif
@@ -1650,6 +1682,12 @@ int main() {
             " decoded="+std::to_string(t26.decoded)+" hits="+std::to_string(t26.hits)+
             " rejected="+std::to_string(t26.rejected)+" snapshot_bytes="+std::to_string(t26.snapshot_bytes);
         write_boot_report("performance-v26-summary",report26.c_str(),&ge_context);
+#ifdef PSP_GE_V29
+        const auto report29=std::string("dense_hits=")+std::to_string(ben10::v26::textures.dense_hits)+
+            " dense_misses="+std::to_string(ben10::v26::textures.dense_misses)+
+            " dense_entries="+std::to_string(ben10::v26::textures.dense_entries);
+        write_boot_report("performance-v29-summary",report29.c_str(),&ge_context);
+#endif
 #endif
         const auto reasons=std::string("vertices=")+std::to_string(ge_context.fallback_vertices)+
           " batches="+std::to_string(ge_context.fallback_batches)+

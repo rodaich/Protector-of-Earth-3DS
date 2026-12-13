@@ -34,7 +34,19 @@ public:
         std::array<Rgba,slots> colors{};
         std::uint64_t age{};
         bool valid{};
+#ifdef PSP_GE_V29
+        std::unique_ptr<Rgba[]> dense_colors;
+        std::array<std::uint32_t,512> dense_valid{};
+        bool dense_active{};
+#endif
     };
+#ifdef PSP_GE_V29
+    // 16K RGBA texels + bitmap per entry, lazily allocated; max ~132 KiB
+    // across two entries. Exact snapshots still gate every cross-draw hit.
+    static constexpr unsigned dense_limit=16384;
+    bool dense_enabled=true;
+    std::uint64_t dense_hits{},dense_misses{},dense_entries{};
+#endif
     bool enabled=true;
     Stats stats{};
     Entry *prepare(const std::uint8_t *p,std::size_t n,Layout l,const std::array<Rgba,256>& palette) {
@@ -56,10 +68,31 @@ public:
         if(!e.bytes){++stats.rejected;return nullptr;}
         std::memcpy(e.bytes.get(),p,n);stats.snapshot_bytes+=n;
         e.layout=l;e.size=n;e.palette=palette;e.tags.fill(0);
+#ifdef PSP_GE_V29
+        const auto pixels=static_cast<std::uint64_t>(l.width)*l.height;
+        e.dense_active=false;
+        if(dense_enabled && pixels<=dense_limit) {
+            if(!e.dense_colors)e.dense_colors.reset(new(std::nothrow) Rgba[dense_limit]);
+            if(e.dense_colors) {
+                e.dense_valid.fill(0);e.dense_active=true;++dense_entries;
+            }
+        }
+#endif
         e.valid=true;e.age=++clock_;return &e;
     }
     template<class Fetch> Rgba sample(Entry &e,unsigned x,unsigned y,Fetch fetch) {
         if(x>=e.layout.width||y>=e.layout.height)return fetch();
+#ifdef PSP_GE_V29
+        if(dense_enabled && e.dense_active) {
+            const unsigned i=y*e.layout.width+x, word=i>>5u;
+            const std::uint32_t bit=1u<<(i&31u);
+            if(e.dense_valid[word]&bit){++stats.hits;++dense_hits;return e.dense_colors[i];}
+            const Rgba value=fetch();
+            e.dense_colors[i]=value;e.dense_valid[word]|=bit;
+            ++stats.decoded;++dense_misses;
+            return value;
+        }
+#endif
         const auto tag=1u+x+(y<<10u);
         // Adjacent texels and rows occupy different sets. Full tag equality
         // prevents aliases. No eagerly decoded texels outside visible geometry.
