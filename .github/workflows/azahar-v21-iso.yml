@@ -72,6 +72,7 @@ jobs:
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           report="$XDG_DATA_HOME/azahar-emu/sdmc/3ds/psp-iso/boot-report.txt"
+          menu_seen=0
           for n in $(seq 1 840); do
             kill -0 "$pid" 2>/dev/null || break
             if [ $((n % 20)) -eq 0 ]; then
@@ -88,9 +89,10 @@ jobs:
                     printf '%s\n' "$labels" | tr '\n' ' ' | sed "s/^/capture=$n /" >> evidence/recognized-text.txt
                     echo >> evidence/recognized-text.txt
                   fi
+                  if [ "$n" -ge 340 ] && printf '%s' "$labels" | grep -Eqi 'new game|new genre|difficulty|accessing memory stick|continue game'; then menu_seen=1; fi
                   if printf '%s' "$labels" | grep -Eqi 'press start|press.*start'; then
                     xdotool keydown m; sleep 1; xdotool keyup m
-                  elif [ "$n" -lt 340 ] && [ $((n % 40)) -eq 0 ]; then
+                  elif [ "$menu_seen" -eq 0 ] && [ $((n % 40)) -eq 0 ]; then
                     xdotool keydown m; sleep 1; xdotool keyup m
                   else
                     xdotool keydown a; sleep 1; xdotool keyup a
