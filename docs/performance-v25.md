@@ -1,0 +1,7 @@
+# V25 — selective native presentation and phase diagnostics
+
+- EDRAM remains authoritative. Track the color target of pending native batches, reject mixed or incompatible display targets, and fall back to valid EDRAM scanout. After a successful fallback, skip native preparation for two intervals and re-probe; never indefinitely disable PICA200. Only synchronous builds use this policy; `v25-legacy-ge.flag` disables it for A/B comparison. No GPU readback or elimination of authoritative software rendering is claimed.
+- Fence native GPU work once before software scanout, rather than repeatedly fencing when no new GPU work has been submitted. No change to display swap or PSP pacing.
+- Bundled V24 sampled PC histogram (2046 addresses) keyed by original BOOT SHA; a matching local profile takes precedence. Recognize registered translation-unit address spans, rank at most 16 hot units for strict-FP -O3; cold units retain current settings. Profile data has no game code or graphics.
+- Savedata instrumentation measures calls, waiting, operations, results and file write/Update time. Contiguous guest data writes avoid a temporary host vector, noncontiguous data uses the previous checked path; file close status checked.
+- QA uses fresh isolated SD state, original read-only user ISO, longer timeout, visually confirmed save selection, and separate menu/save/battle-candidate capture markers. Phase metrics report guest VBlanks and presentations per second in Azahar, not hardware FPS. Battle is unmeasured if not observed, and candidate must be visually verified.

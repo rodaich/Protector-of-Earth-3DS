@@ -2,6 +2,9 @@
 #include "poe_ge_citro3d.h"
 #include "psp_ge_hle_types.hpp"
 #include "psp_ge_performance.hpp"
+#ifdef PSP_V25_SYNC
+#include "psp_ge_v25.hpp"
+#endif
 #include "p3p3ds/ge/async_renderer.hpp"
 #include <cstdio>
 #include <deque>
@@ -32,6 +35,9 @@ struct PspGeC3DStartupContext {
     // The software GE renderer already writes the authoritative guest VRAM.
     // Bound optional native duplicate geometry per display interval.
     bool software_scanout_pending{};
+#ifdef PSP_V25_SYNC
+    v25::SelectiveSync v25_sync;
+#endif
     std::size_t queued_gpu_vertices{}, queued_gpu_texture_bytes{};
 #ifdef PSP_GE_V20
     std::vector<std::shared_ptr<const std::vector<std::uint8_t>>> queued_gpu_texture_owners;

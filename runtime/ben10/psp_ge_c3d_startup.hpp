@@ -17,7 +17,15 @@ inline bool register_psp_hle_modules_citro3d(psprecomp::Runtime &runtime,
         &context,&psp_ge_c3d_hle_state_callback,&context,
         context.ge_worker_hooks
 #ifdef PSP_GE_V20
-        , [](void *user) { return !static_cast<PspGeC3DStartupContext *>(user)->software_scanout_pending; }
+        , [](void *user) {
+            auto &c=*static_cast<PspGeC3DStartupContext *>(user);
+            if(c.software_scanout_pending)return false;
+#ifdef PSP_V25_SYNC
+            return c.v25_sync.admit_native();
+#else
+            return true;
+#endif
+        }
 #endif
         );
     return true;

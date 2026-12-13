@@ -13,6 +13,9 @@
 #include "psp_display_presenter.hpp"
 #include "psp_media_v15.hpp"
 #include "psp_runtime_v21.hpp"
+#ifdef PSP_GE_V25
+#include "psp_save_v25.hpp"
+#endif
 #ifdef PSP_GE_V24
 #include "psp_ge_v24.hpp"
 #endif
@@ -1182,6 +1185,13 @@ int main() {
         input->load_replay(PSP_REPORT_ROOT "/input-replay.txt");
 #endif
         psp_compat::SavedataPicker savedata_picker;
+#ifdef PSP_V25_SYNC
+        ge_context.v25_sync.enabled=true;
+        if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v25-legacy-ge.flag","rb")) {
+            std::fclose(flag);ge_context.v25_sync.enabled=false;
+        }
+        write_boot_report("ge-v25-profile",ge_context.v25_sync.enabled?"Selective color-target checks and bounded native cooldown.":"V24 graphics control.");
+#endif
         write_boot_report("hle-registration-starting", "Registering PSP HLE modules and GE-to-PICA200 renderer.", &ge_context);
 #if defined(PSP_GENERIC_ISO_LAUNCHER) && !defined(PSP_GENERIC_AOT_PICA200)
         // Keep actual PSP GE rasterization and scan out its display buffer.
@@ -1415,6 +1425,13 @@ int main() {
                     " iso_cache_allocated=" + std::to_string(cache.allocated_bytes) +
                     " iso_bypass_reads=" + std::to_string(cache.bypass_reads);
 #endif
+#ifdef PSP_GE_V25
+                const auto &save=ben10::v25::saves;
+                detail += " save_init="+std::to_string(save.init)+" save_polls="+std::to_string(save.polls)+
+                    " save_updates="+std::to_string(save.updates)+" save_waiting="+std::to_string(save.waiting)+
+                    " save_completed="+std::to_string(save.completed)+" save_mode="+std::to_string(save.mode)+
+                    " save_update_us="+std::to_string(save.update_us)+" save_write_us="+std::to_string(save.write_us);
+#endif
                 record_perf_report(std::move(detail));
 
             }
@@ -1509,6 +1526,25 @@ int main() {
                 ben10::v24::hot_pc.write(profile,runtime_boot_sha256.c_str());std::fclose(profile);
             }
         }
+#endif
+#ifdef PSP_GE_V25
+        const auto &sv=ben10::v25::saves;
+        const auto save_summary=std::string("init=")+std::to_string(sv.init)+" polls="+std::to_string(sv.polls)+
+            " updates="+std::to_string(sv.updates)+" waiting="+std::to_string(sv.waiting)+
+            " completed="+std::to_string(sv.completed)+" update_us="+std::to_string(sv.update_us)+
+            " max_update_us="+std::to_string(sv.max_update_us)+" writes="+std::to_string(sv.writes)+
+            " write_bytes="+std::to_string(sv.write_bytes)+" write_us="+std::to_string(sv.write_us)+
+            " last_mode="+std::to_string(sv.mode)+" last_result="+std::to_string(sv.result);
+        write_boot_report("savedata-v25-summary",save_summary.c_str(),&ge_context);
+#ifdef PSP_V25_SYNC
+        const auto &sync=ge_context.v25_sync;
+        const auto sync_summary=std::string("enabled=")+std::to_string(sync.enabled)+
+            " target_mismatches="+std::to_string(sync.mismatches)+" mixed_targets="+std::to_string(sync.mixed_targets)+
+            " suppressed_native_draws="+std::to_string(sync.suppressed_draws)+" cooldown_frames="+std::to_string(sync.cooldown_frames)+
+            " native_target_matches="+std::to_string(sync.native_matches)+" gpu_fences="+std::to_string(presenter.gpu_fences)+
+            " gpu_fences_avoided="+std::to_string(presenter.gpu_fences_avoided);
+        write_boot_report("performance-v25-summary",sync_summary.c_str(),&ge_context);
+#endif
 #endif
         const auto reasons=std::string("vertices=")+std::to_string(ge_context.fallback_vertices)+
           " batches="+std::to_string(ge_context.fallback_batches)+

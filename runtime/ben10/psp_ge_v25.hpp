@@ -1,0 +1,47 @@
+#pragma once
+#include <cstdint>
+namespace ben10::v25 {
+// A frame's native batches describe only one PSP color target. EDRAM is always
+// authoritative, including CPU reads, transfers, RTT, depth and stencil.
+struct Target {
+    std::uint32_t address{}, stride{}, format{};
+    static constexpr std::uint32_t canonical(std::uint32_t a) noexcept {
+        a &= 0x1fffffffu;
+        // PSP's 2 MiB EDRAM is mirrored through the 8 MiB aperture.
+        return a>=0x04000000u && a<0x04800000u ? 0x04000000u|(a&0x1fffffu) : a;
+    }
+    bool valid() const noexcept { return address && stride>=480u && stride<=2048u && format<=3u; }
+    bool matches(Target b) const noexcept {
+        return valid() && b.valid() && canonical(address)==canonical(b.address) && stride==b.stride && format==b.format;
+    }
+};
+struct SelectiveSync {
+    bool enabled{}, seen{}, mixed{};
+    Target target{};
+    unsigned cooldown{};
+    std::uint64_t mismatches{}, mixed_targets{}, suppressed_draws{}, cooldown_frames{}, native_matches{};
+    bool observe(Target t) noexcept {
+        if(!enabled) return true;
+        if(!seen){target=t;seen=true;return true;}
+        if(!target.matches(t)){mixed=true;++mixed_targets;return false;}
+        return true;
+    }
+    bool admit_native() noexcept {
+        if(!enabled || !cooldown)return true;
+        ++suppressed_draws;return false;
+    }
+    bool reject(Target display) noexcept {
+        // Only decline native output if a valid authoritative display exists.
+        if(!enabled || !seen || !display.valid())return false;
+        if(mixed || !target.matches(display)){++mismatches;return true;}
+        ++native_matches;return false;
+    }
+    void interval_done(bool valid_scanout,bool resource_fallback) noexcept {
+        seen=mixed=false;target={};
+        if(!enabled || !valid_scanout){cooldown=0;return;}
+        if(cooldown){--cooldown;++cooldown_frames;return;}
+        // Re-probe after two intervals; never permanently disable PICA200.
+        if(resource_fallback)cooldown=2;
+    }
+};
+}

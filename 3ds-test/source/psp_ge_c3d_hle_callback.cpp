@@ -1,5 +1,8 @@
 #include "psp_ge_c3d_startup.hpp"
 #include "poe_ge_citro3d.h"
+#ifdef PSP_V25_SYNC
+#include "p3p3ds/ge/geometry.hpp"
+#endif
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -64,10 +67,20 @@ void psp_ge_c3d_triangle_sink(void *user,const PoeGePipelineVertex *a,const PoeG
 }
 static bool same_render_state(const PoeGeState &,const PoeGeState &);
 void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
-    const p3p3ds::ge::GeRegisters &, const PoeGeState &state,
+    const p3p3ds::ge::GeRegisters &regs, const PoeGeState &state,
     const PspGeHleTextureView &texture) {
     auto *context=static_cast<PspGeC3DStartupContext *>(user);
     if(!context)return;
+#ifdef PSP_V25_SYNC
+    if(context->v25_sync.enabled) {
+        const auto color=0x04000000u|((regs.reg[0x9C]&0xFFFFF0u)|(((regs.reg[0x9D]>>16)&0xffu)<<24));
+        if(!context->v25_sync.observe({color,regs.reg[0x9D]&0x7FCu,regs.reg[0xD2]&3u})) {
+            fall_back_to_guest_scanout(*context);return;
+        }
+    }
+#else
+    (void)regs;
+#endif
     bool coalesce=false;
 #if defined(PSP_V24_AUDIT) && defined(PSP_GE_V20)
     const auto &previous=context->building_batch;

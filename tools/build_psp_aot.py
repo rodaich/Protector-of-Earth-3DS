@@ -78,7 +78,7 @@ def main():
                         help="AOT optimization experiment: size or speed")
     parser.add_argument("--recompiler", type=Path, help="Use an existing compatible PSPRecomp executable")
     parser.add_argument("--ffmpeg-prefix", type=Path, help="Optional locally built ARM11 static libavcodec prefix for real AVC video")
-    parser.add_argument("--revision", type=int, choices=range(7,25), default=7)
+    parser.add_argument("--revision", type=int, choices=range(7,26), default=7)
     args = parser.parse_args()
     if args.offline_plan_v6 and not args.iso_cache:
         parser.error("--offline-plan-v6 requires --iso-cache")
@@ -133,8 +133,13 @@ def main():
         raise ValueError("PSPRecomp emitted zero translation units")
     hot_units = []
     if args.revision >= 24:
-        hot_units = prepare_hot_units(generated, iso.with_name("hot-pc-profile.txt"), digest)
-        print(f"V24 sampled-PC AOT profile: {len(hot_units)} hot units (no profile = baseline)", flush=True)
+        profile_path=iso.with_name("hot-pc-profile.txt")
+        if args.revision >= 25:
+            from psp_aot_profile import read_profile
+            if not read_profile(profile_path,digest):
+                profile_path=ROOT / "profiles" / (digest + ".txt")
+        hot_units = prepare_hot_units(generated, profile_path, digest, use_spans=args.revision >= 25)
+        print(f"Sampled-PC AOT profile: {len(hot_units)} hot units; source={profile_path.name} (no match = baseline)", flush=True)
     resource = work / "resources.pak" if args.revision >= 8 else None
     if resource:
         raw_trace = trace_candidates(iso.with_name("iso-read-trace.txt"), iso.stat().st_size, digest) if args.revision >= 24 else None
@@ -197,6 +202,7 @@ def main():
         "-DBEN10_AOT_OPT=" + ("-O2 -fno-gcse -fno-schedule-insns -fno-schedule-insns2" if args.aot_opt == "speed" else "-Os -fno-gcse -fno-schedule-insns -fno-schedule-insns2"),
         "-DPSP_FAST_GRAPHICS=ON",
         "-DPSP_NATIVE_V19=" + ("ON" if args.revision >= 19 else "OFF"),
+        "-DPSP_GE_V25=" + ("ON" if args.revision >= 25 else "OFF"),
         "-DPSP_GE_V24=" + ("ON" if args.revision >= 24 else "OFF"),
         "-DPSP_GE_V23=" + ("ON" if args.revision >= 23 else "OFF"),
         "-DPSP_GE_V22=" + ("ON" if args.revision >= 22 else "OFF"),
@@ -226,7 +232,7 @@ def main():
                 "aot_translation_units": len(units), "graphics": "software" if args.software_ge else "PICA200",
                 "ge_worker_requested": args.ge_worker, "iso_cache": args.iso_cache,
                 "iso_cache_mib": args.iso_cache_mib if args.iso_cache else 0,
-                "aot_opt": args.aot_opt, "resource_pack": resource.name if resource else None, "performance_revision": args.revision, "raster_v7": args.raster_v7, "offline_plan_v6": args.offline_plan_v6,
+                "aot_opt": args.aot_opt, "resource_pack": resource.name if resource else None, "performance_revision": args.revision, "hot_aot_units": hot_units, "raster_v7": args.raster_v7, "offline_plan_v6": args.offline_plan_v6,
                 "iso_plan_blocks": len(plan_blocks), "iso_plan_source": plan_source, "gpu_first_v5": args.gpu_first_v5,
                 "avc_decoder": bool(args.ffmpeg_prefix),
                 "3dsx_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
