@@ -120,16 +120,8 @@ jobs:
       - name: Run synthetic 3DSX in Azahar
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth libgl1 mesa-utils libgl1-mesa-dri libegl1 libxkbcommon-x11-0 libxcb-cursor0 imagemagick
-          python3 - <<'PYTHON'
-          import json, urllib.request
-          req=urllib.request.Request("https://api.github.com/repos/azahar-emu/azahar/releases/latest",headers={"User-Agent":"V20-regression"})
-          data=json.load(urllib.request.urlopen(req))
-          assets=[a for a in data["assets"] if a["name"].lower().endswith(".appimage") and ("linux" in a["name"].lower() or "x86_64" in a["name"].lower()) and "arm" not in a["name"].lower()]
-          if not assets: raise RuntimeError("No Linux x86_64 Azahar AppImage found")
-          print(data["tag_name"],assets[0]["name"],flush=True)
-          urllib.request.urlretrieve(assets[0]["browser_download_url"],"azahar.AppImage")
-          PYTHON
+          sudo apt-get install -y xvfb xauth libgl1 mesa-utils libgl1-mesa-dri libegl1 libxkbcommon-x11-0 libxcb-cursor0 libopengl0 libjack-jackd2-0 libpulse0 libasound2t64 libpipewire-0.3-0t64 imagemagick
+          curl -fL --retry 3 https://github.com/azahar-emu/azahar/releases/download/2127.1/azahar.AppImage -o azahar.AppImage
           chmod +x azahar.AppImage
           ./azahar.AppImage --appimage-extract >/dev/null
           mkdir -p evidence "$RUNNER_TEMP/azahar-home"
