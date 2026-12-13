@@ -77,7 +77,7 @@ def main():
                         help="AOT optimization experiment: size or speed")
     parser.add_argument("--recompiler", type=Path, help="Use an existing compatible PSPRecomp executable")
     parser.add_argument("--ffmpeg-prefix", type=Path, help="Optional locally built ARM11 static libavcodec prefix for real AVC video")
-    parser.add_argument("--revision", type=int, choices=range(7,23), default=7)
+    parser.add_argument("--revision", type=int, choices=range(7,24), default=7)
     args = parser.parse_args()
     if args.offline_plan_v6 and not args.iso_cache:
         parser.error("--offline-plan-v6 requires --iso-cache")
@@ -191,6 +191,7 @@ def main():
         "-DBEN10_AOT_OPT=" + ("-O2 -fno-gcse -fno-schedule-insns -fno-schedule-insns2" if args.aot_opt == "speed" else "-Os -fno-gcse -fno-schedule-insns -fno-schedule-insns2"),
         "-DPSP_FAST_GRAPHICS=ON",
         "-DPSP_NATIVE_V19=" + ("ON" if args.revision >= 19 else "OFF"),
+        "-DPSP_GE_V23=" + ("ON" if args.revision >= 23 else "OFF"),
         "-DPSP_GE_V22=" + ("ON" if args.revision >= 22 else "OFF"),
         "-DPSP_GE_V20=" + ("ON" if args.revision >= 20 else "OFF"),
         "-DPSP_GE_V18=" + ("ON" if args.revision >= 18 else "OFF"),

@@ -1186,6 +1186,16 @@ int main() {
         ben10::register_psp_hle_modules(runtime, kernel, nullptr, nullptr, nullptr, nullptr,
             ge_context.ge_worker_hooks);
 #else
+#ifdef PSP_GE_V23
+        bool scanout_only=false;
+        if (FILE *flag=std::fopen(PSP_REPORT_ROOT "/ge-scanout-only.flag","rb")) {
+            std::fclose(flag);scanout_only=true;
+        }
+        write_boot_report("ge-v23-profile",scanout_only?"Authoritative EDRAM only; native duplicate submission disabled.":"Hybrid authoritative EDRAM plus PICA200.",&ge_context);
+        if(scanout_only) {
+            ben10::register_psp_hle_modules(runtime,kernel,nullptr,nullptr,nullptr,nullptr,ge_context.ge_worker_hooks);
+        } else
+#endif
         if (!ben10::register_psp_hle_modules_citro3d(runtime, kernel, ge_context))
             throw std::runtime_error("Could not register the Ben 10 GE-to-PICA200 HLE renderer.");
 #endif
@@ -1375,6 +1385,10 @@ int main() {
                     " duplicate_scanouts="+std::to_string(presenter.duplicate_scanouts)+
                     " texel_cache_hits="+std::to_string(ge_stats.v22_texel_hits)+
                     " texel_cache_misses="+std::to_string(ge_stats.v22_texel_misses);
+#ifdef PSP_GE_V23
+                detail += " sprite_rows_reused="+std::to_string(ge_stats.v23_sprite_rows_reused)+
+                    " sprite_shades_avoided="+std::to_string(ge_stats.v23_sprite_shades_avoided);
+#endif
 #endif
                 perf_last_ms=perf_now;perf_last_vblank=guest_vblanks;perf_last_presented=presented;
                 perf_guest_ticks=perf_ge_ticks=perf_present_ticks=perf_wait_ticks=0;
@@ -1458,6 +1472,12 @@ int main() {
             " texel_cache_hits="+std::to_string(v22_stats.v22_texel_hits)+
             " texel_cache_misses="+std::to_string(v22_stats.v22_texel_misses);
         write_boot_report("performance-v22-summary",v22_report.c_str(),&ge_context);
+#endif
+#ifdef PSP_GE_V23
+        const auto &v23_stats=kernel.ge().renderer().stats();
+        const auto v23_report=std::string("sprite_rows_reused=")+std::to_string(v23_stats.v23_sprite_rows_reused)+
+            " sprite_shades_avoided="+std::to_string(v23_stats.v23_sprite_shades_avoided);
+        write_boot_report("performance-v23-summary",v23_report.c_str(),&ge_context);
 #endif
         const auto reasons=std::string("vertices=")+std::to_string(ge_context.fallback_vertices)+
           " batches="+std::to_string(ge_context.fallback_batches)+
