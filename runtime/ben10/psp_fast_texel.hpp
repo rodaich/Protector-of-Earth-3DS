@@ -11,11 +11,12 @@ struct FastTexelView {
     using Rgba = std::array<std::uint8_t,4>;
     const std::uint8_t *base{};
     std::uint32_t row_bytes{}, format{}, bits{};
+    std::size_t span_bytes{};
     bool swizzled{};
     std::array<Rgba,256> palette{};
     template<class Memory, class Texture, class Registers>
     void init(Memory &memory, const Texture &t, const Registers &g) {
-        base=nullptr;
+        base=nullptr;span_bytes=0;
         if(t.format>5u || !t.width || !t.height || t.stride<t.width ||
             t.width>1024u || t.height>1024u || t.stride>65535u) return;
         constexpr std::uint32_t bpp[]={16,16,16,32,4,8};
@@ -30,6 +31,7 @@ struct FastTexelView {
         const auto span=last+(bits>=8u?bits/8u:1u);
         if(span>16u*1024u*1024u || std::uint64_t(t.address)+span>0x100000000ull)return;
         base=memory.raw_pointer(t.address,static_cast<std::size_t>(span));
+        if(base) span_bytes=static_cast<std::size_t>(span);
         if(!base || format<4u)return;
         const auto cf=g.reg[0xC5]&0xffffffu;
         const auto shift=(cf>>2u)&31u, mask=(cf>>8u)&255u, start=(cf>>16u)&31u;

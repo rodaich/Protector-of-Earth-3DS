@@ -243,6 +243,14 @@ public:
         // Keep PSP-visible EDRAM correct for render-to-texture/readback while
         // forwarding the same decoded scene to the 3DS PICA200 sink.
 #ifdef PSP_GPU_FIRST_V5
+#ifdef PSP_GE_V22
+        // The reference alpha test rejects every possible fragment. No
+        // color/depth/stencil write can occur; avoid BOTH raster and native work.
+        if (ge_draw_has_no_effect(regs.reg[0xD3],regs.reg[0x24],regs.reg[0x22],regs.reg[0xDB])) {
+            ++v5_stats.rejected_draws;
+            return;
+        }
+#endif
         {
             GeTimer timer{v5_stats.shadow_us};
             software_.draw_with_vertices(memory,regs,prim,count,vertex_address,index_address,vertices_);

@@ -1,5 +1,8 @@
 #pragma once
 #include "psp_scanout.h"
+#ifdef PSP_GE_V22
+#include "psp_performance_v22.hpp"
+#endif
 #include "psp_ge_c3d_context.hpp"
 #include "p3p3ds/hle/display.hpp"
 #include <span>
@@ -9,6 +12,10 @@ enum class PspPresentationResult { gpu, scanout, preserved, retry };
  * No idle Citro3D command list remains open across guest VBlanks. */
 struct PspDisplayPresenter {
     std::uint64_t gpu_frames{},scanout_frames{},preserved_frames{},begin_failures{},empty_gpu_frames{};
+#ifdef PSP_GE_V22
+    v22::ScanoutMemo scanout_memo;
+    std::uint64_t duplicate_scanouts{},duplicate_scanout_bytes{};
+#endif
     template<class Memory>
     PspPresentationResult present(PspGeC3DStartupContext &context,C3D_RenderTarget *target,
         Memory &memory,const p3p3ds::hle::DisplayFramebufInfo &info,uint32_t clear_color) {
@@ -25,6 +32,10 @@ struct PspDisplayPresenter {
             pending=!context.ready_batches.empty()||!context.building_batch.vertices.empty();
         }
         if(pending && context.renderer && target) {
+#ifdef PSP_GE_V22
+            // A native attempt can replace the previous front buffer.
+            scanout_memo.invalidate();
+#endif
             if(!poe_ge_c3d_begin_frame(context.renderer,target)){
                 ++begin_failures;return PspPresentationResult::retry;
             }
@@ -61,6 +72,12 @@ struct PspDisplayPresenter {
             fallback.resize(bytes);memory.copy_out(info.topaddr,std::span<std::uint8_t>(fallback));
             src=fallback.data();
         }
+#ifdef PSP_GE_V22
+        if(scanout_memo.same(src,bytes,info.bufferwidth,info.pixelformat)){
+            ++duplicate_scanouts;duplicate_scanout_bytes+=400u*240u*3u;
+            ++preserved_frames;return PspPresentationResult::preserved;
+        }
+#endif
         // Never write a native framebuffer while a preceding GPU transfer
         // can still be using it.
         if(context.renderer) C3D_FrameSync();
@@ -74,6 +91,9 @@ struct PspDisplayPresenter {
         if(fell_back) ++context.scanout_after_fallback;
         else if(pending) ++context.scanout_native_failure;
         else ++context.scanout_no_geometry;
+#ifdef PSP_GE_V22
+        scanout_memo.remember(src,bytes,info.bufferwidth,info.pixelformat);
+#endif
         ++scanout_frames;return PspPresentationResult::scanout;
     }
 };

@@ -1365,6 +1365,17 @@ int main() {
                     " audio_worker_active=" + std::to_string(audio_output.worker_active()?1:0) +
                     " guest_stdout_calls=" + std::to_string(guest_log.calls) +
                     " guest_stdout_suppressed=" + std::to_string(guest_log.suppressed);
+#ifdef PSP_GE_V22
+                const auto &ge_stats=kernel.ge().renderer().stats();
+                const auto ge_timing=ben10::ge_v5_stats();
+                detail += " raster_prims="+std::to_string(ge_stats.prims)+
+                    " raster_pixels="+std::to_string(ge_stats.pixels)+
+                    " raster_shadow_us="+std::to_string(ge_timing.shadow_us)+
+                    " native_prepare_us="+std::to_string(ge_timing.native_us)+
+                    " duplicate_scanouts="+std::to_string(presenter.duplicate_scanouts)+
+                    " texel_cache_hits="+std::to_string(ge_stats.v22_texel_hits)+
+                    " texel_cache_misses="+std::to_string(ge_stats.v22_texel_misses);
+#endif
                 perf_last_ms=perf_now;perf_last_vblank=guest_vblanks;perf_last_presented=presented;
                 perf_guest_ticks=perf_ge_ticks=perf_present_ticks=perf_wait_ticks=0;
                 perf_wait_skipped=perf_samples=0;
@@ -1440,6 +1451,14 @@ int main() {
             " begin_failures="+std::to_string(presenter.begin_failures)+
             " empty_gpu_frames="+std::to_string(presenter.empty_gpu_frames);
         write_boot_report("display-presenter-summary",display_summary.c_str(),&ge_context);
+#ifdef PSP_GE_V22
+        const auto &v22_stats=kernel.ge().renderer().stats();
+        const auto v22_report=std::string("duplicate_scanouts=")+std::to_string(presenter.duplicate_scanouts)+
+            " output_bytes_avoided="+std::to_string(presenter.duplicate_scanout_bytes)+
+            " texel_cache_hits="+std::to_string(v22_stats.v22_texel_hits)+
+            " texel_cache_misses="+std::to_string(v22_stats.v22_texel_misses);
+        write_boot_report("performance-v22-summary",v22_report.c_str(),&ge_context);
+#endif
         const auto reasons=std::string("vertices=")+std::to_string(ge_context.fallback_vertices)+
           " batches="+std::to_string(ge_context.fallback_batches)+
           " texture_budget="+std::to_string(ge_context.fallback_texture_budget)+
