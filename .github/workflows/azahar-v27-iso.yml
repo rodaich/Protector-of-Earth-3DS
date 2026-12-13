@@ -61,7 +61,7 @@ jobs:
           chmod +x azahar.AppImage
           ./azahar.AppImage --appimage-extract >/dev/null
           export BASE=https://raw.githubusercontent.com/rodaich/beniso/main
-          seq -f "%03g" 1 18 | xargs -P 4 -I '{}' bash -c 'p="ULUS10307.7z.$1"; curl -fL --retry 3 -o "input/parts/$p" "$BASE/$p"; test -s "input/parts/$p"' _ '{}'
+          seq -f "%03g" 1 18 | xargs -P 4 -I '{}' bash -ec 'p="ULUS10307.7z.$1"; curl -fL --retry 6 --retry-all-errors --connect-timeout 20 --max-time 180 -o "input/parts/$p.tmp" "$BASE/$p"; test -s "input/parts/$p.tmp"; mv "input/parts/$p.tmp" "input/parts/$p"' _ '{}'
           cat input/parts/ULUS10307.7z.* > input/owner.7z
           7z x input/owner.7z -oinput/extracted -y >/dev/null
           ISO="$(find input/extracted -type f -iname '*.iso' -print -quit)"
@@ -69,6 +69,7 @@ jobs:
           mv "$ISO" azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
           chmod a-w azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
           sha256sum azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso > evidence/iso-sha256.txt
+          grep -q "^033f0a4c98134191b7e531b123292039ea5ea7d4320783a1d544072ccf3b6567 " evidence/iso-sha256.txt
           rm -rf input
           touch azahar-data/azahar-emu/sdmc/3ds/psp-iso/report-live.flag
           if [ "${{ matrix.profile }}" = "reference" ]; then
