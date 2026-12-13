@@ -234,9 +234,10 @@ private:
 class PspGeHleRenderer final : public p3p3ds::ge::GeRenderer {
 public:
     PspGeHleRenderer(PoeGePipelineTriangleFn sink, void *sink_user,
-                     PspGeHleStateCallback state_cb, void *state_user, bool (*native_ready)(void *))
+                     PspGeHleStateCallback state_cb, void *state_user, bool (*native_ready)(void *),
+                     bool (*native_preflight)(void *, const p3p3ds::ge::GeRegisters &))
         : sink_(sink), sink_user_(sink_user), state_callback_(state_cb),
-          state_user_(state_user), native_ready_(native_ready) {}
+          state_user_(state_user), native_ready_(native_ready), native_preflight_(native_preflight) {}
     void draw(psprecomp::GuestMemory &memory, const p3p3ds::ge::GeRegisters &regs,
               p3p3ds::ge::Prim prim, std::uint32_t count,
               std::uint32_t vertex_address, std::uint32_t index_address) override {
@@ -278,6 +279,7 @@ public:
         if(vertices_.empty()) return;
 #endif
 #endif
+        if(native_preflight_ && !native_preflight_(state_user_,regs)) { ++v5_stats.native_skipped; return; }
         PoeGeState state{};
         decode_psp_ge_hle_state(regs, state);
         PspGeHleTextureView texture{};
@@ -422,6 +424,7 @@ private:
     PspGeHleStateCallback state_callback_{};
     void *state_user_{};
     bool (*native_ready_)(void *){};
+    bool (*native_preflight_)(void *, const p3p3ds::ge::GeRegisters &){};
     std::vector<p3p3ds::ge::ScreenVertex> vertices_;
     PspGeHleTextureCache texture_cache_;
 };
@@ -514,14 +517,15 @@ void decode_psp_ge_hle_state(const p3p3ds::ge::GeRegisters &g, PoeGeState &s) {
 void install_psp_ge_hle_renderer(p3p3ds::KernelState &kernel,
     PoeGePipelineTriangleFn sink, void *sink_user,
     PspGeHleStateCallback state_callback, void *state_user,
-    p3p3ds::ge::WorkerHooks worker_hooks, bool (*native_ready)(void *)) {
+    p3p3ds::ge::WorkerHooks worker_hooks, bool (*native_ready)(void *),
+    bool (*native_preflight)(void *, const p3p3ds::ge::GeRegisters &)) {
     v5_stats={};
     // A null native triangle sink intentionally selects the bounded
     // software GE path. It still renders every original draw into EDRAM.
     if (!sink) hle_checkpoint("hle-ge-software-scanout", "Using guest VRAM software GE output without duplicate native geometry.");
     hle_checkpoint("hle-ge-renderer-cpu-constructing", "Constructing PSP GE CPU renderer.");
     auto cpu_renderer=std::make_unique<PspGeHleRenderer>(
-        sink, sink_user, state_callback, state_user, native_ready);
+        sink, sink_user, state_callback, state_user, native_ready, native_preflight);
     hle_checkpoint("hle-ge-renderer-cpu-constructed", "PSP GE CPU renderer constructed.");
     // The worker only executes the CPU GE backend. Ben10's sink now records
     // immutable draw batches; all Citro3D calls happen on the main thread.

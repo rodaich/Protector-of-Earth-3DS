@@ -65,6 +65,22 @@ void psp_ge_c3d_triangle_sink(void *user,const PoeGePipelineVertex *a,const PoeG
     ++context->triangles_emitted;
     context->vertices_submitted+=3u;
 }
+#if defined(PSP_GE_V28) && defined(PSP_V25_SYNC)
+bool psp_ge_c3d_preflight(void *user,const p3p3ds::ge::GeRegisters &regs) {
+    auto &c=*static_cast<PspGeC3DStartupContext *>(user);
+    if(!c.v28_preflight || !c.v25_sync.enabled) return true;
+    const auto color=0x04000000u|((regs.reg[0x9C]&0xFFFFF0u)|(((regs.reg[0x9D]>>16)&0xffu)<<24));
+    // Only reject a second, incompatible target after a real first target
+    // was observed. The original callback still performs observation.
+    if(c.v25_sync.would_mix({color,regs.reg[0x9D]&0x7FCu,regs.reg[0xD2]&3u})) {
+        c.v25_sync.observe({color,regs.reg[0x9D]&0x7FCu,regs.reg[0xD2]&3u});
+        ++c.v28_preflight_rejects;
+        fall_back_to_guest_scanout(c);
+        return false;
+    }
+    return true;
+}
+#endif
 static bool same_render_state(const PoeGeState &,const PoeGeState &);
 void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &,
     const p3p3ds::ge::GeRegisters &regs, const PoeGeState &state,

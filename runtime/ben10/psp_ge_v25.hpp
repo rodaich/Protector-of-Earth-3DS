@@ -25,6 +25,7 @@ struct SelectiveSync {
     std::uint64_t adaptive_probes{};
 #endif
     std::uint64_t mismatches{}, mixed_targets{}, suppressed_draws{}, cooldown_frames{}, native_matches{};
+    bool would_mix(Target t) const noexcept { return enabled && seen && !target.matches(t); }
     bool observe(Target t) noexcept {
         if(!enabled) return true;
         if(!seen){target=t;seen=true;return true;}

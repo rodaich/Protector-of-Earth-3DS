@@ -6,7 +6,8 @@ namespace ben10 {
 void register_psp_hle_modules(psprecomp::Runtime &runtime,p3p3ds::KernelState &kernel,
     PoeGePipelineTriangleFn triangle_sink,void *triangle_user,
     PspGeHleStateCallback state_callback,void *state_user,
-    p3p3ds::ge::WorkerHooks ge_worker_hooks = {}, bool (*native_ready)(void *) = nullptr);
+    p3p3ds::ge::WorkerHooks ge_worker_hooks = {}, bool (*native_ready)(void *) = nullptr,
+    bool (*native_preflight)(void *, const p3p3ds::ge::GeRegisters &) = nullptr);
 // Call after C3D_Init and poe_ge_c3d_init, during game-runtime HLE startup.
 // Installs poe_ge_c3d_emit_triangle and automatic guest texture/state binding.
 void psp_ge_c3d_triangle_sink(void *user,const PoeGePipelineVertex *a,const PoeGePipelineVertex *b,const PoeGePipelineVertex *c);
@@ -26,6 +27,9 @@ inline bool register_psp_hle_modules_citro3d(psprecomp::Runtime &runtime,
             return true;
 #endif
         }
+#if defined(PSP_GE_V28) && defined(PSP_V25_SYNC)
+        , &psp_ge_c3d_preflight
+#endif
 #endif
         );
     return true;

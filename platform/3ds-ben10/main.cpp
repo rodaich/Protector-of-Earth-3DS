@@ -16,6 +16,9 @@
 #ifdef PSP_GE_V27
 #include "psp_raster_v27.hpp"
 #endif
+#ifdef PSP_GE_V28
+#include "psp_progress_v28.hpp"
+#endif
 #ifdef PSP_GE_V26
 #include "psp_texture_v26.hpp"
 #endif
@@ -1199,18 +1202,39 @@ int main() {
         write_boot_report("ge-v25-profile",ge_context.v25_sync.enabled?"Selective color-target checks and bounded native cooldown.":"V24 graphics control.");
 #endif
 #ifdef PSP_GE_V27
+#ifdef PSP_GE_V28
+        ben10::v27::fast_fragments=false;
+        if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v28-fast-fragments.flag","rb")){
+            std::fclose(flag);ben10::v27::fast_fragments=true;
+        }
+#endif
         if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v27-reference.flag","rb")){
             std::fclose(flag);ben10::v27::fast_fragments=false;
         }
 #ifdef PSP_V25_SYNC
         ge_context.v25_sync.adaptive=ben10::v27::fast_fragments;
+#ifdef PSP_GE_V28
+        ge_context.v25_sync.adaptive=false;
+        if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v28-adaptive.flag","rb")){
+            std::fclose(flag);ge_context.v25_sync.adaptive=true;
+        }
+        if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v28-reference.flag","rb")){
+            std::fclose(flag);ge_context.v28_preflight=false;
+            ge_context.v25_sync.adaptive=false;ben10::v27::fast_fragments=false;
+        }
+        write_boot_report("ge-v28-profile",ge_context.v28_preflight?"Early mixed-target rejection; V26 compatibility defaults.":"V28 reference: early preflight disabled.");
+#endif
 #endif
         write_boot_report("ge-v27-profile",ben10::v27::fast_fragments?"Adaptive native retry, early alpha, conditional depth.":"V25 raster and fixed retry control.");
 #endif
 #ifdef PSP_V26_TEXTURE_CACHE
 #ifdef PSP_GE_V27
         // V26 did not improve the measured gameplay window. Keep it opt-in.
+#ifdef PSP_GE_V28
+        ben10::v26::textures.enabled=true;
+#else
         ben10::v26::textures.enabled=false;
+#endif
         if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v26-textures.flag","rb")){
             std::fclose(flag);ben10::v26::textures.enabled=true;
         }
@@ -1295,6 +1319,12 @@ int main() {
             "Legacy host VBlank waits enabled; timed callback stages enabled." :
             "Skip redundant host VBlank wait only after a late successful PICA200 frame; timed callback stages enabled.");
 #endif
+#if defined(PSP_GE_V28) && defined(PSP_GENERIC_ISO_LAUNCHER)
+        ben10::v28::Progress progress28;
+        if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v28-stall-diagnostics.flag","rb")){
+            std::fclose(flag);progress28.enabled=true;
+        }
+#endif
         kernel.display().on_vblank = [&](const p3p3ds::hle::DisplayFramebufInfo &info) {
 #ifdef PSP_GENERIC_ISO_LAUNCHER
             const auto callback_begin=svcGetSystemTick();
@@ -1311,6 +1341,25 @@ int main() {
             const auto presentation=presenter.present(ge_context,target,runtime.memory(),info,kGeOutputClearColor);
 #ifdef PSP_GENERIC_ISO_LAUNCHER
             perf_present_ticks+=svcGetSystemTick()-ge_end;
+#ifdef PSP_GE_V28
+            if(progress28.enabled) {
+                const auto draws=kernel.ge().renderer().stats().prims;
+#ifdef PSP_ISO_CACHE
+                const auto reads=iso->cache_stats().disk_reads;
+#else
+                const std::uint64_t reads=0;
+#endif
+                if(progress28.note(guest_vblanks,presenter.gpu_frames+presenter.scanout_frames,draws,reads)) {
+                    char report[384];
+                    std::snprintf(report,sizeof(report),"vblanks=%llu unchanged=%llu pc=%08lX ra=%08lX display=%08lX draws=%llu disk_reads=%llu instructions=%llu",
+                        (unsigned long long)guest_vblanks,(unsigned long long)progress28.unchanged,
+                        (unsigned long)runtime.cpu().pc,(unsigned long)runtime.cpu().gpr[31],
+                        (unsigned long)info.topaddr,(unsigned long long)draws,(unsigned long long)reads,
+                        (unsigned long long)interpreter.executed());
+                    write_boot_report("v28-no-progress",report);
+                }
+            }
+#endif
 #endif
             const std::uint64_t now_ms=osGetTime();
             if(now_ms>=previous_vblank_ms) ge_context.performance.record_frame_interval(static_cast<double>(now_ms-previous_vblank_ms));
@@ -1586,6 +1635,11 @@ int main() {
             " retry_probes="+std::to_string(sync.adaptive_probes)+
             " peak_cooldown="+std::to_string(sync.peak_cooldown);
         write_boot_report("performance-v27-summary",report27.c_str(),&ge_context);
+#ifdef PSP_GE_V28
+        const auto report28=std::string("preflight=")+std::to_string(ge_context.v28_preflight)+
+            " rejected_before_texture="+std::to_string(ge_context.v28_preflight_rejects);
+        write_boot_report("performance-v28-summary",report28.c_str(),&ge_context);
+#endif
 #endif
 #endif
 #endif

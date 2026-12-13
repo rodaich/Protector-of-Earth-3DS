@@ -37,6 +37,10 @@ struct PspGeC3DStartupContext {
     bool software_scanout_pending{};
 #ifdef PSP_V25_SYNC
     v25::SelectiveSync v25_sync;
+#ifdef PSP_GE_V28
+    bool v28_preflight=true;
+    std::uint64_t v28_preflight_rejects{};
+#endif
 #endif
     std::size_t queued_gpu_vertices{}, queued_gpu_texture_bytes{};
 #ifdef PSP_GE_V20
@@ -67,6 +71,7 @@ struct PspGeC3DStartupContext {
     std::uint16_t min_near_z{0xFFFFu},max_far_z{};
     bool has_scissor_sample{},has_depth_sample{};
 };
+bool psp_ge_c3d_preflight(void *user, const p3p3ds::ge::GeRegisters &regs);
 void psp_ge_c3d_present_prepared_batches(PspGeC3DStartupContext &context);
 void psp_ge_c3d_hle_state_callback(void *user, psprecomp::GuestMemory &memory,
     const p3p3ds::ge::GeRegisters &registers, const PoeGeState &state,

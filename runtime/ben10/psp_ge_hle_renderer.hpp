@@ -19,5 +19,6 @@ void decode_psp_ge_hle_state(const p3p3ds::ge::GeRegisters &registers, PoeGeStat
 void install_psp_ge_hle_renderer(p3p3ds::KernelState &kernel,
     PoeGePipelineTriangleFn triangle_sink, void *triangle_user,
     PspGeHleStateCallback state_callback = nullptr, void *state_user = nullptr,
-    p3p3ds::ge::WorkerHooks worker_hooks = {}, bool (*native_ready)(void *) = nullptr);
+    p3p3ds::ge::WorkerHooks worker_hooks = {}, bool (*native_ready)(void *) = nullptr,
+    bool (*native_preflight)(void *, const p3p3ds::ge::GeRegisters &) = nullptr);
 }
