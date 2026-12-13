@@ -1,4 +1,4 @@
-name: PSP Recomp Builder V25 runtime and offline preparation
+name: PSP Recomp Builder V26 runtime and offline preparation
 on:
   push:
     branches: [performance/psp-recomp-windows-nodocker]
@@ -42,13 +42,13 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
           $src = (Resolve-Path 'tools\windows-builder\Program.cs').Path
-          $out = Join-Path (Resolve-Path dist).Path 'PSPRecompBuilder-NoDocker-v25.exe'
+          $out = Join-Path (Resolve-Path dist).Path 'PSPRecompBuilder-NoDocker-v26.exe'
           & $csc /nologo /target:winexe /platform:x64 /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$out" $src
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-FileHash dist/PSPRecompBuilder-NoDocker-v25.exe -Algorithm SHA256 | Format-List | Out-File dist/SHA256.txt
+          Get-FileHash dist/PSPRecompBuilder-NoDocker-v26.exe -Algorithm SHA256 | Format-List | Out-File dist/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: PSPRecompBuilder-NoDocker-v25
+          name: PSPRecompBuilder-NoDocker-v26
           path: dist/
           if-no-files-found: error
   host-regression:

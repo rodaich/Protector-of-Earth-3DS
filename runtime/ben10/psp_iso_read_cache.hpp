@@ -23,8 +23,11 @@ public:
     struct Stats {
         std::uint64_t hits{}, misses{}, disk_reads{}, disk_bytes{},
                       requested_bytes{}, bypass_reads{}, allocated_bytes{},
-                      planned_requests{}, planned_bytes{}, planned_seed_blocks{};
+                      planned_requests{}, planned_bytes{}, planned_seed_blocks{}, v26_large_hits{},v26_large_bytes{};
     };
+#ifdef PSP_GE_V26
+    inline static bool reuse_large_reads=true;
+#endif
     Stats stats() const noexcept { return stats_; }
 #ifdef PSP_ISO_PLAN_V6
     static constexpr std::size_t max_plan = 16;
@@ -46,6 +49,35 @@ public:
         if (!length || offset >= image_size) return 0;
         length = static_cast<std::size_t>(std::min<std::uint64_t>(length, image_size-offset));
         stats_.requested_bytes += length;
+#ifdef PSP_GE_V26
+        // A hot streaming request can be served as one logical read without
+        // touching SD. Never split a cold large read into extra disk seeks.
+        if(reuse_large_reads && length>=2*block_size && length<=16*block_size) {
+            const auto first=offset/block_size,last=(offset+length-1)/block_size;
+            bool all=true;
+            for(auto block=first;block<=last;++block) {
+                bool found=false;
+                for(auto &slot:slots_[block%sets]) if(slot.valid&&slot.block==block) {found=true;break;}
+                if(!found){all=false;break;}
+            }
+            if(all) {
+                auto *out=static_cast<std::uint8_t*>(destination);
+                std::size_t done=0;
+                while(done<length) {
+                    const auto pos=offset+done,block=pos/block_size;
+                    const auto from=static_cast<std::size_t>(pos%block_size);
+                    const auto n=std::min(length-done,block_size-from);
+                    for(auto &slot:slots_[block%sets]) if(slot.valid&&slot.block==block) {
+                        std::memcpy(out+done,slot.bytes.get()+from,n);
+                        slot.age=++age_;++stats_.hits;break;
+                    }
+                    done+=n;
+                }
+                ++stats_.v26_large_hits;stats_.v26_large_bytes+=length;
+                return length;
+            }
+        }
+#endif
         auto disk = [&](std::uint64_t pos, void *out, std::size_t n) {
             ++stats_.disk_reads;
             const auto got = reader(pos,out,n);

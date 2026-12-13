@@ -13,6 +13,9 @@
 #include "psp_display_presenter.hpp"
 #include "psp_media_v15.hpp"
 #include "psp_runtime_v21.hpp"
+#ifdef PSP_GE_V26
+#include "psp_texture_v26.hpp"
+#endif
 #ifdef PSP_GE_V25
 #include "psp_save_v25.hpp"
 #endif
@@ -1192,6 +1195,12 @@ int main() {
         }
         write_boot_report("ge-v25-profile",ge_context.v25_sync.enabled?"Selective color-target checks and bounded native cooldown.":"V24 graphics control.");
 #endif
+#ifdef PSP_V26_TEXTURE_CACHE
+        if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v26-legacy-textures.flag","rb")){
+            std::fclose(flag);ben10::v26::textures.enabled=false;
+        }
+        write_boot_report("ge-v26-profile",ben10::v26::textures.enabled?"Exact cross-draw decoded texture cache.":"V25 texture reference.");
+#endif
         write_boot_report("hle-registration-starting", "Registering PSP HLE modules and GE-to-PICA200 renderer.", &ge_context);
 #if defined(PSP_GENERIC_ISO_LAUNCHER) && !defined(PSP_GENERIC_AOT_PICA200)
         // Keep actual PSP GE rasterization and scan out its display buffer.
@@ -1403,6 +1412,11 @@ int main() {
                     " sprite_shades_avoided="+std::to_string(ge_stats.v23_sprite_shades_avoided);
 #endif
 #endif
+#ifdef PSP_V26_TEXTURE_CACHE
+                const auto &t=ben10::v26::textures.stats;
+                detail+=" v26_texture_draws="+std::to_string(t.draws)+" v26_texture_hits="+std::to_string(t.hits)+
+                    " v26_texture_decoded="+std::to_string(t.decoded)+" v26_texture_reused="+std::to_string(t.reused_draws);
+#endif
                 perf_last_ms=perf_now;perf_last_vblank=guest_vblanks;perf_last_presented=presented;
                 perf_guest_ticks=perf_ge_ticks=perf_present_ticks=perf_wait_ticks=0;
                 perf_wait_skipped=perf_samples=0;
@@ -1424,6 +1438,10 @@ int main() {
                     " iso_requested_bytes=" + std::to_string(cache.requested_bytes) +
                     " iso_cache_allocated=" + std::to_string(cache.allocated_bytes) +
                     " iso_bypass_reads=" + std::to_string(cache.bypass_reads);
+#ifdef PSP_GE_V26
+                detail += " iso_v26_large_hits="+std::to_string(cache.v26_large_hits)+
+                    " iso_v26_large_bytes="+std::to_string(cache.v26_large_bytes);
+#endif
 #endif
 #ifdef PSP_GE_V25
                 const auto &save=ben10::v25::saves;
@@ -1545,6 +1563,14 @@ int main() {
             " gpu_fences_avoided="+std::to_string(presenter.gpu_fences_avoided);
         write_boot_report("performance-v25-summary",sync_summary.c_str(),&ge_context);
 #endif
+#endif
+#ifdef PSP_V26_TEXTURE_CACHE
+        const auto &t26=ben10::v26::textures.stats;
+        const auto report26=std::string("draws=")+std::to_string(t26.draws)+
+            " reused_draws="+std::to_string(t26.reused_draws)+
+            " decoded="+std::to_string(t26.decoded)+" hits="+std::to_string(t26.hits)+
+            " rejected="+std::to_string(t26.rejected)+" snapshot_bytes="+std::to_string(t26.snapshot_bytes);
+        write_boot_report("performance-v26-summary",report26.c_str(),&ge_context);
 #endif
         const auto reasons=std::string("vertices=")+std::to_string(ge_context.fallback_vertices)+
           " batches="+std::to_string(ge_context.fallback_batches)+
