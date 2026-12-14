@@ -1800,6 +1800,17 @@ int main() {
                 " fill_ticks="+std::to_string(s.fill_ticks);
             write_boot_report("v34-geometry-summary",v34.c_str());
 #endif
+#ifdef PSP_GE_V35
+            const auto geom=gpu30->geometry_resident_stats();
+            const auto v35=std::string("hits=")+std::to_string(geom.hits)+
+                " misses="+std::to_string(geom.misses)+
+                " blocked="+std::to_string(geom.blocked)+
+                " bypasses="+std::to_string(geom.bypasses)+
+                " bytes_reused="+std::to_string(geom.bytes_reused)+
+                " bytes_written="+std::to_string(geom.writes)+
+                " transient_vertex_bytes="+std::to_string(gpu30->transient_vertex_arena_bytes());
+            write_boot_report("v35-resident-geometry-summary",v35.c_str());
+#endif
 #ifdef PSP_GE_V32
             gpu30->finish_native_capture();
             const auto &n=gpu30->native_texture_stats();
