@@ -16,7 +16,7 @@ import sys
 import traceback
 import tempfile
 import time
-from psp_incremental import file_hash, write_changed, generate_cached, resources_valid, record_resources
+from psp_incremental import file_hash, write_changed, generate_cached, resources_valid, record_resources, read_marker, marker
 from psp_iso_plan import build_plan, write_header, trace_candidates
 from psp_resource_pack import build_pack, pack_metadata_plan
 from psp_aot_profile import prepare as prepare_hot_units
@@ -284,7 +284,7 @@ def main():
         arm = work / ("arm-" + build_variant)
     if args.build_mode=="clean" and arm.exists(): shutil.rmtree(arm)
     arm_start=time.monotonic()
-    run_arm("-S", ROOT / "platform/3ds-ben10", "-B", arm,
+    configure_args=("-S", ROOT / "platform/3ds-ben10", "-B", arm,
         "-DCMAKE_TOOLCHAIN_FILE=" + str(toolchain), "-DCMAKE_BUILD_TYPE=Release",
         "-DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON", "-DPSP_GENERIC_AOT=ON",
         "-DPSP_GENERIC_AOT_PICA200=" + ("OFF" if args.software_ge else "ON"),
@@ -336,6 +336,14 @@ def main():
         "-DBEN10_AOT_DIR=" + str(generated), "-DBEN10_EXPECTED_BOOT_SHA256=" + digest,
         "-DBEN10_LOAD_BASE=" + BASE,
         "-DPSP_FFMPEG_PREFIX=" + (str(args.ffmpeg_prefix.resolve(strict=True)) if args.ffmpeg_prefix else ""))
+    config_marker=arm/"pspr-config.json"
+    configure_key=[str(x) for x in configure_args]
+    if (arm/"CMakeCache.txt").is_file() and read_marker(config_marker).get("args")==configure_key:
+        print("ARM CMake configuration cache HIT; Ninja checks source dependencies.",flush=True)
+    else:
+        config_marker.unlink(missing_ok=True)
+        run_arm(*configure_args)
+        marker(config_marker,{"args":configure_key})
     run_arm("--build", arm, "--target", "psp_iso_launcher_3dsx", "--parallel", args.jobs)
     print(f"ARM compile/link: {time.monotonic()-arm_start:.1f}s; total: {time.monotonic()-started:.1f}s",flush=True)
     executable = arm / "psp-iso-launcher.3dsx"
