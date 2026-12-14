@@ -962,9 +962,16 @@ int main() {
         write_boot_report("iso-found", iso_path.c_str());
         std::shared_ptr<p3p3ds::vfs::IsoFileSystem> iso;
         std::shared_ptr<p3p3ds::vfs::FileSystem> disc;
+#ifdef PSP_GE_V39
+        std::shared_ptr<ben10::v30::LooseDisc> loose39;
+#endif
 #ifdef PSP_GE_V30
         if(std::filesystem::is_directory(iso_path)) {
-            disc=std::make_shared<ben10::v30::LooseDisc>(iso_path);
+            auto loose=std::make_shared<ben10::v30::LooseDisc>(iso_path);
+            disc=loose;
+#ifdef PSP_GE_V39
+            loose39=std::move(loose);
+#endif
             write_boot_report("v30-resources","Loose immutable PSP resource directory; precomputed index, no directory scans.");
         } else
 #endif
@@ -1049,6 +1056,12 @@ int main() {
         write_boot_report("ndsp-init-start", "Initializing native DSP audio output.");
         const bool audio_ready = audio_output.initialize();
         write_boot_report("ndsp-init-complete", audio_ready ? "DSP ready" : "DSP unavailable; continuing silently");
+#if defined(PSP_GE_V39) && defined(PSP_GENERIC_ISO_LAUNCHER)
+        bool prefetch_enabled=direct_gpu && BEN10_GE_WORKER_MODE==0;
+        if(FILE* flag=std::fopen(PSP_REPORT_ROOT "/v39-prefetch-reference.flag","rb")){std::fclose(flag);prefetch_enabled=false;}
+        const bool prefetch_started=prefetch_enabled && loose39 && loose39->enable_prefetch();
+        write_boot_report("v39-prefetch",prefetch_started?"Core 2 immutable read-ahead worker started.":"Direct SD read fallback; no competing GPU worker.");
+#endif
         std::printf("[BOOT] NDSP returned. Loading guest image...\n");
         if (audio_ready) {
             kernel.audio().set_sink([&audio_output](unsigned channel, std::uint64_t start_us,
@@ -1360,6 +1373,22 @@ int main() {
                 std::fclose(flag); snapshot_budget=0;
             }
             gpu30->set_texture_identity_budget(static_cast<std::size_t>(snapshot_budget));
+#ifdef PSP_GE_V39
+            // Share V36's existing ordinary-heap budget with the geometry
+            // bank rather than stacking both caches. Preserve the 8 MiB reserve.
+            const auto budget39=std::min<std::uint64_t>(2ull<<20,snapshot_budget);
+            bool geometry_enabled=true;
+            if(FILE* flag=std::fopen(PSP_REPORT_ROOT "/v39-geometry-reference.flag","rb")){std::fclose(flag);geometry_enabled=false;}
+            if(geometry_enabled && gpu30->load_native_geometry(PSP_REPORT_ROOT "/native-geometry.bin",runtime_boot_sha256,static_cast<std::size_t>(budget39))){
+                gpu30->set_texture_identity_budget(static_cast<std::size_t>(snapshot_budget-gpu30->native_geometry_stats().resident_bytes));
+                write_boot_report("v39-native-geometry","Exact local prepared model bank loaded; shares V36 cache budget.");
+            } else write_boot_report("v39-native-geometry","No valid bank or insufficient headroom; original vertex decoder retained.");
+            if(FILE* flag=std::fopen(PSP_REPORT_ROOT "/v39-capture.flag","rb")){
+                std::fclose(flag);
+                if(geometry_enabled && gpu30->capture_native_geometry(PSP_REPORT_ROOT "/native-geometry.raw",runtime_boot_sha256))
+                    write_boot_report("v39-geometry-capture","Private local geometry capture enabled.");
+            }
+#endif
 #endif
 #endif
             // Capture is explicit and local only; don't time capture as gameplay.
@@ -1841,6 +1870,19 @@ int main() {
                 " too_large="+std::to_string(large.too_large)+" raw_missing="+std::to_string(large.raw_missing)+
                 " bytes_reused="+std::to_string(large.bytes_reused)+" bytes_written="+std::to_string(large.bytes_written);
             write_boot_report("v38-medium-geometry-summary",v38.c_str());
+#ifdef PSP_GE_V39
+            gpu30->finish_geometry_capture();
+            const auto &bank39=gpu30->native_geometry_stats();
+            const auto &ranges39=gpu30->index_range_stats();
+            const auto v39=std::string("geometry_hits=")+std::to_string(bank39.hits)+
+                " geometry_misses="+std::to_string(bank39.misses)+" geometry_bytes="+std::to_string(bank39.bytes_reused)+
+                " geometry_entries="+std::to_string(bank39.entries)+" resident_bytes="+std::to_string(bank39.resident_bytes)+
+                " captured="+std::to_string(bank39.captured)+" capture_bytes="+std::to_string(bank39.capture_bytes)+
+                " index_hits="+std::to_string(ranges39.hits)+" index_misses="+std::to_string(ranges39.misses)+
+                " index_bypasses="+std::to_string(ranges39.bypasses)+" material_translations="+std::to_string(gpu30->material_translations())+
+                " material_reuses="+std::to_string(gpu30->material_reuses());
+            write_boot_report("v39-native-pipeline-summary",v39.c_str());
+#endif
 #endif
 #endif
 #endif
@@ -1868,6 +1910,17 @@ int main() {
 #endif
 #endif
             runtime.memory().vram_write_observer={};
+        }
+#endif
+#if defined(PSP_GE_V39) && defined(PSP_GENERIC_ISO_LAUNCHER)
+        if(loose39) {
+            const auto io39=loose39->prefetch_stats();
+            const auto io_detail=std::string("active=")+std::to_string(io39.active)+
+                " actual_core="+std::to_string(io39.actual_core)+" hits="+std::to_string(io39.hits)+
+                " bytes="+std::to_string(io39.bytes)+" requests="+std::to_string(io39.requests)+
+                " completed="+std::to_string(io39.completed)+" failed="+std::to_string(io39.failed)+
+                " busy="+std::to_string(io39.busy);
+            write_boot_report("v39-read-ahead-summary",io_detail.c_str());
         }
 #endif
         const std::string display_summary=

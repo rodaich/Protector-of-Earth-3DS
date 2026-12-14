@@ -80,10 +80,15 @@ def main():
     parser.add_argument("--recompiler", type=Path, help="Use an existing compatible PSPRecomp executable")
     parser.add_argument("--ffmpeg-prefix", type=Path, help="Optional locally built ARM11 static libavcodec prefix for real AVC video")
     parser.add_argument("--keep-transfer-records", action="store_true", help="V37 diagnostic control: retain generated transfer recording calls")
-    parser.add_argument("--revision", type=int, choices=range(7,39), default=7)
+    parser.add_argument("--revision", type=int, choices=range(7,40), default=7)
     parser.add_argument("--native-texture-capture", type=Path, help="V32 optional local raw GE capture; defaults to native-textures.raw beside ISO")
+    parser.add_argument("--native-geometry-capture", type=Path, help="V39 optional local prepared GE capture; defaults to native-geometry.raw beside ISO")
     parser.add_argument("--resource-pack", action="store_true", help="V30 compatibility: use a packed archive rather than loose resources")
     args = parser.parse_args()
+    if args.native_geometry_capture and args.revision < 39:
+        parser.error("--native-geometry-capture requires revision 39")
+    if args.revision >= 39 and args.ge_worker:
+        parser.error("V39 reserves core 2 for immutable resource read-ahead; use synchronous GPU")
     if args.native_texture_capture and args.revision < 32:
         parser.error("--native-texture-capture requires revision 32 or later")
     if args.offline_plan_v6 and not args.iso_cache:
@@ -169,6 +174,17 @@ def main():
         else:
             print("V32: no local texture capture; original decoder enabled. No native bank claimed.", flush=True)
             # An old output may remain in work; do not advertise it as part of a fresh build.
+    native_geometry = None
+    if args.revision >= 39:
+        from psp_native_geometry import build_geometry_pack
+        capture = args.native_geometry_capture or iso.with_name("native-geometry.raw")
+        if capture.is_file():
+            native_geometry = build_geometry_pack(capture, work / "native-geometry.bin", digest)
+            print("Offline native geometry bank:", native_geometry, flush=True)
+        elif args.native_geometry_capture:
+            parser.error("Explicit native geometry capture does not exist")
+        else:
+            print("V39: no local geometry capture; original vertex decoder enabled.", flush=True)
     plan_blocks, plan_source = [], "disabled"
     if args.offline_plan_v6:
         try:
@@ -233,6 +249,7 @@ def main():
         "-DBEN10_AOT_OPT=" + ("-O2 -fno-gcse -fno-schedule-insns -fno-schedule-insns2" if args.aot_opt == "speed" else "-Os -fno-gcse -fno-schedule-insns -fno-schedule-insns2"),
         "-DPSP_FAST_GRAPHICS=ON",
         "-DPSP_NATIVE_V19=" + ("ON" if args.revision >= 19 else "OFF"),
+        "-DPSP_GE_V39=" + ("ON" if args.revision >= 39 else "OFF"),
         "-DPSP_GE_V38=" + ("ON" if args.revision >= 38 else "OFF"),
         "-DPSP_GE_V36=" + ("ON" if args.revision >= 36 else "OFF"),
         "-DPSP_GE_V35=" + ("ON" if args.revision >= 35 else "OFF"),
@@ -275,9 +292,9 @@ def main():
                 "aot_translation_units": len(units), "aot_codegen": codegen_audit, "graphics": "software" if args.software_ge else "PICA200",
                 "ge_worker_requested": args.ge_worker, "iso_cache": args.iso_cache,
                 "iso_cache_mib": args.iso_cache_mib if args.iso_cache else 0,
-                "aot_opt": args.aot_opt, "resource_pack": resource.name if resource and not loose else None, "resource_directory": resource.name if loose else None, "performance_revision": args.revision, "hot_aot_units": hot_units, "raster_v7": args.raster_v7, "offline_plan_v6": args.offline_plan_v6,
+                "aot_opt": args.aot_opt, "resource_pack": resource.name if resource and not loose else None, "resource_directory": resource.name if loose else None, "performance_revision": args.revision, "hot_aot_units": hot_units, "scheduled_hot_units": hot_units[:4] if args.revision >= 39 else [], "raster_v7": args.raster_v7, "offline_plan_v6": args.offline_plan_v6,
                 "iso_plan_blocks": len(plan_blocks), "iso_plan_source": plan_source, "gpu_first_v5": args.gpu_first_v5,
-                "avc_decoder": bool(args.ffmpeg_prefix), "native_textures": native_textures,
+                "avc_decoder": bool(args.ffmpeg_prefix), "native_textures": native_textures, "native_geometry": native_geometry, "core2_read_ahead": args.revision >= 39 and loose,
                 "3dsx_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
                 "3dsx": output.name, "iso_sd_directory": "/3ds/psp-iso/"}
     output.with_suffix(".json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
@@ -285,6 +302,8 @@ def main():
     print("Copy resources/ and resources.index (no ISO required) to SD:/3ds/psp-iso/." if loose else "Copy resources.pak (no ISO required) to SD:/3ds/psp-iso/." if resource else "Copy the original ISO to SD:/3ds/psp-iso/.")
     if native_textures:
         print("Copy native-textures.bin to SD:/3ds/psp-iso/ (optional local cache).")
+    if native_geometry:
+        print("Copy native-geometry.bin to SD:/3ds/psp-iso/ (optional local cache).")
     print("Compilation is not a proof of game compatibility; validate on Azahar or hardware.")
 
 

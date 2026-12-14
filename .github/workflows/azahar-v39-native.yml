@@ -1,0 +1,366 @@
+name: V39 consolidated native pipeline - AOT and Azahar
+on:
+  push:
+    branches: [performance/native-pipeline-v39]
+    paths: ['.github/workflows/azahar-v39-native.yml', 'cmake/**', 'runtime/ben10/**', 'platform/3ds-ben10/**', 'tests/**', 'tools/**', 'profiles/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-builder:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile Windows GUI
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $src = (Resolve-Path 'tools\windows-builder\Program.cs').Path
+          $out = Join-Path (Resolve-Path dist).Path 'PSPRecompBuilder-NoDocker-v39.exe'
+          & $csc /nologo /target:winexe /platform:x64 /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$out" $src
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-FileHash dist/PSPRecompBuilder-NoDocker-v39.exe -Algorithm SHA256 | Format-List | Out-File dist/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PSPRecompBuilder-NoDocker-v39
+          path: dist/
+          if-no-files-found: error
+  native-compile:
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [39]
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: |
+          dkp-pacman -S --needed --noconfirm 3ds-dev
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined tests/psp_raster_v23_test.cpp -o /tmp/psp-v24 && /tmp/psp-v24
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined tests/psp_ge_v24_test.cpp -o /tmp/psp-hot && /tmp/psp-hot
+          python -m unittest discover -s tests -p 'test_psp*.py'
+          python3 tests/test_gpu_v31_patch.py
+          python3 tests/test_gpu_v32_patch.py
+          python3 tests/test_gpu_v33_patch.py
+          python3 tests/test_gpu_v34_patch.py
+          python3 tests/test_gpu_v35_patch.py
+          python3 tests/test_gpu_v36_patch.py
+          python3 tests/test_gpu_v38_patch.py
+          python3 tests/test_gpu_v39_patch.py
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread -fsanitize=undefined tests/psp_native_pipeline_v39_test.cpp -o /tmp/v39-pipeline
+          /tmp/v39-pipeline /tmp/v39-synthetic.raw /tmp/v39-synthetic.bin /tmp/v39-io
+          python3 tools/psp_native_geometry.py /tmp/v39-synthetic.raw /tmp/v39-synthetic.bin
+          /tmp/v39-pipeline - /tmp/v39-synthetic.bin /tmp/v39-io
+
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined tests/psp_gpu_geometry_v38_test.cpp -o /tmp/v38-geometry && /tmp/v38-geometry
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined tests/psp_texture_identity_v36_test.cpp -o /tmp/v36-identity && /tmp/v36-identity
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined tests/psp_gpu_geometry_v35_test.cpp -o /tmp/v35-geometry && /tmp/v35-geometry
+          python3 tests/test_psp_native_resident_v33.py
+          python3 tests/test_psp_native_textures.py
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -fsanitize=undefined tests/psp_ge_v25_test.cpp -o /tmp/psp-v25 && /tmp/psp-v25
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined tests/psp_texture_v26_test.cpp -o /tmp/v26-tex && /tmp/v26-tex
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -DPSP_ISO_PLAN_V6=1 -DPSP_CACHE_V11=1 -DPSP_GE_V26=1 tests/psp_cache_v11_test.cpp -o /tmp/v26-io && /tmp/v26-io
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined -DPSP_GE_V27=1 tests/psp_raster_v27_test.cpp -o /tmp/v27 && /tmp/v27
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined tests/psp_progress_v28_test.cpp -o /tmp/v28-progress && /tmp/v28-progress
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined tests/psp_texture_v29_test.cpp -o /tmp/v29-tex && /tmp/v29-tex
+          mkdir -p build/ffmpeg-source
+          curl -fL --retry 3 https://ffmpeg.org/releases/ffmpeg-7.1.2.tar.xz -o /tmp/ffmpeg-7.1.2.tar.xz
+          tar -xJf /tmp/ffmpeg-7.1.2.tar.xz --strip-components=1 -C build/ffmpeg-source
+          bash tools/build_psp_avcodec.sh build/ffmpeg-source build/arm11-avcodec 4
+          bash tools/verify_psp_avcodec.sh build/arm11-avcodec
+          # QA-only: enable the existing PICA200 path without guest AOT.
+          sed -i '/target_compile_definitions(psp_iso_launcher PRIVATE PSP_GENERIC_ISO_LAUNCHER=1)/a\  target_compile_definitions(psp_iso_launcher PRIVATE PSP_GENERIC_AOT_PICA200=1)' platform/3ds-ben10/CMakeLists.txt
+          revision_flag=OFF
+          if [ "${{ matrix.revision }}"  = 39 ]; then revision_flag=ON; fi
+          cmake -S platform/3ds-ben10 -B build/arm11 -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DCMAKE_BUILD_TYPE=Release -DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON -DPSP_ISO_CACHE=ON -DPSP_ISO_CACHE_MIB=4 -DPSP_GPU_FIRST_V5=ON -DPSP_ISO_PLAN_V6=ON -DPSP_RASTER_V7=ON -DPSP_RESOURCE_PACK_V8=OFF -DPSP_TEXTURE_V9=ON -DPSP_NATIVE_OPT_V10=ON -DPSP_CACHE_V11=ON -DPSP_VFPU_V13=ON -DPSP_GE_V14=ON -DPSP_MEDIA_V15=ON -DPSP_NATIVE_LTO_V16=ON -DPSP_GE_V18=ON -DPSP_NATIVE_V19=ON -DPSP_GE_V20=ON -DPSP_GE_V22=ON -DPSP_GE_V23=ON -DPSP_GE_V24=ON -DPSP_GE_V25=ON -DPSP_GE_V26=ON -DPSP_GE_V27="$revision_flag" -DPSP_GE_V28="$revision_flag" -DPSP_GE_V29="$revision_flag" -DPSP_GE_V30="$revision_flag" -DPSP_GE_V31="$revision_flag" -DPSP_GE_V32="$revision_flag" -DPSP_GE_V33="$revision_flag" -DPSP_GE_V39="$revision_flag" -DPSP_GE_V38="$revision_flag" -DPSP_GE_V36="$revision_flag" -DPSP_GE_V35="$revision_flag" -DPSP_GE_V34="$revision_flag" -DPSP_FFMPEG_PREFIX="$PWD/build/arm11-avcodec"
+          cmake --build build/arm11 --target psp_iso_launcher_3dsx --parallel 4
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v39-generic-iso-launcher-${{ matrix.revision }}
+          path: build/arm11/psp-iso-launcher.3dsx
+          if-no-files-found: error
+  azahar-iso:
+    needs: native-compile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 130
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: v39-aot-cold
+            revision: 39
+          - profile: v39-aot-warm
+            revision: 39
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Prepare existing Azahar and user-owned ISO
+        run: |
+          mkdir -p evidence input/parts input/extracted azahar-data/azahar-emu/sdmc/3ds/psp-iso
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1 mesa-utils libgl1-mesa-dri libegl1 libxkbcommon-x11-0 libxcb-cursor0 libopengl0 libjack-jackd2-0 libpulse0 libasound2t64 libpipewire-0.3-0t64 imagemagick p7zip-full xdotool tesseract-ocr python3-pil
+          curl -fL --retry 3 https://github.com/azahar-emu/azahar/releases/download/2127.1/azahar.AppImage -o azahar.AppImage
+          chmod +x azahar.AppImage
+          ./azahar.AppImage --appimage-extract >/dev/null
+          export BASE=https://raw.githubusercontent.com/rodaich/beniso/main
+          seq -f "%03g" 1 18 | xargs -P 4 -I '{}' bash -ec 'p="ULUS10307.7z.$1"; curl -fL --retry 6 --retry-all-errors --connect-timeout 20 --max-time 180 -o "input/parts/$p.tmp" "$BASE/$p"; test -s "input/parts/$p.tmp"; mv "input/parts/$p.tmp" "input/parts/$p"' _ '{}'
+          cat input/parts/ULUS10307.7z.* > input/owner.7z
+          7z x input/owner.7z -oinput/extracted -y >/dev/null
+          ISO="$(find input/extracted -type f -iname '*.iso' -print -quit)"
+          test -s "$ISO"
+          mv "$ISO" azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
+          chmod a-w azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
+          sha256sum azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso > evidence/iso-sha256.txt
+          grep -q "^033f0a4c98134191b7e531b123292039ea5ea7d4320783a1d544072ccf3b6567 " evidence/iso-sha256.txt
+          rm -rf input
+          touch azahar-data/azahar-emu/sdmc/3ds/psp-iso/report-live.flag
+          touch azahar-data/azahar-emu/sdmc/3ds/psp-iso/v28-stall-diagnostics.flag
+          # Replay is keyed to guest VBlanks, independent of host/guest execution speed.
+          cp tools/psp_qa_v26_success_input.txt azahar-data/azahar-emu/sdmc/3ds/psp-iso/input-replay.txt
+          # Azahar 2127.1 QtConfig::ReadMiscellaneousValues reads this setting.
+          # The runner's disposable config must not display an update dialog.
+          mkdir -p azahar-config/azahar-emu
+          printf '[Miscellaneous]\ncheck_for_update_on_start=false\ncheck_for_update_on_start\\default=false\n' > azahar-config/azahar-emu/qt-config.ini
+          if [ "${{ matrix.profile }}" = "v30-reference" ]; then
+            touch azahar-data/azahar-emu/sdmc/3ds/psp-iso/v30-reference.flag
+          fi
+          # Emulator HLE only, never included in hardware distributions.
+          # libctru needs the DSP component path to exist; HLE does not execute firmware.
+          dd if=/dev/zero of=azahar-data/azahar-emu/sdmc/3ds/dspfirm.cdc bs=4096 count=1 status=none
+      - name: Build AOT locally from owner-supplied ISO (no binary or resources uploaded)
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work devkitpro/devkitarm:latest bash -ec '
+            dkp-pacman -S --needed --noconfirm 3ds-dev
+            apt-get update
+            apt-get install -y python3 p7zip-full cmake g++ make curl xz-utils git
+            git config --global --add safe.directory /work
+            mkdir -p build/ffmpeg-source
+            curl -fL --retry 3 https://ffmpeg.org/releases/ffmpeg-7.1.2.tar.xz -o /tmp/ffmpeg.tar.xz
+            tar -xJf /tmp/ffmpeg.tar.xz --strip-components=1 -C build/ffmpeg-source
+            bash tools/build_psp_avcodec.sh build/ffmpeg-source build/arm11-avcodec 2
+            bash tools/verify_psp_avcodec.sh build/arm11-avcodec
+            python3 tools/build_psp_aot.py azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso --out build/qa-aot --jobs 2 --iso-cache --iso-cache-mib 4 --aot-opt speed --gpu-first-v5 --offline-plan-v6 --raster-v7 --revision 39 --ffmpeg-prefix build/arm11-avcodec
+            work=$(find build/qa-aot -name "psp-aot-*.3dsx" -type f -print -quit)
+            test -s "$work"
+            cp "$work" psp-iso-launcher.3dsx
+            cp "$(dirname "$work")/aot-codegen-summary.json" evidence/aot-codegen-summary.json
+            cp "${work%.3dsx}.json" evidence/v39-aot-profile.json
+            cp -r "$(dirname "$work")/resources" azahar-data/azahar-emu/sdmc/3ds/psp-iso/resources
+            cp "$(dirname "$work")/resources.index" azahar-data/azahar-emu/sdmc/3ds/psp-iso/resources.index
+            chmod a+r psp-iso-launcher.3dsx azahar-data/azahar-emu/sdmc/3ds/psp-iso/resources.index
+            chmod -R a+rX azahar-data/azahar-emu/sdmc/3ds/psp-iso/resources
+          '
+          # Verify the offline archive path, not a silent ISO fallback.
+          rm -f azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
+          test -d azahar-data/azahar-emu/sdmc/3ds/psp-iso/resources
+          touch azahar-data/azahar-emu/sdmc/3ds/psp-iso/hot-pc-profile.flag
+      - name: Prepare native bank from private local capture (warm run only)
+        if: matrix.profile == 'v39-aot-warm'
+        run: |
+          base=azahar-data/azahar-emu/sdmc/3ds/psp-iso
+          export XDG_DATA_HOME="$PWD/azahar-data" XDG_CONFIG_HOME="$PWD/azahar-config" LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb
+          touch "$base/v32-capture.flag" "$base/v39-capture.flag"
+          printf '4800\n' > "$base/v32-qa-stop-vblank.txt"
+          timeout --kill-after=5s 1250s xvfb-run -a -s '-screen 0 1280x800x24' bash <<'WARMUP'
+          set -eu
+          "$PWD/squashfs-root/AppRun" "$PWD/psp-iso-launcher.3dsx" > /tmp/v32-capture-console.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          base="$XDG_DATA_HOME/azahar-emu/sdmc/3ds/psp-iso"
+          for n in $(seq 1 1200); do
+            if grep -q '^stage=runtime-stopped$' "$base/boot-report.txt" 2>/dev/null; then break; fi
+            if grep -q '^stage=boot-error$' "$base/boot-report.txt" 2>/dev/null; then exit 1; fi
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 1
+          done
+          grep -q '^stage=runtime-stopped$' "$base/boot-report.txt"
+          WARMUP
+          python3 tools/psp_native_textures.py "$base/native-textures.raw" "$base/native-textures.bin" > evidence/native-bank-summary.txt
+          python3 tools/psp_native_geometry.py "$base/native-geometry.raw" "$base/native-geometry.bin" > evidence/native-geometry-summary.txt
+          # Only numerical counts go to CI artifacts. No raw or translated game assets.
+          rm -f "$base/native-textures.raw" "$base/native-geometry.raw" "$base/v39-capture.flag" "$base/v32-capture.flag" "$base/v32-qa-stop-vblank.txt"
+          sudo rm -rf "$base/ms0"
+          rm -f "$base/boot-report.txt" "$base/input-report.txt" "$base/media-report.txt"
+      - name: Execute locally compiled AOT (matched guest replay)
+        run: |
+          export QA_PROFILE="${{ matrix.profile }}"
+          printf '4800\n' > azahar-data/azahar-emu/sdmc/3ds/psp-iso/v32-qa-stop-vblank.txt
+          export XDG_DATA_HOME="$PWD/azahar-data" XDG_CONFIG_HOME="$PWD/azahar-config" LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb
+          timeout --kill-after=5s 1700s xvfb-run -a -s '-screen 0 1280x800x24' bash <<'AZAHAR'
+          set -eu
+          "$PWD/squashfs-root/AppRun" "$PWD/psp-iso-launcher.3dsx" > evidence/console.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          report="$XDG_DATA_HOME/azahar-emu/sdmc/3ds/psp-iso/boot-report.txt"
+          first_hud=0
+          hud_hits=0
+          capture_every=2
+          touch evidence/phase-markers.tsv
+          for n in $(seq 1 1400); do
+            if [ "$SECONDS" -gt 1550 ]; then break; fi
+            if [ "$first_hud" -gt 0 ] && [ $((SECONDS-first_hud)) -gt 180 ]; then break; fi
+            kill -0 "$pid" 2>/dev/null || break
+            if [ $((n % capture_every)) -eq 0 ]; then
+              timeout 5s import -window root "evidence/screen-$n.png" || true
+              if [ -f "$report" ]; then tail -n 2 "$report" | cut -c1-300; fi
+              if [ "$n" -ge "$capture_every" ]; then
+                win="$(xdotool search --onlyvisible --name 'Azahar' 2>/dev/null | tail -1 || true)"
+                if [ -n "$win" ]; then
+                  xdotool windowfocus "$win" || true
+                  # Detect title prompts and otherwise confirm, without repeatedly pausing the game.
+                  labels=""
+                  if [ -f "evidence/screen-$n.png" ]; then
+                    labels="$(convert "evidence/screen-$n.png" -crop 400x240+440+199 -resize 200% png:- | tesseract stdin stdout --psm 11 2>/dev/null || true)"
+                    printf '%s\n' "$labels" | tr '\n' ' ' | sed "s/^/capture=$n /" >> evidence/recognized-text.txt
+                    echo >> evidence/recognized-text.txt
+                  fi
+                  phase=unknown
+                  vb=$(grep '^detail=vblanks=' "$report" 2>/dev/null | tail -n1 | sed -E 's/^detail=vblanks=([0-9]+).*/\1/' || true)
+                  if printf '%s' "$labels" | grep -Eqi 'update .*azahar|would you like to download it'; then
+                    phase=qa-update-dialog
+                    # Do not interpret or qualify obscured screenshots.
+                    xdotool key Escape || true
+                  elif printf '%s' "$labels" | grep -Eqi 'saves automatically|flashing.*continue'; then
+                    phase=startup-warning
+                  elif printf '%s' "$labels" | grep -Eqi 'accessing memory stick|create.*(save|savedat|savedate)|new.savedat'; then
+                    phase=save
+                  elif printf '%s' "$labels" | grep -Eqi 'difficulty|new game|new genre|continue game|press.?start|press.*start'; then
+                    phase=menu
+                  fi
+                  if [ "$phase" != qa-update-dialog ] && [ "$phase" != startup-warning ] && [ -f "evidence/screen-$n.png" ] && /usr/bin/python3 tools/psp_qa_hud.py "evidence/screen-$n.png"; then
+                    hud_hits=$((hud_hits+1))
+                    phase=battle-candidate
+                    if [ "$first_hud" -eq 0 ] && [ "$hud_hits" -ge 2 ]; then
+                      first_hud=$SECONDS
+                      echo "$n" > evidence/hud-candidate.txt
+                    fi
+                  else
+                    hud_hits=0
+                  fi
+                  if [ -n "$vb" ]; then printf '%s\t%s\t%s\n' "$n" "$vb" "$phase" >> evidence/phase-markers.tsv; fi
+                  # The replay stops at guest VBlank 3063. If AOT timing altered
+                  # an early transition, recover using prompts only after that point.
+                  if [ -n "$vb" ] && [ "$vb" -gt 3100 ] && [ "$first_hud" -eq 0 ]; then
+                    if [ "$phase" = startup-warning ]; then
+                      xdotool keydown a; sleep 0.3; xdotool keyup a
+                    elif printf '%s' "$labels" | grep -Eqi 'create.*(save|savedat|savedate)|new.savedat'; then
+                      if /usr/bin/python3 tools/psp_qa_save_choice.py "evidence/screen-$n.png"; then
+                        xdotool key Up; sleep 0.3
+                      fi
+                      xdotool keydown a; sleep 0.3; xdotool keyup a
+                    elif printf '%s' "$labels" | grep -Eqi 'press.?start|press.*start'; then
+                      xdotool keydown m; sleep 0.3; xdotool keyup m
+                    elif [ "$phase" != save ] && [ "$phase" != qa-update-dialog ] && ! printf '%s' "$labels" | grep -Eqi 'loading|accessing'; then
+                      xdotool keydown a; sleep 0.3; xdotool keyup a
+                    fi
+                  fi
+                fi
+              fi
+            fi
+            if [ -f "$report" ] && grep -Eq '^stage=(boot-error|runtime-stopped)$' "$report"; then break; fi
+            sleep 1
+          done
+          timeout 5s import -window root evidence/final-screen.png || true
+          # Request clean guest shutdown so all counters are flushed if supported.
+          win="$(xdotool search --onlyvisible --name 'Azahar' 2>/dev/null | tail -1 || true)"
+          if [ -n "$win" ]; then
+            xdotool windowfocus "$win" || true
+            xdotool keydown m keydown n; sleep 3; xdotool keyup m keyup n
+          fi
+          if [ -f "$report" ]; then cp "$report" evidence/boot-report.txt; fi
+          AZAHAR
+      - name: Collect runtime reports and remove disc
+        if: always()
+        run: |
+          base=azahar-data/azahar-emu/sdmc/3ds/psp-iso
+          for f in boot-report.txt input-report.txt media-report.txt hot-pc-profile.txt; do
+            if test -f "$base/$f"; then cp "$base/$f" "evidence/$f"; fi
+          done
+          sudo rm -f "$base/native-textures.raw" "$base/native-textures.bin" "$base/native-geometry.raw" "$base/native-geometry.bin" "$base/v39-capture.flag" "$base/v32-capture.flag" "$base/v32-qa-stop-vblank.txt"
+          sudo rm -rf input build/qa-aot psp-iso-launcher.3dsx "$base/resources" "$base/resources.index" "$base/resources.pak" "$base/owner-supplied.iso" azahar-data/azahar-emu/sdmc/3ds/dspfirm.cdc
+          find azahar-data -name azahar_log.txt -exec cp {} evidence/azahar-log.txt \; || true
+          if test -f evidence/boot-report.txt; then grep -E '^stage=(runtime-starting|guest-vblank|boot-error|runtime-stopped)' evidence/boot-report.txt | sort | uniq -c; fi
+          if test -f evidence/phase-markers.tsv && test -f evidence/boot-report.txt; then python3 tools/psp_phase_report.py evidence/boot-report.txt evidence/phase-markers.tsv > evidence/phase-report.json; fi
+          test -f evidence/boot-report.txt
+          grep -q '^stage=runtime-starting' evidence/boot-report.txt
+          grep -q '^stage=guest-vblank' evidence/boot-report.txt
+          ! grep -q '^stage=boot-error' evidence/boot-report.txt
+          if [ "${{ matrix.profile }}" = "v39-aot-cold" ] || [ "${{ matrix.profile }}" = "v39-aot-warm" ]; then
+            grep -Eq '^aot_function_count=[1-9][0-9]*' evidence/boot-report.txt
+            grep -q 'AOT/HLE/GE initialized' evidence/boot-report.txt
+            grep -q '^stage=v30-resources' evidence/boot-report.txt
+            grep -q '^detail=instructions=0 interpreter_entries=0$' evidence/boot-report.txt
+          fi
+          if [ "${{ matrix.profile }}" != "v30-reference" ]; then
+            grep -q "^stage=v30-direct-gpu" evidence/boot-report.txt
+            grep -Eq "gpu_presents=[1-9][0-9]*" evidence/boot-report.txt
+          fi
+          grep -q '^stage=runtime-stopped' evidence/boot-report.txt
+          if [ "${{ matrix.profile }}" = "v39-aot-warm" ]; then
+            grep -A1 '^stage=v32-native-texture-summary' evidence/boot-report.txt | grep -Eq 'hits=[1-9][0-9]* .*bad_reads=0'
+          fi
+          grep -A1 '^stage=v30-direct-gpu-summary' evidence/boot-report.txt | grep -Eq 'texture_failures=0 '
+          # A successful V33 bank must never read more than its unique stored bytes.
+          python3 - <<'PYQA'
+          import ast, json, re
+          from pathlib import Path
+          report=Path("evidence/boot-report.txt").read_text()
+          def fields(stage):
+              detail=re.search(r"^stage="+stage+r"\ndetail=([^\n]+)",report,re.M).group(1)
+              return {k:int(v) for k,v in re.findall(r"(\w+)=(-?\d+)",detail)}
+          resident=fields("v33-resident-summary")
+          config=fields("v33-memory-profile")
+          result={"memory":config,"resident":resident,"gpu":fields("v30-direct-gpu-summary"),"geometry":fields("v34-geometry-summary"),"resident_geometry":fields("v35-resident-geometry-summary"),"texture_identity":fields("v36-texture-identity-summary")}
+          assert result["geometry"]["layout_cache_hits"]>0
+          ti=result["texture_identity"]
+          assert ti["resident_bytes"]<=ti["budget"]
+          assert ti["hashes"]>0
+          assert ti["front_hits"]>0
+          cg=json.loads(Path("evidence/aot-codegen-summary.json").read_text())
+          assert cg["transfer_recording_omitted"] and cg["transfer_record_calls"]==0
+          assert cg["translation_units"]>0 and cg["generated_cpp_bytes"]>0
+          result["aot_codegen"]=cg
+          result["medium_geometry"]=fields("v38-medium-geometry-summary")
+          result["native_pipeline"]=fields("v39-native-pipeline-summary")
+          result["read_ahead"]=fields("v39-read-ahead-summary")
+          manifest=json.loads(Path("evidence/v39-aot-profile.json").read_text())
+          result["hot_aot"]={k:manifest[k] for k in ("hot_aot_units","scheduled_hot_units","core2_read_ahead")}
+          assert len(result["hot_aot"]["scheduled_hot_units"])<=4
+          assert result["hot_aot"]["scheduled_hot_units"]==result["hot_aot"]["hot_aot_units"][:4]
+          assert result["native_pipeline"]["material_reuses"]>0
+          geom=Path("evidence/native-geometry-summary.txt")
+          if geom.exists():
+              result["native_bank"]=ast.literal_eval(geom.read_text())
+              assert result["native_pipeline"]["resident_bytes"]<=2*1024*1024
+              assert result["native_pipeline"]["geometry_entries"]==result["native_bank"]["entries"]
+              assert result["native_pipeline"]["geometry_hits"]>0
+          else:
+              assert result["native_pipeline"]["geometry_entries"]==0
+          assert result["read_ahead"]["completed"]<=result["read_ahead"]["requests"]
+
+          assert len(Path("evidence/hot-pc-profile.txt").read_text().splitlines())>2
+          summary=Path("evidence/native-bank-summary.txt")
+          if summary.exists():
+              bank=ast.literal_eval(summary.read_text())
+              assert resident["hits"]>0 and resident["bad_reads"]==0
+              assert resident["disk_bytes"]<=bank["bytes"]
+              assert resident["disk_reads"]<=bank["entries"]+1
+              assert resident["resident_bytes"]<=config["resident_capacity"]
+              result["bank"]=bank
+          else:
+              assert resident["disk_bytes"]==0
+          Path("evidence/v39-summary.json").write_text(json.dumps(result,indent=2))
+          PYQA
+          test -s evidence/hud-candidate.txt # candidate only; visual verification required
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v39-azahar-iso-evidence-${{ matrix.profile }}
+          path: evidence/
+          if-no-files-found: error
