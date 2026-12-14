@@ -1306,6 +1306,25 @@ int main() {
             ben10::register_psp_hle_modules(runtime,kernel,nullptr,nullptr,nullptr,nullptr,{});
             auto native=std::make_unique<p3p3ds::n3ds::GpuRenderer>();
             gpu30=native.get();
+#ifdef PSP_GE_V32
+            bool native_enabled=true;
+            if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v32-reference.flag","rb")){
+                std::fclose(flag);native_enabled=false;
+            }
+            if(native_enabled && gpu30->load_native_textures(PSP_REPORT_ROOT "/native-textures.bin")) {
+                const auto detail=std::string("entries=")+std::to_string(gpu30->native_texture_entries());
+                write_boot_report("v32-native-textures",detail.c_str());
+            } else {
+                write_boot_report("v32-native-textures",native_enabled?"No valid native bank; original decoder retained.":"Disabled for A/B comparison.");
+            }
+            // Capture is explicit and local only; don't time capture as gameplay.
+            if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v32-capture.flag","rb")){
+                std::fclose(flag);
+                if(gpu30->capture_native_textures(PSP_REPORT_ROOT "/native-textures.raw"))
+                    write_boot_report("v32-capture","Local texture capture enabled; quit cleanly before copying.");
+                else write_boot_report("v32-capture","Capture unavailable or previous raw file exists; preserve it.");
+            }
+#endif
             kernel.ge().set_renderer(std::move(native));
             runtime.memory().vram_write_observer=[gpu30](std::uint32_t address,std::size_t bytes) {
                 gpu30->note_cpu_write(address,bytes);
@@ -1388,6 +1407,15 @@ int main() {
 
 #ifdef PSP_GENERIC_ISO_LAUNCHER
         std::uint64_t guest_vblanks = 0;
+#ifdef PSP_GE_V32
+        // Optional reproducible guest-clock stop, only when a diagnostic file exists.
+        unsigned v32_stop_vblank=0;
+        if(FILE* f=std::fopen(PSP_REPORT_ROOT "/v32-qa-stop-vblank.txt","rb")){
+            unsigned limit=0;
+            if(std::fscanf(f,"%u",&limit)==1 && limit>=120 && limit<=20000) v32_stop_vblank=limit;
+            std::fclose(f);
+        }
+#endif
         std::uint32_t perf_last_video_frames=0;
         std::uint64_t perf_last_ms=osGetTime(), perf_last_vblank=0, perf_last_presented=0;
         constexpr std::uint64_t host_vblank_ticks=268111856ull/60u;
@@ -1611,9 +1639,32 @@ int main() {
                     " save_completed="+std::to_string(save.completed)+" save_mode="+std::to_string(save.mode)+
                     " save_update_us="+std::to_string(save.update_us)+" save_write_us="+std::to_string(save.write_us);
 #endif
+#ifdef PSP_GE_V32
+                if(gpu30){
+                    const auto &n=gpu30->native_texture_stats();
+                    const auto &g=gpu30->gpu_stats();
+                    detail+=" v32_native_hits="+std::to_string(n.hits)+
+                        " v32_native_misses="+std::to_string(n.misses)+
+                        " v32_native_bad_reads="+std::to_string(n.bad_reads)+
+                        " v32_native_capture_count="+std::to_string(n.captured)+
+                        " v32_native_read_ticks="+std::to_string(gpu30->native_texture_read_ticks())+
+                        " v32_gpu_draws="+std::to_string(g.draws)+
+                        " v32_gpu_model_draws="+std::to_string(g.model_draws)+
+                        " v32_gpu_fast_draws="+std::to_string(g.fast_draws)+
+                        " v32_gpu_upload_ticks="+std::to_string(g.upload_ticks)+
+                        " v32_gpu_vertex_ticks="+std::to_string(g.vertex_ticks)+
+                        " v32_gpu_wait_ticks="+std::to_string(g.wait_ticks);
+                }
+#endif
                 record_perf_report(std::move(detail));
 
             }
+#ifdef PSP_GE_V32
+            if(v32_stop_vblank && guest_vblanks>=v32_stop_vblank){
+                runtime.stop("V32 diagnostic guest-frame limit reached.");
+                throw psprecomp::FrontierHalt{};
+            }
+#endif
             // Exclude periodic SD report writes from the next guest-work sample.
             perf_last_callback_end=svcGetSystemTick();
 #else
@@ -1692,6 +1743,15 @@ int main() {
                 " arena_flushes="+std::to_string(s.arena_flushes)+
                 " targets="+std::to_string(s.targets);
             write_boot_report("v30-direct-gpu-summary",details.c_str());
+#ifdef PSP_GE_V32
+            gpu30->finish_native_capture();
+            const auto &n=gpu30->native_texture_stats();
+            const auto native_report=std::string("hits=")+std::to_string(n.hits)+
+                " misses="+std::to_string(n.misses)+" bad_reads="+std::to_string(n.bad_reads)+
+                " bytes="+std::to_string(n.bytes)+" read_ticks="+std::to_string(gpu30->native_texture_read_ticks())+
+                " captured="+std::to_string(n.captured)+" capture_bytes="+std::to_string(n.capture_bytes);
+            write_boot_report("v32-native-texture-summary",native_report.c_str());
+#endif
             runtime.memory().vram_write_observer={};
         }
 #endif
