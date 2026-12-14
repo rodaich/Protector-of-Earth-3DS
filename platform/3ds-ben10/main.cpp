@@ -1882,6 +1882,18 @@ int main() {
                 " index_bypasses="+std::to_string(ranges39.bypasses)+" material_translations="+std::to_string(gpu30->material_translations())+
                 " material_reuses="+std::to_string(gpu30->material_reuses());
             write_boot_report("v39-native-pipeline-summary",v39.c_str());
+#ifdef PSP_GE_V40
+            const auto v40=std::string("epoch_hits=")+std::to_string(id.epoch_hits)+
+                " epoch_checks="+std::to_string(id.epoch_checks)+
+                " epoch_bytes_avoided="+std::to_string(id.epoch_bytes_avoided)+
+                " epoch_audit_failures="+std::to_string(id.epoch_audit_failures)+
+                " extra_texture_front_hits="+std::to_string(gpu30->v40_texture_front_hits())+
+                " signature_joins="+std::to_string(gpu30->v40_signature_joins())+
+                " signature_builds="+std::to_string(gpu30->v40_signature_builds())+
+                " dispatch_hits="+std::to_string(runtime.v40_dispatch_hits())+
+                " dispatch_misses="+std::to_string(runtime.v40_dispatch_misses());
+            write_boot_report("v40-cpu-epoch-summary",v40.c_str());
+#endif
 #endif
 #endif
 #endif

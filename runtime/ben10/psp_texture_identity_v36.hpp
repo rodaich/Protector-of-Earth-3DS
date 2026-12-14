@@ -29,17 +29,20 @@ inline std::size_t texture_span(std::uint32_t w,std::uint32_t h,std::uint32_t st
 struct TextureStats {
     std::uint64_t hits{}, hashes{}, bypasses{}, bytes_compared{}, bytes_hashed{}, evictions{};
     std::size_t resident_bytes{}, budget{};
+    std::uint64_t epoch_hits{}, epoch_bytes_avoided{}, epoch_checks{}, epoch_audit_failures{};
 };
 class TextureIdentity {
     static constexpr std::size_t ways=4, slots=128;
     struct Entry {
         TextureKey key{};
         std::uint64_t hash{}, age{};
+        std::uint32_t generation{};
         std::size_t bytes{}, palette_bytes{};
         std::unique_ptr<std::uint8_t[]> raw;
     };
     std::array<Entry,slots> entries_{};
     std::uint64_t age_{};
+    bool epoch_disabled_{};
     TextureStats stat_{};
     static std::size_t bucket(const TextureKey& key) noexcept {
         std::uint32_t h=2166136261u;
@@ -59,7 +62,7 @@ public:
     const TextureStats& stats() const noexcept {return stat_;}
     template<class Hash>
     std::uint64_t get(const TextureKey& key,const std::uint8_t* raw,std::size_t size,
-                      const std::uint32_t* palette,std::size_t words,Hash&& compute) {
+                      const std::uint32_t* palette,std::size_t words,Hash&& compute,std::uint32_t generation=0) {
         if(!raw || !size || size>max_span || words>256 || (words&&!palette) ||
            size+words*4>stat_.budget) {
             ++stat_.bypasses; ++stat_.hashes; stat_.bytes_hashed+=size;
@@ -71,10 +74,22 @@ public:
         for(std::size_t i=base;i<base+ways;++i) {
             auto& e=entries_[i];
             if(e.raw && e.key==key && e.bytes==size && e.palette_bytes==pal_size) {
-                stat_.bytes_compared+=size+pal_size;
-                if((!words || std::memcmp(e.raw.get()+size,palette,pal_size)==0) &&
-                   std::memcmp(e.raw.get(),raw,size)==0) {
-                    e.age=++age_; ++stat_.hits; return e.hash;
+                stat_.bytes_compared+=pal_size;
+                if(!words || std::memcmp(e.raw.get()+size,palette,pal_size)==0) {
+                    const bool proof=!epoch_disabled_ && generation && e.generation==generation;
+                    // Sample exact comparisons as a runtime safety audit. If an
+                    // untracked write is ever observed, revoke all epoch reuse.
+                    bool same=false;
+                    if(proof && (++stat_.epoch_checks & 63u)!=0u) {
+                        same=true; ++stat_.epoch_hits; stat_.epoch_bytes_avoided+=size;
+                    } else {
+                        stat_.bytes_compared+=size;
+                        same=std::memcmp(e.raw.get(),raw,size)==0;
+                        if(proof && !same) {epoch_disabled_=true;++stat_.epoch_audit_failures;}
+                    }
+                    if(same) {
+                        e.generation=generation; e.age=++age_; ++stat_.hits; return e.hash;
+                    }
                 }
                 victim=&e; break;
             }
@@ -95,7 +110,7 @@ public:
         std::memcpy(copy.get(),raw,size);
         if(words) std::memcpy(copy.get()+size,palette,pal_size);
         victim->raw=std::move(copy); victim->key=key; victim->hash=hash;
-        victim->bytes=size; victim->palette_bytes=pal_size; victim->age=++age_;
+        victim->bytes=size; victim->palette_bytes=pal_size; victim->generation=generation; victim->age=++age_;
         stat_.resident_bytes+=needed;
         return hash;
     }
