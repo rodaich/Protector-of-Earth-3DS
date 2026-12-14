@@ -1616,7 +1616,13 @@ int main() {
             // guest interval. Keep pacing for fast intervals and preserve
             // the existing double-buffered presentation path.
             const auto wait_begin=svcGetSystemTick();
-            if (legacy_pacing || presentation!=ben10::PspPresentationResult::gpu ||
+            bool requires_refresh=presentation!=ben10::PspPresentationResult::gpu;
+#if defined(PSP_GE_V43) && defined(PSP_V42_FAST)
+            // A preserved frame has no new scanout buffer; waiting while
+            // already late only delays guest logic. CPU scanout still waits.
+            if(presentation==ben10::PspPresentationResult::preserved) requires_refresh=false;
+#endif
+            if (legacy_pacing || requires_refresh ||
                 wait_begin-perf_last_callback_end < host_vblank_ticks) {
                 gspWaitForVBlank();
                 perf_wait_ticks+=svcGetSystemTick()-wait_begin;
@@ -1859,6 +1865,10 @@ int main() {
                 " visible_height="+std::to_string(target_size==256?136:272)+
                 " output_width=400 output_height=240 simple_lighting="+std::to_string(gpu30->simple_lighting()?1:0);
             write_boot_report("v42-render-scale",scale_detail.c_str());
+#ifdef PSP_GE_V43
+            const auto v43=std::string("temporal=")+std::to_string(gpu30->v43_temporal())+" texture_skips="+std::to_string(gpu30->v43_texture_skips());
+            write_boot_report("v43-performance",v43.c_str());
+#endif
 #endif
 #ifdef PSP_GE_V34
             const auto v34=std::string("fast_draws=")+std::to_string(s.fast_draws)+

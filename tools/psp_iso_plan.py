@@ -80,8 +80,9 @@ def build_plan(iso, boot_sha, trace_path=None):
 def write_header(path, blocks, size):
     # This header contains no game bytes; the runtime reads its own ISO.
     values = ", ".join(str(b) + "ull" for b in blocks) or "0ull"
-    Path(path).write_text(
+    from psp_incremental import write_changed
+    write_changed(path,
         "#pragma once\n#include <cstddef>\n#include <cstdint>\n"
         f"inline constexpr std::uint64_t kIsoPlanSize={size}ull;\n"
         f"inline constexpr std::uint64_t kIsoPlanBlocks[]={{ {values} }};\n"
-        f"inline constexpr std::size_t kIsoPlanCount={len(blocks)}u;\n", encoding="ascii")
+        f"inline constexpr std::size_t kIsoPlanCount={len(blocks)}u;\n")

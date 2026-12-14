@@ -15,6 +15,8 @@ import subprocess
 import sys
 import traceback
 import tempfile
+import time
+from psp_incremental import file_hash, write_changed, generate_cached, resources_valid, record_resources
 from psp_iso_plan import build_plan, write_header, trace_candidates
 from psp_resource_pack import build_pack, pack_metadata_plan
 from psp_aot_profile import prepare as prepare_hot_units
@@ -84,14 +86,16 @@ def main():
     parser.add_argument("--v40-no-epochs", action="store_true", help="V40 A/B profile without RAM write epochs")
     parser.add_argument("--v41-epochs", action="store_true", help="Experimental V41 texture proof after const mapping audit")
     parser.add_argument("--v41-drop-degenerate", action="store_true", help="Experimental V41 exact degenerate triangles")
-    parser.add_argument("--revision", type=int, choices=range(7,43), default=7)
+    parser.add_argument("--revision", type=int, choices=range(7,44), default=7)
     parser.add_argument("--native-texture-capture", type=Path, help="V32 optional local raw GE capture; defaults to native-textures.raw beside ISO")
     parser.add_argument("--native-geometry-capture", type=Path, help="V39 optional local prepared GE capture; defaults to native-geometry.raw beside ISO")
     parser.add_argument("--resource-pack", action="store_true", help="V30 compatibility: use a packed archive rather than loose resources")
     parser.add_argument("--result-file", type=Path, help="Write exact new 3DSX path for Windows GUI")
     parser.add_argument("--v42-fast", action="store_true", help="V42 optional half-resolution and simplified textured model lighting")
+    parser.add_argument("--build-mode", choices=("auto","3dsx-only","clean"), default="auto")
     args = parser.parse_args()
-    if args.v42_fast and args.revision!=42: parser.error("--v42-fast requires revision 42")
+    started=time.monotonic()
+    if args.v42_fast and args.revision not in (42,43): parser.error("--v42-fast requires revision 42 or 43")
     if args.native_geometry_capture and args.revision < 39:
         parser.error("--native-geometry-capture requires revision 39")
     if args.v40_no_epochs and args.revision != 40:
@@ -131,10 +135,11 @@ def main():
     commit=source_revision(ROOT)
     version="V41.2" if args.revision==41 else f"V{args.revision}"
     print(f"Game: {title} | build: {version} | source: {commit}",flush=True)
-    work = out / digest
+    iso_digest=file_hash(iso)
+    work = out / (digest if args.revision<43 else digest+"-"+iso_digest[:12])
     work.mkdir(exist_ok=True)
     elf = work / "boot.elf"
-    elf.write_bytes(data)
+    write_changed(elf,data)
     del data
     if args.recompiler:
         recompiler = args.recompiler.resolve(strict=True)
@@ -147,12 +152,12 @@ def main():
             "psp_recomp", "--parallel", args.jobs)
         recompiler = find_recompiler(host)
     generated = work / "generated"
-    # Prevent source files from a previous translation being silently linked.
-    if generated.exists():
-        shutil.rmtree(generated)
-    generated.mkdir()
     production_options = codegen_options(args.revision, args.keep_transfer_records)
-    run(recompiler, elf, "--auto", generated, BASE, "16384", *production_options)
+    # Generator identity is the executable, not the entire runtime commit.
+    aot_key={"boot":digest,"generator":file_hash(recompiler),"base":BASE,"unit":16384,"options":production_options}
+    t=time.monotonic()
+    reused=generate_cached(generated,aot_key,lambda stage: run(recompiler,elf,"--auto",stage,BASE,"16384",*production_options),args.build_mode=="clean")
+    print(f"AOT cache: {'HIT' if reused else 'MISS'} ({time.monotonic()-t:.1f}s)",flush=True)
     for required in ("generated_registry.cpp", "generated_units.hpp"):
         if not (generated / required).is_file():
             raise ValueError("PSPRecomp did not emit " + required)
@@ -180,7 +185,18 @@ def main():
     resource = work / ("resources" if loose else "resources.pak") if args.revision >= 8 else None
     if resource:
         raw_trace = trace_candidates(iso.with_name("iso-read-trace.txt"), iso.stat().st_size, digest) if args.revision >= 24 else None
-        print("Packing local resources:", build_pack(iso, resource, optimize=args.revision >= 18, deduplicate=args.revision >= 19, hot_blocks=raw_trace, loose=loose), flush=True)
+        resource_key={"iso":iso_digest,"schema":file_hash(ROOT/"tools/psp_resource_pack.py"),"loose":loose,"optimize":args.revision>=18,"deduplicate":args.revision>=19,"trace":sorted((raw_trace or {}).items()) if not loose else []}
+        # JSON round-trip normalizes tuple lists for cache equality.
+        resource_key=json.loads(json.dumps(resource_key))
+        t=time.monotonic()
+        resource_hit=args.build_mode!="clean" and resources_valid(work,resource,resource_key,loose)
+        if not resource_hit:
+            if args.build_mode=="3dsx-only": raise ValueError("No compatible verified resources. Select automatic/full build once.")
+            (work/"resources-cache.json").unlink(missing_ok=True)
+            print("Packing local resources:", build_pack(iso, resource, optimize=args.revision >= 18, deduplicate=args.revision >= 19, hot_blocks=raw_trace, loose=loose), flush=True)
+            record_resources(work,resource,resource_key,loose)
+        print(f"Resources cache: {'HIT' if resource_hit else 'MISS'} ({time.monotonic()-t:.1f}s)",flush=True)
+
     native_textures = None
     if args.revision >= 32:
         from psp_native_textures import build_native_pack
@@ -261,11 +277,13 @@ def main():
     if arm_cmake:
         # Windows-native GNU binutils can fail on long absolute object paths.
         # Keep the ARM build tree short, independent of the long ISO hash path.
-        cache_key = hashlib.sha256((str(ROOT) + "|" + digest + "|" + build_variant + "|" + str(dkp) + "|" + commit).encode("utf-8")).hexdigest()[:20]
+        cache_key = hashlib.sha256((str(ROOT) + "|" + digest + "|" + build_variant + "|" + str(dkp) + "|" + file_hash(toolchain) + "|" + file_hash(dkp/"devkitARM/bin"/("arm-none-eabi-gcc.exe" if os.name=="nt" else "arm-none-eabi-gcc"))).encode("utf-8")).hexdigest()[:20]
         arm = Path(tempfile.gettempdir()) / "pspr-arm" / cache_key
         print("Short ARM11 build directory:", arm, flush=True)
     else:
         arm = work / ("arm-" + build_variant)
+    if args.build_mode=="clean" and arm.exists(): shutil.rmtree(arm)
+    arm_start=time.monotonic()
     run_arm("-S", ROOT / "platform/3ds-ben10", "-B", arm,
         "-DCMAKE_TOOLCHAIN_FILE=" + str(toolchain), "-DCMAKE_BUILD_TYPE=Release",
         "-DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON", "-DPSP_GENERIC_AOT=ON",
@@ -278,6 +296,7 @@ def main():
         "-DPSP_NATIVE_V19=" + ("ON" if args.revision >= 19 else "OFF"),
         "-DPSP_V40_NO_EPOCHS=" + ("ON" if not epochs_enabled else "OFF"),
         "-DPSP_BUILD_VERSION=" + version, "-DPSP_BUILD_COMMIT=" + commit,
+        "-DPSP_GE_V43=" + ("ON" if args.revision >= 43 else "OFF"),
         "-DPSP_GE_V42=" + ("ON" if args.revision >= 42 else "OFF"),
         "-DPSP_V42_FAST=" + ("ON" if args.v42_fast else "OFF"),
         "-DPSP_GE_V41=" + ("ON" if args.revision >= 41 else "OFF"),
@@ -318,6 +337,7 @@ def main():
         "-DBEN10_LOAD_BASE=" + BASE,
         "-DPSP_FFMPEG_PREFIX=" + (str(args.ffmpeg_prefix.resolve(strict=True)) if args.ffmpeg_prefix else ""))
     run_arm("--build", arm, "--target", "psp_iso_launcher_3dsx", "--parallel", args.jobs)
+    print(f"ARM compile/link: {time.monotonic()-arm_start:.1f}s; total: {time.monotonic()-started:.1f}s",flush=True)
     executable = arm / "psp-iso-launcher.3dsx"
     if not executable.is_file() or not executable.stat().st_size:
         raise ValueError("No valid 3DSX produced")
@@ -337,7 +357,7 @@ def main():
     if args.result_file:
         result=args.result_file.resolve()
         result.parent.mkdir(parents=True,exist_ok=True)
-        result.write_text(str(output.resolve())+"\n",encoding="utf-8")
+        write_changed(result,str(output.resolve())+"\n")
     print("Build complete:", output)
     print("Copy resources/ and resources.index (no ISO required) to SD:/3ds/psp-iso/." if loose else "Copy resources.pak (no ISO required) to SD:/3ds/psp-iso/." if resource else "Copy the original ISO to SD:/3ds/psp-iso/.")
     if native_textures:

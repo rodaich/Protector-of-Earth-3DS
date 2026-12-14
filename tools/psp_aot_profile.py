@@ -5,6 +5,7 @@ The input cannot add compiler switches or arbitrary paths.
 """
 import re
 from pathlib import Path
+from psp_incremental import write_changed
 from collections import Counter
 
 PC = re.compile(r"([0-9a-fA-F]{8}) ([0-9]{1,10})")
@@ -56,5 +57,5 @@ def select_units(units, hits, limit=16, use_spans=False):
 
 def prepare(generated, profile, digest, use_spans=False):
     selected = select_units(sorted(generated.glob("generated_unit_*.cpp")),read_profile(profile,digest),use_spans=use_spans)
-    (generated / "generated_aot_hot.cmake").write_text("set(PSP_HOT_AOT_UNITS " + " ".join(selected) + ")\n",encoding="ascii")
+    write_changed(generated / "generated_aot_hot.cmake","set(PSP_HOT_AOT_UNITS " + " ".join(selected) + ")\n")
     return selected
