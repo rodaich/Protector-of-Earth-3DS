@@ -1833,6 +1833,15 @@ int main() {
                 " front_hits="+std::to_string(gpu30->texture_front_hits())+
                 " unlit_batches="+std::to_string(gpu30->unlit_batches());
             write_boot_report("v36-texture-identity-summary",v36.c_str());
+#ifdef PSP_GE_V38
+            const auto large=gpu30->large_geometry_stats();
+            const auto v38=std::string("candidates=")+std::to_string(large.candidates)+
+                " hits="+std::to_string(large.hits)+" misses="+std::to_string(large.misses)+
+                " blocked="+std::to_string(large.blocked)+" bypasses="+std::to_string(large.bypasses)+
+                " too_large="+std::to_string(large.too_large)+" raw_missing="+std::to_string(large.raw_missing)+
+                " bytes_reused="+std::to_string(large.bytes_reused)+" bytes_written="+std::to_string(large.bytes_written);
+            write_boot_report("v38-medium-geometry-summary",v38.c_str());
+#endif
 #endif
 #endif
 #ifdef PSP_GE_V32

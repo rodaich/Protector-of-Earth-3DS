@@ -77,6 +77,7 @@ class ResidentGeometry {
         return at;
     }
 public:
+    static constexpr std::uint32_t used_end() noexcept { return skin_start+skin_stride*max_vertices*skin_slots; }
     // Called only after the GPU fence at C3D_FrameBegin.
     void begin_submission() noexcept { ++epoch_; }
     template<class Decode>
