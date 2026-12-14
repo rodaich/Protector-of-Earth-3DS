@@ -14,6 +14,12 @@ for rev in (31,32,33,34,35,36,38,39,40,41):
     apply(gpu,root/f'cmake/apply_psp_gpu_v{rev}_patch.cmake',rf'v{rev}_replace\((_cpp|_hpp) \[=\[(.*?)\]=\] \[=\[(.*?)\]=\]\)')
 assert 'psp::v41::degenerate(a,b,c)' in gpu['_cpp']
 assert 'PSP_V41_DROP_DEGENERATE' in gpu['_cpp']
+assert 'C3D_TexInitVRAM(&t.tex, render_target_size(), render_target_size(), GPU_RGBA8)' in gpu['_cpp']
+assert 'C3D_TexInit(&fallback_, kTargetSize, kTargetSize, GPU_RGBA8)' in gpu['_cpp']
+assert '2.0f / kTargetSize' in gpu['_cpp']
+assert 'v42-half-resolution.flag' in gpu['_cpp']
+assert 'psp::v42::lower(v,true)' in gpu['_cpp']
+assert 'kTargetSize * 272u *' in gpu['_cpp']
 ge=(backend/'core/src/hle/ge.cpp').read_text()
 # CMakeLists applies list-offset compatibility before the performance patches.
 # Reproduce the changed dispatch tail that originally broke the V41 patch.

@@ -1849,6 +1849,14 @@ int main() {
                 " arena_flushes="+std::to_string(s.arena_flushes)+
                 " targets="+std::to_string(s.targets);
             write_boot_report("v30-direct-gpu-summary",details.c_str());
+#ifdef PSP_GE_V41
+            const auto target_size=gpu30->render_target_size();
+            const auto scale_detail=std::string("target_size=")+std::to_string(target_size)+
+                " visible_width="+std::to_string(target_size==256?240:480)+
+                " visible_height="+std::to_string(target_size==256?136:272)+
+                " output_width=400 output_height=240";
+            write_boot_report("v42-render-scale",scale_detail.c_str());
+#endif
 #ifdef PSP_GE_V34
             const auto v34=std::string("fast_draws=")+std::to_string(s.fast_draws)+
                 " model_batches="+std::to_string(s.model_batches)+

@@ -100,6 +100,8 @@ jobs:
             revision: 41
           - profile: v41-aot-warm
             revision: 41
+          - profile: v41-aot-half
+            revision: 41
           - profile: v41-aot-cold-epochs
             revision: 41
             extra_args: --v41-epochs
@@ -170,6 +172,9 @@ jobs:
           rm -f azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso
           test -d azahar-data/azahar-emu/sdmc/3ds/psp-iso/resources
           touch azahar-data/azahar-emu/sdmc/3ds/psp-iso/hot-pc-profile.flag azahar-data/azahar-emu/sdmc/3ds/psp-iso/hot-pc-time-profile.flag
+          if [ "${{ matrix.profile }}" = "v41-aot-half" ]; then
+            touch azahar-data/azahar-emu/sdmc/3ds/psp-iso/v42-half-resolution.flag
+          fi
       - name: Prepare native bank from private local capture (warm run only)
         if: matrix.profile == 'v41-aot-warm'
         run: |
@@ -301,7 +306,7 @@ jobs:
           grep -q '^stage=runtime-starting' evidence/boot-report.txt
           grep -q '^stage=guest-vblank' evidence/boot-report.txt
           ! grep -q '^stage=boot-error' evidence/boot-report.txt
-          if [ "${{ matrix.profile }}" = "v41-aot-cold" ] || [ "${{ matrix.profile }}" = "v41-aot-warm" ] || [ "${{ matrix.profile }}" = "v41-aot-cold-epochs" ] || [ "${{ matrix.profile }}" = "v41-aot-cold-degenerate" ]; then
+          if [ "${{ matrix.profile }}" = "v41-aot-cold" ] || [ "${{ matrix.profile }}" = "v41-aot-warm" ] || [ "${{ matrix.profile }}" = "v41-aot-cold-epochs" ] || [ "${{ matrix.profile }}" = "v41-aot-cold-degenerate" ] || [ "${{ matrix.profile }}" = "v41-aot-half" ]; then
             grep -Eq '^aot_function_count=[1-9][0-9]*' evidence/boot-report.txt
             grep -q 'AOT/HLE/GE initialized' evidence/boot-report.txt
             grep -q '^stage=v30-resources' evidence/boot-report.txt
@@ -340,6 +345,9 @@ jobs:
           result["native_pipeline"]=fields("v39-native-pipeline-summary")
           result["read_ahead"]=fields("v39-read-ahead-summary")
           result["cpu_epoch"]=fields("v40-cpu-epoch-summary")
+          result["render_scale"]=fields("v42-render-scale")
+          expected=256 if "${{ matrix.profile }}"=="v41-aot-half" else 512
+          assert result["render_scale"]["target_size"]==expected
           result["ge_time"]=fields("v41-ge-time-summary")
           assert result["ge_time"]["plain_commands"]>0
           assert result["ge_time"]["ge_pumps"]>0

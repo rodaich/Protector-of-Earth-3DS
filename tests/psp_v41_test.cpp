@@ -1,4 +1,5 @@
 #include "../runtime/ben10/psp_hot_v41.hpp"
+#include "../runtime/ben10/psp_render_scale_v42.hpp"
 #include "../runtime/ben10/psp_exact_compare_v41.hpp"
 #include <cassert>
 #include <random>
@@ -6,6 +7,14 @@
 #include <iostream>
 int main() {
     using namespace psp::v41;
+    static_assert(psp::v42::physical_size(false)==512 && psp::v42::physical_size(true)==256);
+    static_assert(psp::v42::upper(480,true)==240 && psp::v42::upper(272,true)==136);
+    for(unsigned i=0;i<=1024;++i){
+        assert(psp::v42::lower(i,false)==i && psp::v42::upper(i,false)==i);
+        assert(psp::v42::lower(i,true)<=psp::v42::upper(i,true));
+        assert(psp::v42::upper(i,true)<=256);
+        if(i<512)assert(psp::v42::lower(i,true)<psp::v42::upper(i+1,true));
+    }
     for(unsigned op=0;op<256;++op) {
         const bool expected=op==0x12||(op>=0x15&&op<=0x29)||(op>=0x42&&op<=0xc3)||(op>=0xc5&&op<=0xe9);
         assert(plain_register(op)==expected);
