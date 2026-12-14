@@ -34,6 +34,9 @@
 #endif
 #ifdef PSP_GE_V24
 #include "psp_ge_v24.hpp"
+#ifdef PSP_GE_V41
+#include "psp_hot_v41.hpp"
+#endif
 #endif
 #include "psp_memory_layout.hpp"
 #include "ben10_sha256.hpp"
@@ -1786,6 +1789,11 @@ int main() {
         }
 #endif
 #endif
+#ifdef PSP_GE_V41
+        if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/hot-pc-time-profile.flag","rb")) {
+            std::fclose(flag);psp::v41::profile.enabled=true;
+        }
+#endif
         const std::uint64_t runtime_started_ticks = svcGetSystemTick();
 #ifdef PSP_GENERIC_ISO_LAUNCHER
         perf_last_callback_end=runtime_started_ticks;
@@ -1796,6 +1804,17 @@ int main() {
         const std::uint64_t runtime_elapsed_ticks = svcGetSystemTick() - runtime_started_ticks;
 #ifdef PSP_GENERIC_ISO_LAUNCHER
         flush_perf_reports();
+#ifdef PSP_GE_V41
+        const auto& v41=psp::v41::profile;
+        const auto v41_report=std::string("plain_commands=")+std::to_string(v41.plain_commands)+
+            " clut_bulk="+std::to_string(v41.clut_bulk)+" degenerate_candidates="+std::to_string(v41.degenerate)+
+            " ge_ns="+std::to_string(v41.ge_ns)+" ge_pumps="+std::to_string(v41.ge_pumps)+
+            " dispatch_samples="+std::to_string(v41.seq/256u)+" dropped="+std::to_string(v41.dropped);
+        write_boot_report("v41-ge-time-summary",v41_report.c_str());
+        if(v41.enabled)if(FILE *f=std::fopen(PSP_REPORT_ROOT "/hot-pc-time-profile.txt","wb")) {
+            v41.write(f,runtime_boot_sha256.c_str());std::fclose(f);
+        }
+#endif
         const auto stats = "instructions=" + std::to_string(interpreter.executed()) +
             " interpreter_entries=" + std::to_string(interpreter.entries());
         write_boot_report("interpreter-summary", stats.c_str(), &ge_context);

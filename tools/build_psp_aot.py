@@ -81,7 +81,9 @@ def main():
     parser.add_argument("--ffmpeg-prefix", type=Path, help="Optional locally built ARM11 static libavcodec prefix for real AVC video")
     parser.add_argument("--keep-transfer-records", action="store_true", help="V37 diagnostic control: retain generated transfer recording calls")
     parser.add_argument("--v40-no-epochs", action="store_true", help="V40 A/B profile without RAM write epochs")
-    parser.add_argument("--revision", type=int, choices=range(7,41), default=7)
+    parser.add_argument("--v41-epochs", action="store_true", help="Experimental V41 texture proof after const mapping audit")
+    parser.add_argument("--v41-drop-degenerate", action="store_true", help="Experimental V41 exact degenerate triangles")
+    parser.add_argument("--revision", type=int, choices=range(7,42), default=7)
     parser.add_argument("--native-texture-capture", type=Path, help="V32 optional local raw GE capture; defaults to native-textures.raw beside ISO")
     parser.add_argument("--native-geometry-capture", type=Path, help="V39 optional local prepared GE capture; defaults to native-geometry.raw beside ISO")
     parser.add_argument("--resource-pack", action="store_true", help="V30 compatibility: use a packed archive rather than loose resources")
@@ -100,6 +102,9 @@ def main():
         parser.error("--gpu-first-v5 requires PICA200")
     if args.software_ge and args.ge_worker:
         parser.error("--ge-worker requires PICA200 (omit --software-ge)")
+    if (args.v41_epochs or args.v41_drop_degenerate) and args.revision != 41:
+        parser.error("V41 experimental flags require revision 41")
+    epochs_enabled = (args.revision == 40 and not args.v40_no_epochs) or (args.revision == 41 and args.v41_epochs)
     iso = args.iso.resolve(strict=True)
     out = args.out.resolve()
     if not iso.is_file() or args.jobs < 1:
@@ -155,6 +160,9 @@ def main():
         profile_path=iso.with_name("hot-pc-profile.txt")
         if args.revision >= 25:
             from psp_aot_profile import read_profile
+            timed_profile=iso.with_name("hot-pc-time-profile.txt")
+            if args.revision >= 41 and read_profile(timed_profile,digest):
+                profile_path=timed_profile
             if not read_profile(profile_path,digest):
                 v35_profile=ROOT / "profiles" / (digest + ".v35.txt")
                 profile_path=v35_profile if args.revision >= 35 and read_profile(v35_profile,digest) else ROOT / "profiles" / (digest + ".txt")
@@ -225,6 +233,10 @@ def main():
         profile += "-r" + str(args.revision)
     if args.v40_no_epochs:
         profile += "-no-epochs"
+    if args.v41_epochs:
+        profile += "-epochs"
+    if args.v41_drop_degenerate:
+        profile += "-degenerate"
     if args.revision >= 37 and args.keep_transfer_records:
         profile += "-transfer-debug"
     if args.revision >= 30 and args.resource_pack:
@@ -254,7 +266,10 @@ def main():
         "-DBEN10_AOT_OPT=" + ("-O2 -fno-gcse -fno-schedule-insns -fno-schedule-insns2" if args.aot_opt == "speed" else "-Os -fno-gcse -fno-schedule-insns -fno-schedule-insns2"),
         "-DPSP_FAST_GRAPHICS=ON",
         "-DPSP_NATIVE_V19=" + ("ON" if args.revision >= 19 else "OFF"),
-        "-DPSP_V40_NO_EPOCHS=" + ("ON" if args.v40_no_epochs else "OFF"),
+        "-DPSP_V40_NO_EPOCHS=" + ("ON" if not epochs_enabled else "OFF"),
+        "-DPSP_GE_V41=" + ("ON" if args.revision >= 41 else "OFF"),
+        "-DPSP_V41_EXPERIMENT_EPOCHS=" + ("ON" if args.v41_epochs else "OFF"),
+        "-DPSP_V41_DROP_DEGENERATE=" + ("ON" if args.v41_drop_degenerate else "OFF"),
         "-DPSP_GE_V40=" + ("ON" if args.revision >= 40 else "OFF"),
         "-DPSP_GE_V39=" + ("ON" if args.revision >= 39 else "OFF"),
         "-DPSP_GE_V38=" + ("ON" if args.revision >= 38 else "OFF"),
@@ -299,7 +314,7 @@ def main():
                 "aot_translation_units": len(units), "aot_codegen": codegen_audit, "graphics": "software" if args.software_ge else "PICA200",
                 "ge_worker_requested": args.ge_worker, "iso_cache": args.iso_cache,
                 "iso_cache_mib": args.iso_cache_mib if args.iso_cache else 0,
-                "aot_opt": args.aot_opt, "resource_pack": resource.name if resource and not loose else None, "resource_directory": resource.name if loose else None, "performance_revision": args.revision, "v40_memory_epochs": args.revision >= 40 and not args.v40_no_epochs, "hot_aot_units": hot_units, "scheduled_hot_units": hot_units[:8] if args.revision >= 40 else (hot_units[:4] if args.revision >= 39 else []), "raster_v7": args.raster_v7, "offline_plan_v6": args.offline_plan_v6,
+                "aot_opt": args.aot_opt, "resource_pack": resource.name if resource and not loose else None, "resource_directory": resource.name if loose else None, "performance_revision": args.revision, "v40_memory_epochs": epochs_enabled, "v41_degenerate": args.v41_drop_degenerate, "hot_profile_source": profile_path.name if args.revision >= 24 else None, "hot_aot_units": hot_units, "scheduled_hot_units": hot_units[:8] if args.revision >= 40 else (hot_units[:4] if args.revision >= 39 else []), "raster_v7": args.raster_v7, "offline_plan_v6": args.offline_plan_v6,
                 "iso_plan_blocks": len(plan_blocks), "iso_plan_source": plan_source, "gpu_first_v5": args.gpu_first_v5,
                 "avc_decoder": bool(args.ffmpeg_prefix), "native_textures": native_textures, "native_geometry": native_geometry, "core2_read_ahead": args.revision >= 39 and loose,
                 "3dsx_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),

@@ -8,6 +8,9 @@
 #include <cstring>
 #include <memory>
 #include <new>
+#ifdef PSP_GE_V41
+#include "psp_exact_compare_v41.hpp"
+#endif
 
 namespace psp::v36 {
 using TextureKey = std::array<std::uint64_t,9>;
@@ -84,7 +87,11 @@ public:
                         same=true; ++stat_.epoch_hits; stat_.epoch_bytes_avoided+=size;
                     } else {
                         stat_.bytes_compared+=size;
+                        #ifdef PSP_GE_V41
+                        same=psp::v41::equal_bytes(e.raw.get(),raw,size);
+#else
                         same=std::memcmp(e.raw.get(),raw,size)==0;
+#endif
                         if(proof && !same) {epoch_disabled_=true;++stat_.epoch_audit_failures;}
                     }
                     if(same) {

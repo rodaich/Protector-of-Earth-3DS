@@ -34,7 +34,7 @@ namespace PspRecompBuilder {
 
     sealed class BuilderForm : Form {
         const string Repo="https://github.com/rodaich/Protector-of-Earth-3DS.git";
-        const string Branch="performance/cpu-epoch-v40";
+        const string Branch="performance/ge-fast-v41";
         readonly TextBox iso=new TextBox(), source=new TextBox(), dkp=new TextBox(), msys=new TextBox(), log=new TextBox();
         readonly ComboBox profile=new ComboBox();
         readonly NumericUpDown jobs=new NumericUpDown();
@@ -49,7 +49,7 @@ namespace PspRecompBuilder {
         bool busy;
 
         public BuilderForm() {
-            Text="PSP Recomp Builder V40 • New 3DS Performance (sem Docker)";
+            Text="PSP Recomp Builder V41 • New 3DS Performance (sem Docker)";
             StartPosition=FormStartPosition.CenterScreen;
             ClientSize=new Size(890,660); MinimumSize=new Size(760,620);
             Font=new Font("Segoe UI",10f);
@@ -61,7 +61,7 @@ namespace PspRecompBuilder {
             foreach (int size in new[]{62,42,42,42,42,42,42,52,30}) table.RowStyles.Add(new RowStyle(SizeType.Absolute,size));
             table.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             table.RowStyles.Add(new RowStyle(SizeType.Absolute,28));
-            var title=new Label { Text="PSP RECOMP  /  NEW 3DS\nBuilder V40 • Performance • ISO local → 3DSX", Font=new Font("Segoe UI",15f,FontStyle.Bold), Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleLeft, ForeColor=Color.FromArgb(111,230,164) };
+            var title=new Label { Text="PSP RECOMP  /  NEW 3DS\nBuilder V41 • Performance • ISO local → 3DSX", Font=new Font("Segoe UI",15f,FontStyle.Bold), Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleLeft, ForeColor=Color.FromArgb(111,230,164) };
             table.Controls.Add(title,0,0); table.SetColumnSpan(title,3);
             AddLabel(table,"ISO original",1);
             iso.Dock=DockStyle.Fill; iso.PlaceholderFallback();
@@ -71,7 +71,7 @@ namespace PspRecompBuilder {
             table.Controls.Add(selectIso,2,1);
             AddLabel(table,"Código-fonte",2);
             source.Dock=DockStyle.Fill;
-            source.Text=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PSPRecompBuilder","source-cpu-v40");
+            source.Text=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PSPRecompBuilder","source-ge-v41");
             table.Controls.Add(source,1,2);
             SetupButton(selectSource,"Alterar pasta...");
             selectSource.Click+=delegate { using(var d=new FolderBrowserDialog { Description="Pasta para o código-fonte e as compilações", ShowNewFolderButton=true }) { if(Directory.Exists(source.Text)) d.SelectedPath=source.Text; if(d.ShowDialog(this)==DialogResult.OK) source.Text=d.SelectedPath; } };
@@ -118,6 +118,9 @@ namespace PspRecompBuilder {
             profile.Items.Add(new Profile("V39 — Pipeline nativo / geometria / materiais / AOT / núcleo 2","psp-aot-pica200-cache-o2-v5-v6-v7-r39","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","39"));
             profile.Items.Add(new Profile("V40 — Controle A/B sem épocas de escrita","psp-aot-pica200-cache-o2-v5-v6-v7-r40-no-epochs","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","40","--v40-no-epochs"));
             profile.Items.Add(new Profile("V40 — CPU / épocas de escrita / GE / AOT","psp-aot-pica200-cache-o2-v5-v6-v7-r40","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","40"));
+            profile.Items.Add(new Profile("V41 — Escritas experimentais (leitura const)","psp-aot-pica200-cache-o2-v5-v6-v7-r41-epochs","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","41", "--v41-epochs"));
+            profile.Items.Add(new Profile("V41 — Triângulos degenerados (experimental)","psp-aot-pica200-cache-o2-v5-v6-v7-r41-degenerate","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","41", "--v41-drop-degenerate"));
+            profile.Items.Add(new Profile("V41 — GE rápido / AOT por tempo","psp-aot-pica200-cache-o2-v5-v6-v7-r41","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","41"));
             profile.SelectedIndex=profile.Items.Count-1; table.Controls.Add(profile,1,5); table.SetColumnSpan(profile,2);
             AddLabel(table,"Compilação",6);
             var jobsPanel=new FlowLayoutPanel { Dock=DockStyle.Fill, WrapContents=false };
@@ -229,7 +232,7 @@ namespace PspRecompBuilder {
                 Directory.CreateDirectory(logs);logPath=Path.Combine(logs,DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".txt");
                 lock(logLock)logWriter=new StreamWriter(logPath,false,new UTF8Encoding(false)){AutoFlush=true};
                 string result=await Task.Run(delegate {
-                    Write("Builder V40 — Performance");Write("ISO: "+image);Write("Perfil: "+picked.Label);
+                    Write("Builder V41 — Performance");Write("ISO: "+image);Write("Perfil: "+picked.Label);
                     Run("git",new[]{"--version"});
                     Write("devkitPro: "+toolchain); Write("MSYS2: "+shell);
                     Directory.CreateDirectory(Path.GetDirectoryName(root));
@@ -268,6 +271,7 @@ namespace PspRecompBuilder {
                 if(loose && (!Directory.Exists(Path.Combine(outputFolder,"resources")) || !File.Exists(Path.Combine(outputFolder,"resources.index")))) throw new IOException("Pasta de recursos ausente.");
                 if(packed && !loose && !File.Exists(Path.Combine(outputFolder,"resources.pak"))) throw new IOException("Pacote de recursos ausente.");
                 string instructions=loose?"Copie a pasta resources e o arquivo resources.index para SD:/3ds/psp-iso/. Sem ISO. GPU experimental; para compatibilidade, crie v30-reference.flag na mesma pasta.":packed?"Copie resources.pak para SD:/3ds/psp-iso/. A ISO não é necessária.":"Copie a ISO original para SD:/3ds/psp-iso/.";
+                if(selectedRevision>=41) instructions+="\nV41: use hot-pc-time-profile.flag no SD para medir o custo por PC; copie hot-pc-time-profile.txt ao lado da ISO para a recompilação guiada por tempo.";
                 if(selectedRevision>=39) instructions+="\nV39: copie native-geometry.bin se gerado. Para criar o banco local, use v39-capture.flag no SD, jogue e saia normalmente; copie native-geometry.raw ao lado da ISO e execute o builder novamente. O cache de SD usa o núcleo 2 com fallback síncrono.";
                 if(selectedRevision>=32) instructions+="\nSe houver native-textures.raw ao lado da ISO, o builder gera native-textures.bin. Copie esse banco somente se o log confirmar a conversão. Sem ele a renderização original continua disponível. Na V33 o banco é mantido em RAM dentro do limite de memória.";
                 Write(instructions);

@@ -1,0 +1,46 @@
+#pragma once
+#include <array>
+#include <cstdint>
+#include <cstdio>
+#include <chrono>
+#include <algorithm>
+namespace psp::v41 {
+// Only register-only commands whose original execute() has no switch case.
+inline constexpr bool plain_register(unsigned op) noexcept {
+    return op==0x12u || (op>=0x15u&&op<=0x29u) ||
+        (op>=0x42u&&op<=0xC3u) || (op>=0xC5u&&op<=0xE9u);
+}
+inline std::uint64_t now() noexcept {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+struct TimedPc {
+    struct Entry{std::uint32_t pc{},samples{};std::uint64_t ns{};};
+    std::array<Entry,2048> entries{};
+    bool enabled{};
+    std::uint32_t seq{},dropped{};
+    std::uint64_t ge_ns{},ge_pumps{},plain_commands{},clut_bulk{},clut_reuse{},degenerate{};
+    unsigned ge_depth{};
+    bool sample() noexcept {return enabled&&((++seq&255u)==0);}
+    void note(std::uint32_t pc,std::uint64_t ns) noexcept {
+        pc&=0x1fffffffu;
+        if(pc<0x08000000u||pc>=0x0c000000u||(pc&3))return;
+        auto& e=entries[((pc>>2)^(pc>>13))&(entries.size()-1)];
+        if(e.samples&&e.pc!=pc){++dropped;return;}
+        e.pc=pc;++e.samples;e.ns+=ns;
+    }
+    void write(std::FILE* f,const char* sha)const {
+        std::fprintf(f,"PSP_HOT_PC_V24\nboot_sha256=%s\n",sha);
+        // Weight by observed inclusive time, in microseconds, not call count.
+        for(auto& e:entries)if(e.samples)
+          std::fprintf(f,"%08lx %lu\n",(unsigned long)e.pc,(unsigned long)std::min<std::uint64_t>(0xffffffffu,std::max<std::uint64_t>(1,e.ns/1000)));
+    }
+};
+inline TimedPc profile;
+struct GeScope {
+    bool outer;std::uint64_t start{};std::uint32_t plain{};
+    GeScope():outer(profile.enabled&&profile.ge_depth++==0u){if(outer)start=now();}
+    ~GeScope(){profile.plain_commands+=plain;if(profile.enabled){--profile.ge_depth;if(outer){profile.ge_ns+=now()-start;++profile.ge_pumps;}}}
+};
+inline bool degenerate(std::uint16_t a,std::uint16_t b,std::uint16_t c) noexcept {return a==b||a==c||b==c;}
+}
