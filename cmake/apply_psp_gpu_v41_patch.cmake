@@ -130,12 +130,13 @@ v41_replace(_cpp [=[    v43_temporal_=true;]=] [=[    v43_temporal_=true;
 v41_replace(_cpp [=[const std::uint32_t run_limit=v43_temporal_?256u:kRunVertices;]=] [=[const std::uint32_t run_limit=(v43_temporal_&&!v44_fast_)?256u:kRunVertices;]=])
 # Stagger exact texture validation instead of many stable textures expiring
 # in the same displayed frame. The original exact SD override still works.
-v41_replace(_cpp [=[frame_-it->second.checked_frame<=1u) {]=] [=[frame_-it->second.checked_frame<=(v44_fast_?2u+((canonical>>4)&1u):1u)) {]=])
+v41_replace(_cpp [=[frame_-it->second.checked_frame<=1u) {]=] [=[frame_-it->second.checked_frame<=(v44_fast_?2u+(((canonical>>4)^(canonical>>8)^(canonical>>12))&1u):1u)) {]=])
 # Avoid vertex conversion, texture lookup, state changes and submission for
 # a narrowly defined class of effects. This is intentionally optional.
 v41_replace(_cpp [=[    if (stride == 0u) return;
     timed_ =]=] [=[    if (stride == 0u) return;
-    if (v44_effects_ && count<=12u) {
+    if (v44_effects_ && count<=12u && on(regs,0x21) && !on(regs,0x22) &&
+        (!on(regs,0x23)||(r24(regs,0xE7)&1u)!=0u)) {
         const auto effect_layout=ge::vertex_layout(r24(regs,0x12));
         const bool effect_tri=prim==ge::Prim::Triangles||prim==ge::Prim::TriangleStrip||prim==ge::Prim::TriangleFan;
         if(psp::v44::omit_effect(true,effect_layout.through,(r24(regs,0xD3)&1u)!=0u,
