@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 
@@ -34,19 +35,71 @@ inline std::uint32_t checksum(const void* data,std::size_t n) {
     std::uint32_t h=2166136261u; while(n--) h=(h^*p++)*16777619u; return h;
 }
 struct Entry { Key key; std::uint32_t offset,size,check; };
-struct Stats { std::uint64_t hits{},misses{},bad_reads{},bytes{},captured{},capture_bytes{}; };
+struct Stats {
+    std::uint64_t hits{},misses{},bad_reads{},bytes{},captured{},capture_bytes{};
+    // V33: distinguish bytes delivered to the GPU from actual storage reads.
+    std::uint64_t disk_reads{},disk_bytes{},resident_hits{},resident_bytes{},resident_entries{},bypassed{},preload_bytes{};
+};
 class Store {
     std::FILE* file_{};
     std::FILE* capture_{};
     std::vector<Entry> index_;
     std::vector<Key> seen_;
     std::uint32_t captured_bytes_=8;
+    // Optional V33 policy: all resident bytes are immutable and validated once.
+    // Partial banks admit each record at most once; a rejected record goes to
+    // the original decoder instead of repeatedly hitting the SD.
+    enum class State : unsigned char { unseen,ready,rejected };
+    struct Slot { std::uint32_t offset{}; State state{State::unseen}; };
+    std::vector<Slot> slots_;
+    unsigned char* resident_{};
+    std::size_t resident_limit_{},resident_capacity_{},resident_used_{};
+    bool resident_mode_{};
+    void reset_resident() {
+        std::free(resident_);resident_=nullptr;resident_capacity_=resident_used_=0;slots_.clear();
+        stats.resident_bytes=stats.resident_entries=0;
+    }
+    bool disk_read(std::uint32_t offset,void* dest,std::size_t size) {
+        ++stats.disk_reads;
+        if(std::fseek(file_,offset,SEEK_SET))return false;
+        const auto count=std::fread(dest,1,size,file_);
+        stats.disk_bytes+=count;
+        return count==size;
+    }
+    void prepare_resident() {
+        if(!resident_mode_||index_.empty())return;
+        slots_.resize(index_.size());
+        const auto first=index_.front().offset;
+        const auto payload=std::size_t(index_.back().offset+index_.back().size-first);
+        auto capacity=std::min(resident_limit_,payload);
+        while(capacity) {
+            resident_=static_cast<unsigned char*>(std::malloc(capacity));
+            if(resident_){resident_capacity_=capacity;break;}
+            capacity/=2;
+            if(capacity<128u)break;
+        }
+        if(resident_capacity_!=payload)return; // small/oversize banks use bounded lazy admission
+        // One sequential read, no seek/checksum in the hot path.
+        const bool ok=disk_read(first,resident_,payload);
+        if(ok)stats.preload_bytes=payload;
+        resident_used_=payload;
+        for(std::size_t n=0;n<index_.size();++n) {
+            const auto& e=index_[n];auto& slot=slots_[n];slot.offset=e.offset-first;
+            if(ok&&checksum(resident_+slot.offset,e.size)==e.check) {
+                slot.state=State::ready;++stats.resident_entries;stats.resident_bytes+=e.size;
+            } else {slot.state=State::rejected;++stats.bad_reads;}
+        }
+    }
 public:
     Stats stats;
     Store()=default;
     Store(const Store&)=delete; Store& operator=(const Store&)=delete;
-    ~Store(){ if(file_)std::fclose(file_); if(capture_)std::fclose(capture_); }
+    ~Store(){ reset_resident();if(file_)std::fclose(file_); if(capture_)std::fclose(capture_); }
+    // Must be called before open(); zero budget means safe decode-only mode.
+    void set_resident_budget(std::size_t bytes) { resident_mode_=true;resident_limit_=std::min<std::size_t>(bytes,12u<<20); }
+    std::size_t resident_capacity()const{return resident_capacity_;}
     bool open(const char* path) {
+        reset_resident();
         if(file_){std::fclose(file_);file_=nullptr;} index_.clear();
         auto* f=std::fopen(path,"rb"); if(!f)return false;
         auto fail=[&](){std::fclose(f);index_.clear();return false;};
@@ -69,15 +122,33 @@ public:
             end=e.offset+e.size;index_.push_back(e);
         }
         if(end!=static_cast<unsigned long>(length))return fail();
-        file_=f;return true;
+        file_=f;prepare_resident();return true;
     }
     std::size_t entries()const{return index_.size();}
     bool read(const Key& k,void* dest,std::size_t size){
         if(!file_)return false;
         auto i=std::lower_bound(index_.begin(),index_.end(),k,[](const Entry& e,const Key& needle){return e.key<needle;});
         if(i==index_.end()||i->key!=k||i->size!=size){++stats.misses;return false;}
-        if(std::fseek(file_,i->offset,SEEK_SET)||std::fread(dest,1,size,file_)!=size||checksum(dest,size)!=i->check){
-            ++stats.bad_reads;return false; // caller overwrites every byte on fallback
+        if(resident_mode_) {
+            auto& slot=slots_[static_cast<std::size_t>(i-index_.begin())];
+            if(slot.state==State::unseen) {
+                if(size>resident_capacity_-resident_used_)slot.state=State::rejected;
+                else {
+                    auto* ptr=resident_+resident_used_;
+                    if(disk_read(i->offset,ptr,size)&&checksum(ptr,size)==i->check) {
+                        slot.offset=static_cast<std::uint32_t>(resident_used_);
+                        resident_used_+=size;slot.state=State::ready;
+                        ++stats.resident_entries;stats.resident_bytes+=size;
+                    } else {slot.state=State::rejected;++stats.bad_reads;}
+                }
+            }
+            if(slot.state!=State::ready){++stats.bypassed;return false;}
+            std::memcpy(dest,resident_+slot.offset,size);
+            ++stats.resident_hits;
+        } else {
+            if(!disk_read(i->offset,dest,size)||checksum(dest,size)!=i->check) {
+                ++stats.bad_reads;return false;
+            }
         }
         ++stats.hits;stats.bytes+=size;return true;
     }

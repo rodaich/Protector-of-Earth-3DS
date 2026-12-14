@@ -107,6 +107,14 @@ void __system_allocateHeaps(void) {
     const u32 budget = available > reserve ? available - reserve : available;
     u32 linear = budget / 6u;
     if (linear > linear_cap) linear = linear_cap;
+#if defined(PSP_GE_V33) && defined(PSP_GENERIC_AOT_PICA200)
+    // Expand linear memory only if at least 64 MiB remains for guest RAM,
+    // AOT/HLE services, audio and general allocations. Small apps retain V32.
+    constexpr u32 v33_app_floor=64u*MiB, v33_linear_cap=20u*MiB;
+    if (budget>v33_app_floor && budget-v33_app_floor>linear) {
+        linear=std::min(v33_linear_cap,budget-v33_app_floor);
+    }
+#endif
     linear &= ~0xFFFu;
     // Reserve GPU/DSP contiguous memory first, before the general heap.
     for (; linear >= 2u * MiB; linear = (linear - MiB) & ~0xFFFu) {
@@ -1300,6 +1308,9 @@ int main() {
         write_boot_report("hle-registration-starting", "Registering PSP HLE modules and GE-to-PICA200 renderer.", &ge_context);
 #ifdef PSP_GE_V30
         p3p3ds::n3ds::GpuRenderer *gpu30=nullptr;
+#ifdef PSP_GE_V33
+        std::uint64_t v33_preload_ticks=0;
+#endif
         if(direct_gpu) {
             // No async GE thread: Citro3D runs on this thread only. The audio
             // worker remains separate. The backend retains both PSP color targets.
@@ -1311,12 +1322,34 @@ int main() {
             if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v32-reference.flag","rb")){
                 std::fclose(flag);native_enabled=false;
             }
+#ifdef PSP_GE_V33
+            // Leave margin for later guest/kernel allocations. mallinfo's free
+            // arena alone excludes capacity not yet requested by newlib.
+            const auto heap_used=static_cast<std::uint64_t>(std::max<std::int64_t>(0,mallinfo().uordblks));
+            constexpr std::uint64_t reserve=12ull<<20;
+            const auto available=std::uint64_t(__ctru_heap_size)>heap_used+reserve?
+                std::uint64_t(__ctru_heap_size)-heap_used-reserve:0ull;
+            gpu30->set_native_resident_budget(static_cast<std::size_t>(std::min<std::uint64_t>(12ull<<20,available)));
+            const auto preload_start=svcGetSystemTick();
+#endif
             if(native_enabled && gpu30->load_native_textures(PSP_REPORT_ROOT "/native-textures.bin")) {
                 const auto detail=std::string("entries=")+std::to_string(gpu30->native_texture_entries());
                 write_boot_report("v32-native-textures",detail.c_str());
             } else {
                 write_boot_report("v32-native-textures",native_enabled?"No valid native bank; original decoder retained.":"Disabled for A/B comparison.");
             }
+#ifdef PSP_GE_V33
+            v33_preload_ticks=svcGetSystemTick()-preload_start;
+            const auto &n=gpu30->native_texture_stats();
+            const auto v33_config=std::string("linear_capacity=")+std::to_string(__ctru_linear_heap_size)+
+                " heap_capacity="+std::to_string(__ctru_heap_size)+
+                " texture_budget="+std::to_string(gpu30->texture_budget())+
+                " resident_capacity="+std::to_string(gpu30->native_resident_capacity())+
+                " resident_entries="+std::to_string(n.resident_entries)+
+                " preload_bytes="+std::to_string(n.preload_bytes)+
+                " preload_ticks="+std::to_string(v33_preload_ticks);
+            write_boot_report("v33-memory-profile",v33_config.c_str());
+#endif
             // Capture is explicit and local only; don't time capture as gameplay.
             if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v32-capture.flag","rb")){
                 std::fclose(flag);
@@ -1654,6 +1687,16 @@ int main() {
                         " v32_gpu_upload_ticks="+std::to_string(g.upload_ticks)+
                         " v32_gpu_vertex_ticks="+std::to_string(g.vertex_ticks)+
                         " v32_gpu_wait_ticks="+std::to_string(g.wait_ticks);
+#ifdef PSP_GE_V33
+                    detail+=" v33_disk_reads="+std::to_string(n.disk_reads)+
+                        " v33_disk_bytes="+std::to_string(n.disk_bytes)+
+                        " v33_resident_hits="+std::to_string(n.resident_hits)+
+                        " v33_resident_bytes="+std::to_string(n.resident_bytes)+
+                        " v33_bypassed="+std::to_string(n.bypassed)+
+                        " v33_gpu_evictions="+std::to_string(g.texture_evictions)+
+                        " v33_gpu_forced_evictions="+std::to_string(g.texture_forced_evictions)+
+                        " v33_gpu_recoveries="+std::to_string(g.texture_recoveries);
+#endif
                 }
 #endif
                 record_perf_report(std::move(detail));
@@ -1751,6 +1794,20 @@ int main() {
                 " bytes="+std::to_string(n.bytes)+" read_ticks="+std::to_string(gpu30->native_texture_read_ticks())+
                 " captured="+std::to_string(n.captured)+" capture_bytes="+std::to_string(n.capture_bytes);
             write_boot_report("v32-native-texture-summary",native_report.c_str());
+#ifdef PSP_GE_V33
+            const auto resident_report=std::string("hits=")+std::to_string(n.resident_hits)+
+                " disk_reads="+std::to_string(n.disk_reads)+" disk_bytes="+std::to_string(n.disk_bytes)+
+                " served_bytes="+std::to_string(n.bytes)+" resident_entries="+std::to_string(n.resident_entries)+
+                " resident_bytes="+std::to_string(n.resident_bytes)+" bypassed="+std::to_string(n.bypassed)+
+                " bad_reads="+std::to_string(n.bad_reads)+" preload_bytes="+std::to_string(n.preload_bytes)+
+                " preload_ticks="+std::to_string(v33_preload_ticks)+
+                " gpu_evictions="+std::to_string(s.texture_evictions)+
+                " gpu_forced_evictions="+std::to_string(s.texture_forced_evictions)+
+                " gpu_recoveries="+std::to_string(s.texture_recoveries)+
+                " gpu_peak_bytes="+std::to_string(s.texture_peak_bytes)+
+                " gpu_budget="+std::to_string(gpu30->texture_budget());
+            write_boot_report("v33-resident-summary",resident_report.c_str());
+#endif
 #endif
             runtime.memory().vram_write_observer={};
         }
