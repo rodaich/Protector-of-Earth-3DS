@@ -14,6 +14,10 @@ namespace PspRecompBuilder {
         static int Main(string[] args) {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            if(args.Length==1 && args[0]=="--check-output-ui") {
+                try { using(var form=new BuilderForm()) {return form.CheckOutputUi()?0:2;} }
+                catch {return 1;}
+            }
             if(args.Length==3 && args[0]=="--check-subprocess") {
                 try { using(var form=new BuilderForm()) { return form.CheckSubprocess(args[1],args[2]) ? 0 : 2; } }
                 catch { return 1; }
@@ -34,7 +38,7 @@ namespace PspRecompBuilder {
 
     sealed class BuilderForm : Form {
         const string Repo="https://github.com/rodaich/Protector-of-Earth-3DS.git";
-        const string Branch="performance/ge-fast-v41";
+        const string Branch="performance/ge-fast-v42";
         readonly TextBox iso=new TextBox(), source=new TextBox(), dkp=new TextBox(), msys=new TextBox(), log=new TextBox();
         readonly ComboBox profile=new ComboBox();
         readonly NumericUpDown jobs=new NumericUpDown();
@@ -49,7 +53,7 @@ namespace PspRecompBuilder {
         bool busy;
 
         public BuilderForm() {
-            Text="PSP Recomp Builder V41 • New 3DS Performance (sem Docker)";
+            Text="PSP Recomp Builder V42 • New 3DS Performance (sem Docker)";
             StartPosition=FormStartPosition.CenterScreen;
             ClientSize=new Size(890,660); MinimumSize=new Size(760,620);
             Font=new Font("Segoe UI",10f);
@@ -61,7 +65,7 @@ namespace PspRecompBuilder {
             foreach (int size in new[]{62,42,42,42,42,42,42,52,30}) table.RowStyles.Add(new RowStyle(SizeType.Absolute,size));
             table.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             table.RowStyles.Add(new RowStyle(SizeType.Absolute,28));
-            var title=new Label { Text="PSP RECOMP  /  NEW 3DS\nBuilder V41 • Performance • ISO local → 3DSX", Font=new Font("Segoe UI",15f,FontStyle.Bold), Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleLeft, ForeColor=Color.FromArgb(111,230,164) };
+            var title=new Label { Text="PSP RECOMP  /  NEW 3DS\nBuilder V42 • Performance • ISO local → 3DSX", Font=new Font("Segoe UI",15f,FontStyle.Bold), Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleLeft, ForeColor=Color.FromArgb(111,230,164) };
             table.Controls.Add(title,0,0); table.SetColumnSpan(title,3);
             AddLabel(table,"ISO original",1);
             iso.Dock=DockStyle.Fill; iso.PlaceholderFallback();
@@ -71,7 +75,7 @@ namespace PspRecompBuilder {
             table.Controls.Add(selectIso,2,1);
             AddLabel(table,"Código-fonte",2);
             source.Dock=DockStyle.Fill;
-            source.Text=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PSPRecompBuilder","source-ge-v41");
+            source.Text=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PSPRecompBuilder","source-ge-v42");
             table.Controls.Add(source,1,2);
             SetupButton(selectSource,"Alterar pasta...");
             selectSource.Click+=delegate { using(var d=new FolderBrowserDialog { Description="Pasta para o código-fonte e as compilações", ShowNewFolderButton=true }) { if(Directory.Exists(source.Text)) d.SelectedPath=source.Text; if(d.ShowDialog(this)==DialogResult.OK) source.Text=d.SelectedPath; } };
@@ -121,6 +125,8 @@ namespace PspRecompBuilder {
             profile.Items.Add(new Profile("V41 — Escritas experimentais (leitura const)","psp-aot-pica200-cache-o2-v5-v6-v7-r41-epochs","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","41", "--v41-epochs"));
             profile.Items.Add(new Profile("V41 — Triângulos degenerados (experimental)","psp-aot-pica200-cache-o2-v5-v6-v7-r41-degenerate","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","41", "--v41-drop-degenerate"));
             profile.Items.Add(new Profile("V41 — GE rápido / AOT por tempo","psp-aot-pica200-cache-o2-v5-v6-v7-r41","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","41"));
+            profile.Items.Add(new Profile("V42 — Qualidade normal / CLUT reutilizado","psp-aot-pica200-cache-o2-v5-v6-v7-r42","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","42"));
+            profile.Items.Add(new Profile("V42 — Desempenho 240×136 + luz simplificada (experimental)","psp-aot-pica200-cache-o2-v5-v6-v7-r42-fast","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","42","--v42-fast"));
             profile.SelectedIndex=profile.Items.Count-1; table.Controls.Add(profile,1,5); table.SetColumnSpan(profile,2);
             AddLabel(table,"Compilação",6);
             var jobsPanel=new FlowLayoutPanel { Dock=DockStyle.Fill, WrapContents=false };
@@ -131,8 +137,16 @@ namespace PspRecompBuilder {
             build.BackColor=Color.FromArgb(23,147,89); build.ForeColor=Color.White; build.Font=new Font(Font,FontStyle.Bold);
             build.Click+=async delegate { await Build(); }; table.Controls.Add(build,0,7); table.SetColumnSpan(build,2);
             SetupButton(openOutput,"Abrir saída");
-            openOutput.Enabled=false;
-            openOutput.Click+=delegate { if(!String.IsNullOrEmpty(outputFolder)&&Directory.Exists(outputFolder)) Process.Start("explorer.exe",Quote(outputFolder)); };
+            openOutput.Enabled=true;
+            openOutput.Click+=delegate {
+                try {
+                    string folder=outputFolder;
+                    if(String.IsNullOrEmpty(folder)||!Directory.Exists(folder))
+                        folder=OutputRoot();
+                    Directory.CreateDirectory(folder);
+                    Process.Start("explorer.exe",Quote(folder));
+                } catch(Exception ex) {MessageBox.Show(this,ex.Message,"Pasta de saída");}
+            };
             table.Controls.Add(openOutput,2,7);
             progress.Dock=DockStyle.Fill; progress.Style=ProgressBarStyle.Blocks; table.Controls.Add(progress,0,8); table.SetColumnSpan(progress,3);
             log.Multiline=true; log.ReadOnly=true; log.WordWrap=false; log.ScrollBars=ScrollBars.Both; log.Dock=DockStyle.Fill;
@@ -208,9 +222,13 @@ namespace PspRecompBuilder {
             }
         }
 
+        internal bool CheckOutputUi() {return openOutput.Enabled && !OutputRoot().StartsWith(source.Text+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase);}
+
         internal bool CheckSubprocess(string python,string script) {
             return Run(python,new[]{script}).Contains("SUBPROCESS_CHECK_OK");
         }
+
+        static string OutputRoot() {return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PSPRecompBuilder","output-v42");}
 
         async Task Build() {
             if(busy)return;
@@ -232,7 +250,7 @@ namespace PspRecompBuilder {
                 Directory.CreateDirectory(logs);logPath=Path.Combine(logs,DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".txt");
                 lock(logLock)logWriter=new StreamWriter(logPath,false,new UTF8Encoding(false)){AutoFlush=true};
                 string result=await Task.Run(delegate {
-                    Write("Builder V41 — Performance");Write("ISO: "+image);Write("Perfil: "+picked.Label);
+                    Write("Builder V42 — Performance");Write("ISO: "+image);Write("Perfil: "+picked.Label);
                     Run("git",new[]{"--version"});
                     Write("devkitPro: "+toolchain); Write("MSYS2: "+shell);
                     Directory.CreateDirectory(Path.GetDirectoryName(root));
@@ -249,17 +267,21 @@ namespace PspRecompBuilder {
                     var env=new Dictionary<string,string>{{"MSYSTEM","UCRT64"},{"MSYS2_PATH_TYPE","strict"},{"CHERE_INVOKING","1"}};
                     var args=new List<string>{"--login","-c","cd \"$(cygpath -u \"$1\")\"; shift; bash tools/build_new3ds_windows.sh \"$@\"","--",root,toolchain,image,"--jobs",threads.ToString()};
                     args.AddRange(picked.Flags);
-                    DateTime started=DateTime.UtcNow;
-                    Run(shell,args.ToArray(),env);
-                    string baseDir=Path.Combine(root,"build","psp-aot-local");
-                    if(!Directory.Exists(baseDir))throw new IOException("Pasta de saída não encontrada.");
-                    string found=null;DateTime newest=DateTime.MinValue;
-                    foreach(string path in Directory.GetFiles(baseDir,picked.Output+".3dsx",SearchOption.AllDirectories)) {
-                        DateTime modified=File.GetLastWriteTimeUtc(path);
-                        if(new FileInfo(path).Length>0 && modified>=started.AddSeconds(-5) && modified>newest && File.Exists(Path.ChangeExtension(path,".json"))) { found=path;newest=modified; }
-                    }
-                    if(found==null)throw new IOException("A compilação terminou, mas não foi encontrado um novo 3DSX com manifesto.");
-                    return found;
+                    string baseDir=Path.GetFullPath(OutputRoot());
+                    Directory.CreateDirectory(baseDir);
+                    string receipt=Path.Combine(baseDir,"result-"+Guid.NewGuid().ToString("N")+".txt");
+                    args.AddRange(new[]{"--out",baseDir,"--result-file",receipt});
+                    string found;
+                    try {
+                        Run(shell,args.ToArray(),env);
+                        if(!File.Exists(receipt))throw new IOException("Compilação sem recibo de saída; nenhuma build antiga será usada.");
+                        found=Path.GetFullPath(File.ReadAllText(receipt,Encoding.UTF8).Trim());
+                        if(!found.StartsWith(baseDir+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase) ||
+                           !found.EndsWith(".3dsx",StringComparison.OrdinalIgnoreCase) || !File.Exists(found) ||
+                           new FileInfo(found).Length==0 || !File.Exists(Path.ChangeExtension(found,".json")))
+                            throw new IOException("Recibo inválido: não foi encontrado um novo 3DSX com manifesto.");
+                        return found;
+                    } finally { if(File.Exists(receipt))File.Delete(receipt); }
                 });
                 outputFolder=Path.GetDirectoryName(result);
                 status.Text="Concluído: "+Path.GetFileName(result);
@@ -274,6 +296,7 @@ namespace PspRecompBuilder {
                 if(selectedRevision>=41) instructions+="\nV41.2: crie v42-half-resolution.flag no SD para renderizar 240x136 (experimental); remova para qualidade normal.\nV41: use hot-pc-time-profile.flag no SD para medir o custo por PC; copie hot-pc-time-profile.txt ao lado da ISO para a recompilação guiada por tempo.";
                 if(selectedRevision>=39) instructions+="\nV39: copie native-geometry.bin se gerado. Para criar o banco local, use v39-capture.flag no SD, jogue e saia normalmente; copie native-geometry.raw ao lado da ISO e execute o builder novamente. O cache de SD usa o núcleo 2 com fallback síncrono.";
                 if(selectedRevision>=32) instructions+="\nSe houver native-textures.raw ao lado da ISO, o builder gera native-textures.bin. Copie esse banco somente se o log confirmar a conversão. Sem ele a renderização original continua disponível. Na V33 o banco é mantido em RAM dentro do limite de memória.";
+                if(selectedRevision>=42) instructions+="\nV42: use o arquivo 3DSX identificado pelo nome do jogo e versão, sem renomear. Apague o executável antigo do SD antes de iniciar. Perfil Desempenho ativa 240x136 e iluminação simplificada de modelos texturizados sem flags; perfil Qualidade mantém o visual original.";
                 Write(instructions);
                 MessageBox.Show(this,"3DSX gerado!\n\n"+result+"\n\n"+instructions+"\nBuild não equivale a validação no console.","Compilação concluída",MessageBoxButtons.OK,MessageBoxIcon.Information);
             } catch(Exception ex) {
@@ -287,7 +310,7 @@ namespace PspRecompBuilder {
         }
         void SetEnabled(bool enabled) {
             iso.Enabled=source.Enabled=dkp.Enabled=msys.Enabled=selectIso.Enabled=selectSource.Enabled=selectDkp.Enabled=selectMsys.Enabled=profile.Enabled=jobs.Enabled=build.Enabled=enabled;
-            openOutput.Enabled=enabled&&outputFolder!=null;
+            openOutput.Enabled=true;
         }
     }
 

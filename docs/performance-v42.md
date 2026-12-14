@@ -1,0 +1,9 @@
+# V42 — named builds and experimental performance mode
+
+The Windows builder selects V42 fast by default. Select V42 normal to retain original lighting and render-target size (unless SD override flags are present). Fast enables the existing half-resolution target (256×256 physical target, 240×136 visible PSP viewport) and skips lighting computations on textured models. Untextured geometry retains the original lighting path. This may change the appearance of textured geometry; it does not change guest logic or guest display coordinates. Neither FPS nor visual equivalence is guaranteed. The native worker configuration remains conservative.
+
+The palette upload path compares exact CLUT contents before reusing the same palette. A changed palette takes the original upload path. No probabilistic equality is used.
+
+The builder reads the game title from PARAM.SFO in the selected ISO, falling back to the ISO filename. It writes uniquely named game-title/version/profile/source-revision/timestamp 3DSX files and matching JSON manifests. The GUI opens the exact resulting location using a per-run result receipt, not a last-modified search. Its output-folder button is enabled before compilation and during compilation; output starts in `%LOCALAPPDATA%\PSPRecompBuilder\output-v42`. This directory is separate from the source checkout. Existing installations and SD saves are not automatically deleted or modified.
+
+The boot report includes build version and source commit and reports the actual render target and simplified-lighting state. For the normal profile, remove `v42-half-resolution.flag` and `v42-unlit.flag` from the SD data root if both full resolution and original lighting are desired. Fast does not require flags. Test a new launcher, not an old 3DSX, at the same location in gameplay. Record boot-report.txt and compare frame times. Build and host tests do not substitute for a New 3DS hardware measurement.

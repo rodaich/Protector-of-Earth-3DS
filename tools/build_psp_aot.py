@@ -19,6 +19,7 @@ from psp_iso_plan import build_plan, write_header, trace_candidates
 from psp_resource_pack import build_pack, pack_metadata_plan
 from psp_aot_profile import prepare as prepare_hot_units
 from psp_codegen_mode import codegen_options, audit_generated
+from psp_build_identity import game_title, source_revision, output_name
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "0x08804000"
@@ -83,11 +84,14 @@ def main():
     parser.add_argument("--v40-no-epochs", action="store_true", help="V40 A/B profile without RAM write epochs")
     parser.add_argument("--v41-epochs", action="store_true", help="Experimental V41 texture proof after const mapping audit")
     parser.add_argument("--v41-drop-degenerate", action="store_true", help="Experimental V41 exact degenerate triangles")
-    parser.add_argument("--revision", type=int, choices=range(7,42), default=7)
+    parser.add_argument("--revision", type=int, choices=range(7,43), default=7)
     parser.add_argument("--native-texture-capture", type=Path, help="V32 optional local raw GE capture; defaults to native-textures.raw beside ISO")
     parser.add_argument("--native-geometry-capture", type=Path, help="V39 optional local prepared GE capture; defaults to native-geometry.raw beside ISO")
     parser.add_argument("--resource-pack", action="store_true", help="V30 compatibility: use a packed archive rather than loose resources")
+    parser.add_argument("--result-file", type=Path, help="Write exact new 3DSX path for Windows GUI")
+    parser.add_argument("--v42-fast", action="store_true", help="V42 optional half-resolution and simplified textured model lighting")
     args = parser.parse_args()
+    if args.v42_fast and args.revision!=42: parser.error("--v42-fast requires revision 42")
     if args.native_geometry_capture and args.revision < 39:
         parser.error("--native-geometry-capture requires revision 39")
     if args.v40_no_epochs and args.revision != 40:
@@ -123,6 +127,10 @@ def main():
     print('Extracting boot executable with 7-Zip...', flush=True)
     name, data = extract_boot(iso, args.sevenzip)
     digest = hashlib.sha256(data).hexdigest()
+    title=game_title(iso,args.sevenzip)
+    commit=source_revision(ROOT)
+    version="V41.2" if args.revision==41 else f"V{args.revision}"
+    print(f"Game: {title} | build: {version} | source: {commit}",flush=True)
     work = out / digest
     work.mkdir(exist_ok=True)
     elf = work / "boot.elf"
@@ -237,6 +245,8 @@ def main():
         profile += "-epochs"
     if args.v41_drop_degenerate:
         profile += "-degenerate"
+    if args.v42_fast:
+        profile += "-fast"
     if args.revision >= 37 and args.keep_transfer_records:
         profile += "-transfer-debug"
     if args.revision >= 30 and args.resource_pack:
@@ -251,7 +261,7 @@ def main():
     if arm_cmake:
         # Windows-native GNU binutils can fail on long absolute object paths.
         # Keep the ARM build tree short, independent of the long ISO hash path.
-        cache_key = hashlib.sha256((str(ROOT) + "|" + digest + "|" + build_variant + "|" + str(dkp)).encode("utf-8")).hexdigest()[:20]
+        cache_key = hashlib.sha256((str(ROOT) + "|" + digest + "|" + build_variant + "|" + str(dkp) + "|" + commit).encode("utf-8")).hexdigest()[:20]
         arm = Path(tempfile.gettempdir()) / "pspr-arm" / cache_key
         print("Short ARM11 build directory:", arm, flush=True)
     else:
@@ -267,6 +277,9 @@ def main():
         "-DPSP_FAST_GRAPHICS=ON",
         "-DPSP_NATIVE_V19=" + ("ON" if args.revision >= 19 else "OFF"),
         "-DPSP_V40_NO_EPOCHS=" + ("ON" if not epochs_enabled else "OFF"),
+        "-DPSP_BUILD_VERSION=" + version, "-DPSP_BUILD_COMMIT=" + commit,
+        "-DPSP_GE_V42=" + ("ON" if args.revision >= 42 else "OFF"),
+        "-DPSP_V42_FAST=" + ("ON" if args.v42_fast else "OFF"),
         "-DPSP_GE_V41=" + ("ON" if args.revision >= 41 else "OFF"),
         "-DPSP_V41_EXPERIMENT_EPOCHS=" + ("ON" if args.v41_epochs else "OFF"),
         "-DPSP_V41_DROP_DEGENERATE=" + ("ON" if args.v41_drop_degenerate else "OFF"),
@@ -308,9 +321,10 @@ def main():
     executable = arm / "psp-iso-launcher.3dsx"
     if not executable.is_file() or not executable.stat().st_size:
         raise ValueError("No valid 3DSX produced")
-    output = work / ("psp-aot-" + profile + ".3dsx")
+    variant="fast" if args.v42_fast else ("software" if args.software_ge else ("epochs" if args.v41_epochs else ("degenerate" if args.v41_drop_degenerate else "normal")))
+    output = work / (output_name(title,version,variant,commit) if args.result_file or args.revision>=42 else ("psp-aot-" + profile + ".3dsx"))
     shutil.copy2(executable, output)
-    manifest = {"boot_path": name, "boot_sha256": digest, "load_base": BASE,
+    manifest = {"game_title":title,"build_version":version,"source_commit":commit,"v42_fast":args.v42_fast,"boot_path": name, "boot_sha256": digest, "load_base": BASE,
                 "aot_translation_units": len(units), "aot_codegen": codegen_audit, "graphics": "software" if args.software_ge else "PICA200",
                 "ge_worker_requested": args.ge_worker, "iso_cache": args.iso_cache,
                 "iso_cache_mib": args.iso_cache_mib if args.iso_cache else 0,
@@ -320,6 +334,10 @@ def main():
                 "3dsx_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
                 "3dsx": output.name, "iso_sd_directory": "/3ds/psp-iso/"}
     output.with_suffix(".json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    if args.result_file:
+        result=args.result_file.resolve()
+        result.parent.mkdir(parents=True,exist_ok=True)
+        result.write_text(str(output.resolve())+"\n",encoding="utf-8")
     print("Build complete:", output)
     print("Copy resources/ and resources.index (no ISO required) to SD:/3ds/psp-iso/." if loose else "Copy resources.pak (no ISO required) to SD:/3ds/psp-iso/." if resource else "Copy the original ISO to SD:/3ds/psp-iso/.")
     if native_textures:

@@ -828,6 +828,9 @@ int main() {
     gfxInitDefault();
     consoleInit(GFX_BOTTOM, nullptr);
     reset_boot_report();
+#ifdef PSP_GE_V41
+    write_boot_report("build-identity", "version=" PSP_BUILD_VERSION " commit=" PSP_BUILD_COMMIT);
+#endif
     write_boot_report("native-build", "Runner compiled with the PSPRecomp module-info discovery/GP-zero compatibility patch enabled.");
     write_boot_report("startup", "CIA/3DSX process entered main(); initializing native services.");
 #ifdef PSP_GENERIC_ISO_LAUNCHER
@@ -1807,7 +1810,7 @@ int main() {
 #ifdef PSP_GE_V41
         const auto& v41=psp::v41::profile;
         const auto v41_report=std::string("plain_commands=")+std::to_string(v41.plain_commands)+
-            " clut_bulk="+std::to_string(v41.clut_bulk)+" degenerate_candidates="+std::to_string(v41.degenerate)+
+            " clut_bulk="+std::to_string(v41.clut_bulk)+" clut_reuse="+std::to_string(v41.clut_reuse)+" degenerate_candidates="+std::to_string(v41.degenerate)+
             " ge_ns="+std::to_string(v41.ge_ns)+" ge_pumps="+std::to_string(v41.ge_pumps)+
             " dispatch_samples="+std::to_string(v41.seq/256u)+" dropped="+std::to_string(v41.dropped);
         write_boot_report("v41-ge-time-summary",v41_report.c_str());
@@ -1854,7 +1857,7 @@ int main() {
             const auto scale_detail=std::string("target_size=")+std::to_string(target_size)+
                 " visible_width="+std::to_string(target_size==256?240:480)+
                 " visible_height="+std::to_string(target_size==256?136:272)+
-                " output_width=400 output_height=240";
+                " output_width=400 output_height=240 simple_lighting="+std::to_string(gpu30->simple_lighting()?1:0);
             write_boot_report("v42-render-scale",scale_detail.c_str());
 #endif
 #ifdef PSP_GE_V34

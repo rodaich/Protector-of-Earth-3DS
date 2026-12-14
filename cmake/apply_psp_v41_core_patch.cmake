@@ -55,6 +55,18 @@ v41_core_replace(_g [=[for(std::uint32_t i=0;i<bytes;i+=4) if(mem.contains(addre
 #endif]=])
   file(WRITE "${_ge}" "${_g}")
 endif()
+if(NOT _g MATCHES "v42_same_palette")
+v41_core_replace(_g [=[        regs_.clut.fill(0); regs_.clut_words=bytes/4u;]=] [=[#ifdef PSP_GE_V42
+        // The previous CLUT tail is already zeroed. Exact equality of the
+        // complete mapped little-endian palette preserves its prior hash.
+        const auto* v42_palette=bytes?static_cast<const psprecomp::GuestMemory&>(mem).raw_pointer(address,bytes):nullptr;
+        const bool v42_same_palette=v42_palette && std::endian::native==std::endian::little &&
+            regs_.clut_words==bytes/4u && std::memcmp(regs_.clut.data(),v42_palette,bytes)==0;
+        if(v42_same_palette){++psp::v41::profile.clut_reuse;break;}
+#endif
+        regs_.clut.fill(0); regs_.clut_words=bytes/4u;]=])
+  file(WRITE "${_ge}" "${_g}")
+endif()
 if(NOT _geo_src MATCHES "V41 const read")
 v41_core_replace(_geo_src [=[memory.raw_pointer(]=] [=[static_cast<const psprecomp::GuestMemory&>(memory).raw_pointer(]=])
   string(PREPEND _geo_src "// V41 const read mappings: all six uses only read vertex/index/texture bytes.\n")

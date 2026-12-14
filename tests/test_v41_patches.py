@@ -18,6 +18,9 @@ assert 'C3D_TexInitVRAM(&t.tex, render_target_size(), render_target_size(), GPU_
 assert 'C3D_TexInit(&fallback_, kTargetSize, kTargetSize, GPU_RGBA8)' in gpu['_cpp']
 assert '2.0f / kTargetSize' in gpu['_cpp']
 assert 'v42-half-resolution.flag' in gpu['_cpp']
+assert 'half_resolution_=true;simple_lighting_=true;' in gpu['_cpp']
+assert '!(simple_lighting_ && tex!=nullptr)' in gpu['_cpp']
+assert '(simple_lighting_ && textured)' in gpu['_cpp']
 assert 'psp::v42::lower(v,true)' in gpu['_cpp']
 assert 'kTargetSize * 272u *' in gpu['_cpp']
 ge=(backend/'core/src/hle/ge.cpp').read_text()
@@ -34,6 +37,8 @@ src['_r']=src.pop('_rc')
 apply(src,root/'cmake/apply_psp_v41_core_patch.cmake',r'v41_core_replace\((_g|_r|_geo_src) \[=\[(.*?)\]=\] \[=\[(.*?)\]=\]\)')
 assert src['_geo_src'].count('static_cast<const psprecomp::GuestMemory&>(memory).raw_pointer(')==6
 assert 'v41_scope.plain' in src['_g'] and 'v41_palette' in src['_g']
+assert src['_g'].count('const bool v42_same_palette')==1
+assert '++psp::v41::profile.clut_reuse;break;' in src['_g']
 assert 'l.pc+=4;l.list_offset=state_.offset;l.previous=op;' in src['_g']
 assert src['_r'].count('const bool v41_timed')==2
 print('V41 pinned combined core / GPU patch anchors PASS')
@@ -60,6 +65,7 @@ if shutil.which("cmake"):
         ge = (temp / paths[0]).read_text()
         assert ge.count("const bool v41_plain") == 1
         assert ge.count("const auto* v41_palette") == 1
+        assert ge.count("const bool v42_same_palette") == 1
         assert ge.count("++v41_scope.plain") == 1
         assert "l.pc+=4;l.list_offset=state_.offset;l.previous=op;" in ge
         assert (temp / paths[1]).read_text().count("static_cast<const psprecomp::GuestMemory&>(memory).raw_pointer(") == 6
