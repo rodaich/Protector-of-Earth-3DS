@@ -1,4 +1,4 @@
-name: PSP Recomp Builder V30 runtime and offline preparation
+name: PSP Recomp Builder V31 runtime and offline preparation
 on:
   push:
     branches: [performance/psp-recomp-windows-nodocker]
@@ -42,13 +42,13 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
           $src = (Resolve-Path 'tools\windows-builder\Program.cs').Path
-          $out = Join-Path (Resolve-Path dist).Path 'PSPRecompBuilder-NoDocker-v30.exe'
+          $out = Join-Path (Resolve-Path dist).Path 'PSPRecompBuilder-NoDocker-v31.exe'
           & $csc /nologo /target:winexe /platform:x64 /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$out" $src
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-FileHash dist/PSPRecompBuilder-NoDocker-v30.exe -Algorithm SHA256 | Format-List | Out-File dist/SHA256.txt
+          Get-FileHash dist/PSPRecompBuilder-NoDocker-v31.exe -Algorithm SHA256 | Format-List | Out-File dist/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: PSPRecompBuilder-NoDocker-v30
+          name: PSPRecompBuilder-NoDocker-v31
           path: dist/
           if-no-files-found: error
   host-regression:
@@ -59,6 +59,7 @@ jobs:
           submodules: recursive
       - run: |
           python3 -m py_compile tools/build_psp_aot.py tools/psp_resource_pack.py
+          python3 tests/test_gpu_v31_patch.py
           printf 'set(BEN10_P3P3DS_ROOT "%s/third_party/P3P3DS")\ninclude("%s/cmake/apply_psp_vfpu_v13_patch.cmake")\n' "$PWD" "$PWD" >/tmp/v13.cmake
           cmake -P /tmp/v13.cmake
           g++ -std=c++20 -O2 -DPSP_VFPU_V13=1 -Ithird_party/P3P3DS/recomp/PSPRecomp/include tests/psp_vfpu_v13_test.cpp -o /tmp/vfpu13

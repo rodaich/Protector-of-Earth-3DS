@@ -1674,6 +1674,22 @@ int main() {
                 " cpu_presents="+std::to_string(s.cpu_presents)+" skipped_presents="+std::to_string(s.skipped_presents)+
                 " model_draws="+std::to_string(s.model_draws)+" skipped_prims="+std::to_string(s.skipped_prims)+
                 " texture_hits="+std::to_string(s.texture_hits)+" texture_uploads="+std::to_string(s.texture_uploads)+
+#ifdef PSP_GE_V31
+                " texture_recoveries="+std::to_string(s.texture_recoveries)+
+                " texture_failures="+std::to_string(s.texture_failures)+
+                " color_test_draws="+std::to_string(s.color_test_draws)+
+                " alpha_mask_draws="+std::to_string(s.alpha_mask_draws)+
+#endif
+                " target_textures="+std::to_string(s.target_textures)+
+                " hash_ticks="+std::to_string(s.hash_ticks)+
+                " upload_ticks="+std::to_string(s.upload_ticks)+
+                " wait_ticks="+std::to_string(s.wait_ticks)+
+                " prep_ticks="+std::to_string(s.prep_ticks)+
+                " vertex_ticks="+std::to_string(s.vertex_ticks)+
+                " uniform_ticks="+std::to_string(s.uniform_ticks)+
+                " submit_ticks="+std::to_string(s.submit_ticks)+
+                " command_flushes="+std::to_string(s.command_flushes)+
+                " arena_flushes="+std::to_string(s.arena_flushes)+
                 " targets="+std::to_string(s.targets);
             write_boot_report("v30-direct-gpu-summary",details.c_str());
             runtime.memory().vram_write_observer={};

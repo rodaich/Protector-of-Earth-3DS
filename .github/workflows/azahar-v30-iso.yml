@@ -1,4 +1,4 @@
-name: V30 direct PICA200 Azahar original ISO and local AOT performance
+name: V31 direct PICA200 Azahar original ISO and local AOT performance
 on:
   push:
     branches: [performance/psp-recomp-windows-nodocker]
@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        revision: [30]
+        revision: [31]
     runs-on: ubuntu-latest
     container:
       image: devkitpro/devkitarm:latest
@@ -24,6 +24,7 @@ jobs:
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined tests/psp_raster_v23_test.cpp -o /tmp/psp-v24 && /tmp/psp-v24
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined tests/psp_ge_v24_test.cpp -o /tmp/psp-hot && /tmp/psp-hot
           python -m unittest discover -s tests -p 'test_psp*.py'
+          python3 tests/test_gpu_v31_patch.py
           g++ -std=c++20 -O2 -Wall -Wextra -Werror -fsanitize=undefined tests/psp_ge_v25_test.cpp -o /tmp/psp-v25 && /tmp/psp-v25
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined tests/psp_texture_v26_test.cpp -o /tmp/v26-tex && /tmp/v26-tex
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -DPSP_ISO_PLAN_V6=1 -DPSP_CACHE_V11=1 -DPSP_GE_V26=1 tests/psp_cache_v11_test.cpp -o /tmp/v26-io && /tmp/v26-io
@@ -38,13 +39,13 @@ jobs:
           # QA-only: enable the existing PICA200 path without guest AOT.
           sed -i '/target_compile_definitions(psp_iso_launcher PRIVATE PSP_GENERIC_ISO_LAUNCHER=1)/a\  target_compile_definitions(psp_iso_launcher PRIVATE PSP_GENERIC_AOT_PICA200=1)' platform/3ds-ben10/CMakeLists.txt
           revision_flag=OFF
-          if [ "${{ matrix.revision }}" = 30 ]; then revision_flag=ON; fi
-          cmake -S platform/3ds-ben10 -B build/arm11 -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DCMAKE_BUILD_TYPE=Release -DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON -DPSP_ISO_CACHE=ON -DPSP_ISO_CACHE_MIB=4 -DPSP_GPU_FIRST_V5=ON -DPSP_ISO_PLAN_V6=ON -DPSP_RASTER_V7=ON -DPSP_RESOURCE_PACK_V8=OFF -DPSP_TEXTURE_V9=ON -DPSP_NATIVE_OPT_V10=ON -DPSP_CACHE_V11=ON -DPSP_VFPU_V13=ON -DPSP_GE_V14=ON -DPSP_MEDIA_V15=ON -DPSP_NATIVE_LTO_V16=ON -DPSP_GE_V18=ON -DPSP_NATIVE_V19=ON -DPSP_GE_V20=ON -DPSP_GE_V22=ON -DPSP_GE_V23=ON -DPSP_GE_V24=ON -DPSP_GE_V25=ON -DPSP_GE_V26=ON -DPSP_GE_V27="$revision_flag" -DPSP_GE_V28="$revision_flag" -DPSP_GE_V29="$revision_flag" -DPSP_GE_V30="$revision_flag" -DPSP_FFMPEG_PREFIX="$PWD/build/arm11-avcodec"
+          if [ "${{ matrix.revision }}" = 31 ]; then revision_flag=ON; fi
+          cmake -S platform/3ds-ben10 -B build/arm11 -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DCMAKE_BUILD_TYPE=Release -DPSP_BUILD_GENERIC_ISO_LAUNCHER=ON -DPSP_ISO_CACHE=ON -DPSP_ISO_CACHE_MIB=4 -DPSP_GPU_FIRST_V5=ON -DPSP_ISO_PLAN_V6=ON -DPSP_RASTER_V7=ON -DPSP_RESOURCE_PACK_V8=OFF -DPSP_TEXTURE_V9=ON -DPSP_NATIVE_OPT_V10=ON -DPSP_CACHE_V11=ON -DPSP_VFPU_V13=ON -DPSP_GE_V14=ON -DPSP_MEDIA_V15=ON -DPSP_NATIVE_LTO_V16=ON -DPSP_GE_V18=ON -DPSP_NATIVE_V19=ON -DPSP_GE_V20=ON -DPSP_GE_V22=ON -DPSP_GE_V23=ON -DPSP_GE_V24=ON -DPSP_GE_V25=ON -DPSP_GE_V26=ON -DPSP_GE_V27="$revision_flag" -DPSP_GE_V28="$revision_flag" -DPSP_GE_V29="$revision_flag" -DPSP_GE_V30="$revision_flag" -DPSP_GE_V31="$revision_flag" -DPSP_FFMPEG_PREFIX="$PWD/build/arm11-avcodec"
           cmake --build build/arm11 --target psp_iso_launcher_3dsx --parallel 4
 
       - uses: actions/upload-artifact@v4
         with:
-          name: v30-generic-iso-launcher-${{ matrix.revision }}
+          name: v31-generic-iso-launcher-${{ matrix.revision }}
           path: build/arm11/psp-iso-launcher.3dsx
           if-no-files-found: error
   azahar-iso:
@@ -56,11 +57,11 @@ jobs:
       matrix:
         include:
           - profile: v30-reference
-            revision: 30
+            revision: 31
           - profile: v30-replay
-            revision: 30
+            revision: 31
           - profile: v30-aot-live
-            revision: 30
+            revision: 31
     steps:
       - uses: actions/checkout@v4
         with:
@@ -68,7 +69,7 @@ jobs:
       - uses: actions/download-artifact@v4
         if: matrix.profile != 'v30-aot-live'
         with:
-          name: v30-generic-iso-launcher-${{ matrix.revision }}
+          name: v31-generic-iso-launcher-${{ matrix.revision }}
       - name: Prepare existing Azahar and user-owned ISO
         run: |
           mkdir -p evidence input/parts input/extracted azahar-data/azahar-emu/sdmc/3ds/psp-iso
@@ -112,7 +113,7 @@ jobs:
             tar -xJf /tmp/ffmpeg.tar.xz --strip-components=1 -C build/ffmpeg-source
             bash tools/build_psp_avcodec.sh build/ffmpeg-source build/arm11-avcodec 2
             bash tools/verify_psp_avcodec.sh build/arm11-avcodec
-            python3 tools/build_psp_aot.py azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso --out build/qa-aot --jobs 2 --iso-cache --iso-cache-mib 4 --aot-opt speed --gpu-first-v5 --offline-plan-v6 --raster-v7 --revision 30 --ffmpeg-prefix build/arm11-avcodec
+            python3 tools/build_psp_aot.py azahar-data/azahar-emu/sdmc/3ds/psp-iso/owner-supplied.iso --out build/qa-aot --jobs 2 --iso-cache --iso-cache-mib 4 --aot-opt speed --gpu-first-v5 --offline-plan-v6 --raster-v7 --revision 31 --ffmpeg-prefix build/arm11-avcodec
             work=$(find build/qa-aot -name "psp-aot-*.3dsx" -type f -print -quit)
             test -s "$work"
             cp "$work" psp-iso-launcher.3dsx
@@ -237,6 +238,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: v30-azahar-iso-evidence-${{ matrix.profile }}
+          name: v31-azahar-iso-evidence-${{ matrix.profile }}
           path: evidence/
           if-no-files-found: error
