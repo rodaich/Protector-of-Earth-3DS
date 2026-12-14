@@ -1735,6 +1735,9 @@ int main() {
 #ifdef PSP_GE_V24
         if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/hot-pc-profile.flag","rb")) {
             std::fclose(flag);ben10::v24::hot_pc.enabled=true;
+#ifdef PSP_GE_V34
+            psprecomp::g_v34_aot_profile=true;
+#endif
         }
 #ifdef PSP_V24_AUDIT
         if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v24-audit.flag","rb")) {
@@ -1786,6 +1789,17 @@ int main() {
                 " arena_flushes="+std::to_string(s.arena_flushes)+
                 " targets="+std::to_string(s.targets);
             write_boot_report("v30-direct-gpu-summary",details.c_str());
+#ifdef PSP_GE_V34
+            const auto v34=std::string("fast_draws=")+std::to_string(s.fast_draws)+
+                " model_batches="+std::to_string(s.model_batches)+
+                " model_runs="+std::to_string(s.model_runs)+
+                " run_draws="+std::to_string(s.run_draws)+
+                " layout_cache_hits="+std::to_string(s.layout_cache_hits)+
+                " layout_cache_misses="+std::to_string(s.layout_cache_misses)+
+                " vertex_arena_bytes="+std::to_string(gpu30->vertex_arena_bytes())+
+                " fill_ticks="+std::to_string(s.fill_ticks);
+            write_boot_report("v34-geometry-summary",v34.c_str());
+#endif
 #ifdef PSP_GE_V32
             gpu30->finish_native_capture();
             const auto &n=gpu30->native_texture_stats();

@@ -78,7 +78,7 @@ def main():
                         help="AOT optimization experiment: size or speed")
     parser.add_argument("--recompiler", type=Path, help="Use an existing compatible PSPRecomp executable")
     parser.add_argument("--ffmpeg-prefix", type=Path, help="Optional locally built ARM11 static libavcodec prefix for real AVC video")
-    parser.add_argument("--revision", type=int, choices=range(7,34), default=7)
+    parser.add_argument("--revision", type=int, choices=range(7,35), default=7)
     parser.add_argument("--native-texture-capture", type=Path, help="V32 optional local raw GE capture; defaults to native-textures.raw beside ISO")
     parser.add_argument("--resource-pack", action="store_true", help="V30 compatibility: use a packed archive rather than loose resources")
     args = parser.parse_args()
@@ -223,6 +223,7 @@ def main():
         "-DBEN10_AOT_OPT=" + ("-O2 -fno-gcse -fno-schedule-insns -fno-schedule-insns2" if args.aot_opt == "speed" else "-Os -fno-gcse -fno-schedule-insns -fno-schedule-insns2"),
         "-DPSP_FAST_GRAPHICS=ON",
         "-DPSP_NATIVE_V19=" + ("ON" if args.revision >= 19 else "OFF"),
+        "-DPSP_GE_V34=" + ("ON" if args.revision >= 34 else "OFF"),
         "-DPSP_GE_V33=" + ("ON" if args.revision >= 33 else "OFF"),
         "-DPSP_GE_V32=" + ("ON" if args.revision >= 32 else "OFF"),
         "-DPSP_GE_V31=" + ("ON" if args.revision >= 31 else "OFF"),
