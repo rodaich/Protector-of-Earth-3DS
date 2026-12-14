@@ -24,8 +24,8 @@ v41_core_replace(_g [=[void GeManager::pump(psprecomp::Runtime &rt) {]=] [=[void
 #ifdef PSP_GE_V41
     psp::v41::GeScope v41_scope;
 #endif]=])
-v41_core_replace(_g [=[            execute(rt,l,word);
-            l.previous=op;]=] [=[#ifdef PSP_GE_V41
+v41_core_replace(_g [=[++v40_profile.ge_commands;]=] [=[++v40_profile.ge_commands;
+#ifdef PSP_GE_V41
             // These opcodes only change register storage. Keep the exact
             // V34 state-version rule; never jump across PRIM, CLUT, matrices,
             // transfer, stall, callbacks, or any control instruction.
@@ -38,15 +38,12 @@ v41_core_replace(_g [=[            execute(rt,l,word);
                 ++v41_scope.plain;
                 continue;
             }
-#endif
-            execute(rt,l,word);
-            l.previous=op;]=])
-v41_core_replace(_g [=[        regs_.clut.fill(0); regs_.clut_words=bytes/4u;
-        for(std::uint32_t i=0;i<bytes;i+=4) if(mem.contains(address+i,4)) regs_.clut[i/4]=mem.load32(address+i);]=] [=[#ifdef PSP_GE_V41
+#endif]=])
+v41_core_replace(_g [=[for(std::uint32_t i=0;i<bytes;i+=4) if(mem.contains(address+i,4)) regs_.clut[i/4]=mem.load32(address+i);]=] [=[
+#ifdef PSP_GE_V41
         // The original word loop clears unmapped words. Bulk copy only
         // when the complete range is contiguous and host is little endian.
         const auto* v41_palette=bytes?static_cast<const psprecomp::GuestMemory&>(mem).raw_pointer(address,bytes):nullptr;
-        regs_.clut.fill(0);regs_.clut_words=bytes/4u;
         if(v41_palette && std::endian::native==std::endian::little) {
             std::memcpy(regs_.clut.data(),v41_palette,bytes);
             ++psp::v41::profile.clut_bulk;
@@ -54,7 +51,6 @@ v41_core_replace(_g [=[        regs_.clut.fill(0); regs_.clut_words=bytes/4u;
             for(std::uint32_t i=0;i<bytes;i+=4) if(mem.contains(address+i,4)) regs_.clut[i/4]=mem.load32(address+i);
         }
 #else
-        regs_.clut.fill(0); regs_.clut_words=bytes/4u;
         for(std::uint32_t i=0;i<bytes;i+=4) if(mem.contains(address+i,4)) regs_.clut[i/4]=mem.load32(address+i);
 #endif]=])
   file(WRITE "${_ge}" "${_g}")

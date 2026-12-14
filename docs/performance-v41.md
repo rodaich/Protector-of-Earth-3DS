@@ -12,3 +12,6 @@ V41 keeps the existing AOT, native GPU, geometry/texture caches and asynchronous
 - The CI compares cold, warm, epoch-enabled and degenerate-reduction variants. Diagnostic runs include timing instrumentation and are not strictly identical to V40 measurements.
 
 No V41 FPS result is claimed until the Azahar workflow produces a report. Physical hardware measurements are a separate requirement.
+
+## V41 build fix
+The initial CMake configuration failed at a brittle multiline GE command-dispatch patch anchor. Use the existing V40 GE command counter as the single-line insertion point and keep the original dispatcher intact. An actual CMake patch-chain regression test now complements the literal test, including repeated application.

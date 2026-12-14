@@ -26,3 +26,30 @@ assert src['_geo_src'].count('static_cast<const psprecomp::GuestMemory&>(memory)
 assert 'v41_scope.plain' in src['_g'] and 'v41_palette' in src['_g']
 assert src['_r'].count('const bool v41_timed')==2
 print('V41 pinned combined core / GPU patch anchors PASS')
+
+# In CI actually run CMake (rather than only simulating literal replacements).
+# The initial V41 passed the Python test but failed during CMake configuration.
+import shutil, subprocess, tempfile
+if shutil.which("cmake"):
+    paths = ["core/src/hle/ge.cpp", "core/src/ge/geometry.cpp"]
+    paths += [f"recomp/PSPRecomp/include/psprecomp/{n}.hpp" for n in ("guest_memory", "runtime", "common")]
+    paths += [f"recomp/PSPRecomp/src/{n}.cpp" for n in ("guest_memory", "runtime")]
+    with tempfile.TemporaryDirectory() as name:
+        temp = Path(name)
+        for rel in paths:
+            dst = temp / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(backend / rel, dst)
+        for _ in range(2):
+            for rev in (34, 40, 41):
+                subprocess.run(["cmake", f"-DBEN10_ROOT={root}",
+                   f"-DBEN10_P3P3DS_ROOT={temp}", "-P",
+                   str(root / f"cmake/apply_psp_v{rev}_core_patch.cmake")], check=True)
+        ge = (temp / paths[0]).read_text()
+        assert ge.count("const bool v41_plain") == 1
+        assert ge.count("const auto* v41_palette") == 1
+        assert ge.count("++v41_scope.plain") == 1
+        assert (temp / paths[1]).read_text().count("static_cast<const psprecomp::GuestMemory&>(memory).raw_pointer(") == 6
+        print("V41 actual CMake core patch chain & repeated configuration PASS")
+else:
+    print("CMake absent: actual configuration test deferred to CI")
