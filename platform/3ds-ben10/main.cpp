@@ -1349,6 +1349,18 @@ int main() {
                 " preload_bytes="+std::to_string(n.preload_bytes)+
                 " preload_ticks="+std::to_string(v33_preload_ticks);
             write_boot_report("v33-memory-profile",v33_config.c_str());
+#ifdef PSP_GE_V36
+            // Size the independent snapshot cache AFTER preloading the bank.
+            // Leave at least 8 MiB headroom for later guest/kernel allocations.
+            const auto snapshot_used=static_cast<std::uint64_t>(std::max<std::int64_t>(0,mallinfo().uordblks));
+            constexpr std::uint64_t snapshot_reserve=8ull<<20;
+            auto snapshot_budget=std::uint64_t(__ctru_heap_size)>snapshot_used+snapshot_reserve
+                ? std::min<std::uint64_t>(4ull<<20,std::uint64_t(__ctru_heap_size)-snapshot_used-snapshot_reserve):0ull;
+            if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v36-hash-reference.flag","rb")) {
+                std::fclose(flag); snapshot_budget=0;
+            }
+            gpu30->set_texture_identity_budget(static_cast<std::size_t>(snapshot_budget));
+#endif
 #endif
             // Capture is explicit and local only; don't time capture as gameplay.
             if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v32-capture.flag","rb")){
@@ -1810,6 +1822,18 @@ int main() {
                 " bytes_written="+std::to_string(geom.writes)+
                 " transient_vertex_bytes="+std::to_string(gpu30->transient_vertex_arena_bytes());
             write_boot_report("v35-resident-geometry-summary",v35.c_str());
+#ifdef PSP_GE_V36
+            const auto &id=gpu30->texture_identity_stats();
+            const auto v36=std::string("hits=")+std::to_string(id.hits)+
+                " hashes="+std::to_string(id.hashes)+" bypasses="+std::to_string(id.bypasses)+
+                " compared_span_bytes="+std::to_string(id.bytes_compared)+
+                " hash_span_bytes="+std::to_string(id.bytes_hashed)+
+                " resident_bytes="+std::to_string(id.resident_bytes)+
+                " budget="+std::to_string(id.budget)+" evictions="+std::to_string(id.evictions)+
+                " front_hits="+std::to_string(gpu30->texture_front_hits())+
+                " unlit_batches="+std::to_string(gpu30->unlit_batches());
+            write_boot_report("v36-texture-identity-summary",v36.c_str());
+#endif
 #endif
 #ifdef PSP_GE_V32
             gpu30->finish_native_capture();

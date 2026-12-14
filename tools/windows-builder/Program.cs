@@ -34,7 +34,7 @@ namespace PspRecompBuilder {
 
     sealed class BuilderForm : Form {
         const string Repo="https://github.com/rodaich/Protector-of-Earth-3DS.git";
-        const string Branch="performance/resident-geometry-v35";
+        const string Branch="performance/texture-identity-v36";
         readonly TextBox iso=new TextBox(), source=new TextBox(), dkp=new TextBox(), msys=new TextBox(), log=new TextBox();
         readonly ComboBox profile=new ComboBox();
         readonly NumericUpDown jobs=new NumericUpDown();
@@ -49,7 +49,7 @@ namespace PspRecompBuilder {
         bool busy;
 
         public BuilderForm() {
-            Text="PSP Recomp Builder V35 • New 3DS Performance (sem Docker)";
+            Text="PSP Recomp Builder V36 • New 3DS Performance (sem Docker)";
             StartPosition=FormStartPosition.CenterScreen;
             ClientSize=new Size(890,660); MinimumSize=new Size(760,620);
             Font=new Font("Segoe UI",10f);
@@ -61,7 +61,7 @@ namespace PspRecompBuilder {
             foreach (int size in new[]{62,42,42,42,42,42,42,52,30}) table.RowStyles.Add(new RowStyle(SizeType.Absolute,size));
             table.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             table.RowStyles.Add(new RowStyle(SizeType.Absolute,28));
-            var title=new Label { Text="PSP RECOMP  /  NEW 3DS\nBuilder V35 • Performance • ISO local → 3DSX", Font=new Font("Segoe UI",15f,FontStyle.Bold), Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleLeft, ForeColor=Color.FromArgb(111,230,164) };
+            var title=new Label { Text="PSP RECOMP  /  NEW 3DS\nBuilder V36 • Performance • ISO local → 3DSX", Font=new Font("Segoe UI",15f,FontStyle.Bold), Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleLeft, ForeColor=Color.FromArgb(111,230,164) };
             table.Controls.Add(title,0,0); table.SetColumnSpan(title,3);
             AddLabel(table,"ISO original",1);
             iso.Dock=DockStyle.Fill; iso.PlaceholderFallback();
@@ -71,7 +71,7 @@ namespace PspRecompBuilder {
             table.Controls.Add(selectIso,2,1);
             AddLabel(table,"Código-fonte",2);
             source.Dock=DockStyle.Fill;
-            source.Text=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PSPRecompBuilder","source-native-v35");
+            source.Text=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PSPRecompBuilder","source-native-v36");
             table.Controls.Add(source,1,2);
             SetupButton(selectSource,"Alterar pasta...");
             selectSource.Click+=delegate { using(var d=new FolderBrowserDialog { Description="Pasta para o código-fonte e as compilações", ShowNewFolderButton=true }) { if(Directory.Exists(source.Text)) d.SelectedPath=source.Text; if(d.ShowDialog(this)==DialogResult.OK) source.Text=d.SelectedPath; } };
@@ -111,6 +111,7 @@ namespace PspRecompBuilder {
             profile.Items.Add(new Profile("V33 — Banco residente em RAM + recuperação seletiva PICA200","psp-aot-pica200-cache-o2-v5-v6-v7-r33","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","33"));
             profile.Items.Add(new Profile("V34 — GE otimizada / arena ampliada / AOT","psp-aot-pica200-cache-o2-v5-v6-v7-r34","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","34"));
             profile.Items.Add(new Profile("V35 — Geometria residente GPU / índices diretos / AOT perfilado","psp-aot-pica200-cache-o2-v5-v6-v7-r35","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","35"));
+            profile.Items.Add(new Profile("V36 — Texturas residentes / identidade exata / scanout rápido","psp-aot-pica200-cache-o2-v5-v6-v7-r36","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","36"));
             profile.SelectedIndex=profile.Items.Count-1; table.Controls.Add(profile,1,5); table.SetColumnSpan(profile,2);
             AddLabel(table,"Compilação",6);
             var jobsPanel=new FlowLayoutPanel { Dock=DockStyle.Fill, WrapContents=false };
@@ -222,7 +223,7 @@ namespace PspRecompBuilder {
                 Directory.CreateDirectory(logs);logPath=Path.Combine(logs,DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".txt");
                 lock(logLock)logWriter=new StreamWriter(logPath,false,new UTF8Encoding(false)){AutoFlush=true};
                 string result=await Task.Run(delegate {
-                    Write("Builder V35 — Performance");Write("ISO: "+image);Write("Perfil: "+picked.Label);
+                    Write("Builder V36 — Performance");Write("ISO: "+image);Write("Perfil: "+picked.Label);
                     Run("git",new[]{"--version"});
                     Write("devkitPro: "+toolchain); Write("MSYS2: "+shell);
                     Directory.CreateDirectory(Path.GetDirectoryName(root));
