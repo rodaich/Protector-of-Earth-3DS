@@ -34,7 +34,7 @@ v41_core_replace(_g [=[++v40_profile.ge_commands;]=] [=[++v40_profile.ge_command
                 const auto arg=word&0xFFFFFFu;
                 if(regs_.reg[op]!=arg)++regs_.state_version;
                 regs_.reg[op]=arg;state_.registers[op]=arg;
-                l.pc+=4;l.previous=op;
+                l.pc+=4;l.list_offset=state_.offset;l.previous=op;
                 ++v41_scope.plain;
                 continue;
             }

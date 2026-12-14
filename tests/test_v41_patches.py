@@ -15,6 +15,10 @@ for rev in (31,32,33,34,35,36,38,39,40,41):
 assert 'psp::v41::degenerate(a,b,c)' in gpu['_cpp']
 assert 'PSP_V41_DROP_DEGENERATE' in gpu['_cpp']
 ge=(backend/'core/src/hle/ge.cpp').read_text()
+# CMakeLists applies list-offset compatibility before the performance patches.
+# Reproduce the changed dispatch tail that originally broke the V41 patch.
+ge=ge.replace("execute(rt,l,word);\n            l.previous=op;",
+              "execute(rt,l,word);\n            l.list_offset=state_.offset;\n            l.previous=op;")
 runtime=(backend/'recomp/PSPRecomp/src/runtime.cpp').read_text()
 old={'_g':ge,'_c':runtime}
 apply(old,root/'cmake/apply_psp_v34_core_patch.cmake',r'v34_core_replace\((_g|_c) \[=\[(.*?)\]=\] \[=\[(.*?)\]=\]\)')
@@ -24,6 +28,7 @@ src['_r']=src.pop('_rc')
 apply(src,root/'cmake/apply_psp_v41_core_patch.cmake',r'v41_core_replace\((_g|_r|_geo_src) \[=\[(.*?)\]=\] \[=\[(.*?)\]=\]\)')
 assert src['_geo_src'].count('static_cast<const psprecomp::GuestMemory&>(memory).raw_pointer(')==6
 assert 'v41_scope.plain' in src['_g'] and 'v41_palette' in src['_g']
+assert 'l.pc+=4;l.list_offset=state_.offset;l.previous=op;' in src['_g']
 assert src['_r'].count('const bool v41_timed')==2
 print('V41 pinned combined core / GPU patch anchors PASS')
 
@@ -40,6 +45,7 @@ if shutil.which("cmake"):
             dst = temp / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(backend / rel, dst)
+        (temp / paths[0]).write_text(ge)
         for _ in range(2):
             for rev in (34, 40, 41):
                 subprocess.run(["cmake", f"-DBEN10_ROOT={root}",
@@ -49,6 +55,7 @@ if shutil.which("cmake"):
         assert ge.count("const bool v41_plain") == 1
         assert ge.count("const auto* v41_palette") == 1
         assert ge.count("++v41_scope.plain") == 1
+        assert "l.pc+=4;l.list_offset=state_.offset;l.previous=op;" in ge
         assert (temp / paths[1]).read_text().count("static_cast<const psprecomp::GuestMemory&>(memory).raw_pointer(") == 6
         print("V41 actual CMake core patch chain & repeated configuration PASS")
 else:

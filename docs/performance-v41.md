@@ -14,4 +14,4 @@ V41 keeps the existing AOT, native GPU, geometry/texture caches and asynchronous
 No V41 FPS result is claimed until the Azahar workflow produces a report. Physical hardware measurements are a separate requirement.
 
 ## V41 build fix
-The initial CMake configuration failed at a brittle multiline GE command-dispatch patch anchor. Use the existing V40 GE command counter as the single-line insertion point and keep the original dispatcher intact. An actual CMake patch-chain regression test now complements the literal test, including repeated application.
+The initial CMake configuration failed at a brittle multiline GE command-dispatch patch anchor: the earlier list-offset compatibility patch inserts a state update between the two anchor lines. Use the existing V40 GE command counter as the single-line insertion point and keep the original dispatcher intact, including the per-list offset update on the fast path. An actual CMake patch-chain regression test now complements the literal test, including repeated application.
