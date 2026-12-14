@@ -18,6 +18,7 @@ import tempfile
 from psp_iso_plan import build_plan, write_header, trace_candidates
 from psp_resource_pack import build_pack, pack_metadata_plan
 from psp_aot_profile import prepare as prepare_hot_units
+from psp_codegen_mode import codegen_options, audit_generated
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "0x08804000"
@@ -78,7 +79,8 @@ def main():
                         help="AOT optimization experiment: size or speed")
     parser.add_argument("--recompiler", type=Path, help="Use an existing compatible PSPRecomp executable")
     parser.add_argument("--ffmpeg-prefix", type=Path, help="Optional locally built ARM11 static libavcodec prefix for real AVC video")
-    parser.add_argument("--revision", type=int, choices=range(7,37), default=7)
+    parser.add_argument("--keep-transfer-records", action="store_true", help="V37 diagnostic control: retain generated transfer recording calls")
+    parser.add_argument("--revision", type=int, choices=range(7,38), default=7)
     parser.add_argument("--native-texture-capture", type=Path, help="V32 optional local raw GE capture; defaults to native-textures.raw beside ISO")
     parser.add_argument("--resource-pack", action="store_true", help="V30 compatibility: use a packed archive rather than loose resources")
     args = parser.parse_args()
@@ -128,13 +130,18 @@ def main():
     if generated.exists():
         shutil.rmtree(generated)
     generated.mkdir()
-    run(recompiler, elf, "--auto", generated, BASE, "16384")
+    production_options = codegen_options(args.revision, args.keep_transfer_records)
+    run(recompiler, elf, "--auto", generated, BASE, "16384", *production_options)
     for required in ("generated_registry.cpp", "generated_units.hpp"):
         if not (generated / required).is_file():
             raise ValueError("PSPRecomp did not emit " + required)
     units = sorted(generated.glob("generated_unit_*.cpp"))
     if not units:
         raise ValueError("PSPRecomp emitted zero translation units")
+    codegen_audit = audit_generated(generated, bool(production_options)) if args.revision >= 37 else None
+    if codegen_audit is not None:
+        (work / "aot-codegen-summary.json").write_text(json.dumps(codegen_audit,indent=2)+"\n",encoding="utf-8")
+        print("AOT production codegen:",codegen_audit,flush=True)
     hot_units = []
     if args.revision >= 24:
         profile_path=iso.with_name("hot-pc-profile.txt")
@@ -197,6 +204,8 @@ def main():
         profile += "-v7"
     if args.revision >= 8:
         profile += "-r" + str(args.revision)
+    if args.revision >= 37 and args.keep_transfer_records:
+        profile += "-transfer-debug"
     if args.revision >= 30 and args.resource_pack:
         profile += "-packed"
     arm_cmake = os.environ.get("PSP_ARM_CMAKE_WRAPPER")
@@ -262,7 +271,7 @@ def main():
     output = work / ("psp-aot-" + profile + ".3dsx")
     shutil.copy2(executable, output)
     manifest = {"boot_path": name, "boot_sha256": digest, "load_base": BASE,
-                "aot_translation_units": len(units), "graphics": "software" if args.software_ge else "PICA200",
+                "aot_translation_units": len(units), "aot_codegen": codegen_audit, "graphics": "software" if args.software_ge else "PICA200",
                 "ge_worker_requested": args.ge_worker, "iso_cache": args.iso_cache,
                 "iso_cache_mib": args.iso_cache_mib if args.iso_cache else 0,
                 "aot_opt": args.aot_opt, "resource_pack": resource.name if resource and not loose else None, "resource_directory": resource.name if loose else None, "performance_revision": args.revision, "hot_aot_units": hot_units, "raster_v7": args.raster_v7, "offline_plan_v6": args.offline_plan_v6,
