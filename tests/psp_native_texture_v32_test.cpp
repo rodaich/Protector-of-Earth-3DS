@@ -4,7 +4,7 @@
 #include <vector>
 using namespace ben10::v32;
 static Key key(unsigned f,unsigned w,unsigned h) {
-    return {0x1234ull+f,f,0,0,w,h,w,0,0};
+    return {0x1234ull+f,f,f==3?3u:0u,0,w,h,w,0,0};
 }
 static std::vector<std::uint32_t> pattern(unsigned w,unsigned h) {
     std::vector<std::uint32_t> r(w*h);
@@ -37,7 +37,10 @@ int main(int argc,char** argv){
     if(std::strcmp(argv[1],"capture")==0){
         assert(s.capture(argv[2]));
         for(unsigned f=0;f<4;++f){
-            auto k=key(f, f==2?2:16, f==3?1:8); auto rgba=pattern(k[4],k[5]);
+            auto k=key(f, f==2?2:16, f==3?1:8);
+            const unsigned expected_formats[]={3,2,4,0};
+            assert(format(k)==expected_formats[f]);
+            auto rgba=pattern(k[4],k[5]);
             s.record(k,rgba.data(),rgba.size());
             s.record(k,rgba.data(),rgba.size()); // no duplicate
         }
