@@ -20,6 +20,37 @@ class PackTest(unittest.TestCase):
             old=b; data[20*SECTOR+25]=128; iso.write_bytes(data)
             with self.assertRaises(ValueError): build_pack(iso,pack)
             self.assertEqual(pack.read_bytes(),old)
+    def test_loose_tree_and_manifest(self):
+        import hashlib, json
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); iso=root/"a.iso"; resources=root/"resources"
+            data=bytearray(50*SECTOR)
+            p=16*SECTOR; data[p:p+7]=b"\x01CD001\x01"
+            r=record(20,SECTOR,b"\0",2); data[p+156:p+156+len(r)]=r
+            r=record(21,SECTOR,b"PSP_GAME",2); data[20*SECTOR:20*SECTOR+len(r)]=r
+            r=record(30,5,b"TEST;1"); data[21*SECTOR:21*SECTOR+len(r)]=r
+            data[30*SECTOR:30*SECTOR+5]=b"hello"; iso.write_bytes(data)
+            self.assertEqual(build_pack(iso,resources,loose=True),2)
+            self.assertEqual((resources/"PSP_GAME"/"TEST").read_bytes(),b"hello")
+            manifest=json.loads((root/"resources-manifest.json").read_text())
+            self.assertEqual(manifest["files"],[{"path":"PSP_GAME/TEST","bytes":5,
+                "sha256":hashlib.sha256(b"hello").hexdigest(),"format":"original"}])
+            self.assertFalse((root/"resources.pak").exists())
+            index=(root/"resources.index").read_bytes()
+            self.assertEqual(index[:8],b"PSPLS030")
+            self.assertEqual(struct.unpack_from("<I",index,8),(2,))
+            n,flags,size=struct.unpack_from("<III",index,12)
+            self.assertEqual((index[24:24+n],flags,size),(b"PSP_GAME",1,0))
+            pos=24+n
+            n,flags,size=struct.unpack_from("<III",index,pos)
+            self.assertEqual((index[pos+12:pos+12+n],flags,size),(b"PSP_GAME/TEST",0,5))
+            # Fresh builds replace the old tree instead of mixing game versions.
+            (resources/"stale").write_text("old")
+            build_pack(iso,resources,loose=True)
+            self.assertFalse((resources/"stale").exists())
+            data[21*SECTOR+25]=128; iso.write_bytes(data)
+            with self.assertRaises(ValueError): build_pack(iso,resources,loose=True)
+            self.assertEqual((resources/"PSP_GAME"/"TEST").read_bytes(),b"hello")
     def test_alias_and_plan(self):
         with tempfile.TemporaryDirectory() as d:
             iso=Path(d)/"a.iso"; pack=Path(d)/"resources.pak"

@@ -2,11 +2,13 @@
 import os
 import hashlib
 import struct
+import tempfile
+import json
 from pathlib import Path
 
 SECTOR = 2048
 MAGIC = b"PSPRPK08"
-def build_pack(iso, output, optimize=False, deduplicate=False, hot_blocks=None):
+def build_pack(iso, output, optimize=False, deduplicate=False, hot_blocks=None, loose=False):
     iso, output = Path(iso), Path(output)
     if iso.resolve() == output.resolve():
         raise ValueError("input and output must differ")
@@ -48,6 +50,56 @@ def build_pack(iso, output, optimize=False, deduplicate=False, hot_blocks=None):
                 entries.append((child.encode("ascii"),directory,start,count))
                 if directory: walk(child,start,count,depth+1)
         walk("",*extent(pvd[156:190]),0)
+        if loose:
+            # Produce an immutable FAT-friendly file tree without rebuilding
+            # the ISO container. Preserve file bytes until a format-specific
+            # converter AND its matching runtime reader are validated.
+            if output.is_symlink() or (output.exists() and not output.is_dir()):
+                raise ValueError("resource output must be a directory")
+            output.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(prefix="resources-",dir=output.parent) as tmp:
+                tree=Path(tmp)/"tree"
+                tree.mkdir()
+                metadata=[]
+                for path,directory,start,count in entries:
+                    rel=path.decode("ascii")
+                    parts=rel.split("/")
+                    if any(part.rstrip(" .")!=part or any(c in '<>?"*|' for c in part)
+                           or part.split(".")[0].upper() in {"CON","PRN","AUX","NUL",*[f"COM{i}" for i in range(1,10)],*[f"LPT{i}" for i in range(1,10)]}
+                           for part in parts):
+                        raise ValueError("unsupported FAT/Windows resource name")
+                    dest=tree.joinpath(*parts)
+                    if directory:
+                        dest.mkdir()
+                        continue
+                    f.seek(start)
+                    left=count
+                    digest=hashlib.sha256()
+                    with dest.open("xb") as dst:
+                        while left:
+                            data=f.read(min(left,1024*1024))
+                            if not data: raise ValueError("short source read")
+                            dst.write(data);digest.update(data);left-=len(data)
+                    metadata.append({"path":rel,"bytes":count,"sha256":digest.hexdigest(),"format":"original"})
+                # The manifest is outside disc0, so it cannot alter guest enumeration.
+                index=Path(tmp)/"resources.index"
+                with index.open("wb") as dst:
+                    dst.write(b"PSPLS030"+struct.pack("<I",len(entries)))
+                    for path,directory,_,count in entries:
+                        if not directory and count>0x7fffffff: raise ValueError("loose file exceeds seek limit")
+                        dst.write(struct.pack("<III",len(path),int(directory),0 if directory else count)+path)
+                manifest=Path(tmp)/"resources-manifest.json"
+                manifest.write_text(json.dumps({"version":30,"files":metadata},indent=2)+"\n",encoding="utf-8")
+                old=Path(tmp)/"previous"
+                if output.exists(): os.replace(output,old)
+                try: os.replace(tree,output)
+                except OSError:
+                    if old.exists(): os.replace(old,output)
+                    raise
+                os.replace(index,output.parent/"resources.index")
+                os.replace(manifest,output.parent/"resources-manifest.json")
+            return len(entries)
+
         index_size=sum(16+len(p) for p,_,_,_ in entries)
         if index_size>16*1024*1024: raise ValueError("index too large")
         cursor=(16+index_size+SECTOR-1)//SECTOR*SECTOR

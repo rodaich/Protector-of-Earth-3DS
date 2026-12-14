@@ -7,6 +7,10 @@
 
 #include "psp_ge_c3d_startup.hpp"
 #include "psp_ge_hle_renderer.hpp"
+#ifdef PSP_GE_V30
+#include "gpu_renderer.hpp"
+#include "psp_loose_v30.hpp"
+#endif
 #if defined(PSP_ISO_PLAN_V6) && defined(PSP_GENERIC_AOT)
 #include "generated_iso_plan.hpp"
 #endif
@@ -479,6 +483,11 @@ std::string find_iso() {
     const std::filesystem::path root(kRoot);
     if (!std::filesystem::exists(root, ec)) return {};
 #ifdef PSP_RESOURCE_PACK_V8
+#ifdef PSP_GE_V30
+    const auto folder=root/"resources";
+    if(std::filesystem::is_regular_file(folder/"PSP_GAME"/"SYSDIR"/"BOOT.BIN",ec) ||
+       std::filesystem::is_regular_file(folder/"PSP_GAME"/"SYSDIR"/"EBOOT.BIN",ec)) return folder.string();
+#endif
     const auto pack=root/"resources.pak";
     return std::filesystem::is_regular_file(pack,ec)?pack.string():std::string{};
 #endif
@@ -825,9 +834,17 @@ int main() {
     std::printf("Place your ULUS10307 ISO in %s\n\n", kRoot);
 #endif
 
+    bool direct_gpu=false;
+#if defined(PSP_GE_V30) && defined(PSP_GENERIC_AOT_PICA200)
+    direct_gpu=true;
+    if(FILE *flag=std::fopen(PSP_REPORT_ROOT "/v30-reference.flag","rb")) {
+        std::fclose(flag);direct_gpu=false;
+    }
+#endif
     PoeGeC3DRenderer renderer{};
     C3D_RenderTarget *target=nullptr;
 #if !defined(PSP_GENERIC_ISO_LAUNCHER) || defined(PSP_GENERIC_AOT_PICA200)
+    if (!direct_gpu) {
     if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE)) {
         wait_for_exit("Citro3D initialization failed.");
         gfxExit();
@@ -848,6 +865,7 @@ int main() {
     if (!poe_ge_c3d_init(&renderer, max_native_vertices)) {
         wait_for_exit("Could not initialize the Ben 10 PICA200 renderer.");
         C3D_RenderTargetDelete(target); C3D_Fini(); gfxExit(); return 1;
+    }
     }
 #else
     write_boot_report("graphics-memory-mode", "EDRAM scanout only: no Citro3D render target, shader, VBO or texture cache allocated.");
@@ -932,13 +950,21 @@ int main() {
 #ifdef PSP_GENERIC_ISO_LAUNCHER
         write_boot_report("sd-scan", "Searching for user-supplied PSP ISO.");
         const std::string iso_path = find_iso();
-        if (iso_path.empty()) throw std::runtime_error("No input selected. Place the ISO (legacy) or resources.pak (V8+) in sdmc:/3ds/psp-iso/.");
+        if (iso_path.empty()) throw std::runtime_error("No input selected. Place resources/ (V30), resources.pak (V8+), or the ISO (legacy) in sdmc:/3ds/psp-iso/.");
         write_boot_report("iso-found", iso_path.c_str());
-        auto iso = std::make_shared<p3p3ds::vfs::IsoFileSystem>(iso_path);
+        std::shared_ptr<p3p3ds::vfs::IsoFileSystem> iso;
+        std::shared_ptr<p3p3ds::vfs::FileSystem> disc;
+#ifdef PSP_GE_V30
+        if(std::filesystem::is_directory(iso_path)) {
+            disc=std::make_shared<ben10::v30::LooseDisc>(iso_path);
+            write_boot_report("v30-resources","Loose immutable PSP resource directory; precomputed index, no directory scans.");
+        } else
+#endif
+        { iso=std::make_shared<p3p3ds::vfs::IsoFileSystem>(iso_path);disc=iso; }
         std::vector<std::uint8_t> boot_bytes;
         std::string boot_path;
         for (const char *path : {"PSP_GAME/SYSDIR/BOOT.BIN", "PSP_GAME/SYSDIR/EBOOT.BIN"}) {
-            auto source = iso->open(path);
+            auto source = disc->open(path);
             if (!source || source->size() < 4u) continue;
             std::uint8_t magic[4]{};
             if (source->read(0, magic, sizeof(magic)) != sizeof(magic)) continue;
@@ -956,6 +982,7 @@ int main() {
         write_boot_report("boot-hash-valid", "ISO matches locally recompiled executable.");
 #endif
 #ifdef PSP_ISO_PLAN_V6
+        if(iso) {
 #ifdef PSP_GENERIC_AOT
         iso->configure_iso_plan(kIsoPlanBlocks,kIsoPlanCount,kIsoPlanSize);
 #else
@@ -964,6 +991,7 @@ int main() {
         const auto plan_detail=std::string("blocks=")+std::to_string(iso->iso_plan_count())+
             " (lazy demand, original ISO bytes)";
         write_boot_report("iso-plan-v6",plan_detail.c_str());
+        }
 #endif
         auto elf = psprecomp::Elf32Image::from_bytes(std::move(boot_bytes), boot_path);
 #else
@@ -1150,7 +1178,11 @@ int main() {
 #endif
 
         kernel.umd().set_medium_present(true);
-        kernel.io().mount("disc0:", iso);
+#ifdef PSP_GENERIC_ISO_LAUNCHER
+        kernel.io().mount("disc0:",disc);
+#else
+        kernel.io().mount("disc0:",iso);
+#endif
         write_boot_report("disc0-mounted", "PSP UMD filesystem mounted as disc0:.");
         std::filesystem::create_directories(std::string(kRoot) + "/ms0/PSP/SAVEDATA");
         kernel.io().mount("ms0:", std::make_shared<p3p3ds::vfs::HostFileSystem>(std::string(kRoot) + "/ms0"), true);
@@ -1266,6 +1298,22 @@ int main() {
         write_boot_report("ge-v26-profile",ben10::v26::textures.enabled?"Exact cross-draw decoded texture cache.":"V25 texture reference.");
 #endif
         write_boot_report("hle-registration-starting", "Registering PSP HLE modules and GE-to-PICA200 renderer.", &ge_context);
+#ifdef PSP_GE_V30
+        p3p3ds::n3ds::GpuRenderer *gpu30=nullptr;
+        if(direct_gpu) {
+            // No async GE thread: Citro3D runs on this thread only. The audio
+            // worker remains separate. The backend retains both PSP color targets.
+            ben10::register_psp_hle_modules(runtime,kernel,nullptr,nullptr,nullptr,nullptr,{});
+            auto native=std::make_unique<p3p3ds::n3ds::GpuRenderer>();
+            gpu30=native.get();
+            kernel.ge().set_renderer(std::move(native));
+            runtime.memory().vram_write_observer=[gpu30](std::uint32_t address,std::size_t bytes) {
+                gpu30->note_cpu_write(address,bytes);
+            };
+            write_boot_report("v30-direct-gpu","Direct GE to PICA200 targets; no CPU shadow raster. Experimental: guest EDRAM readback is not complete.");
+        } else
+#endif
+        {
 #if defined(PSP_GENERIC_ISO_LAUNCHER) && !defined(PSP_GENERIC_AOT_PICA200)
         // Keep actual PSP GE rasterization and scan out its display buffer.
         // Avoid constructing a second scene or hashing textures again.
@@ -1285,6 +1333,7 @@ int main() {
         if (!ben10::register_psp_hle_modules_citro3d(runtime, kernel, ge_context))
             throw std::runtime_error("Could not register the Ben 10 GE-to-PICA200 HLE renderer.");
 #endif
+        }
         write_boot_report("hle-registration-complete", "PSP HLE modules and GE-to-PICA200 renderer registered.", &ge_context);
         ge_context.ge_worker_active = g_ge_worker_started;
         static p3p3ds::Interpreter interpreter;
@@ -1316,6 +1365,27 @@ int main() {
 #endif
 
         ben10::PspDisplayPresenter presenter;
+        auto present_guest=[&](const p3p3ds::hle::DisplayFramebufInfo &info) {
+#ifdef PSP_GE_V30
+            if(gpu30) {
+                const auto &stats=gpu30->gpu_stats();
+                const auto prev_gpu=stats.gpu_presents,prev_cpu=stats.cpu_presents;
+                // Invalid descriptors must never reach the backend's raw upload.
+                if(!info.active || !info.topaddr || info.mode!=0 || info.width!=480 || info.height!=272 ||
+                    info.bufferwidth<480 || info.bufferwidth>2048 || info.bufferwidth%64 ||
+                    info.pixelformat<0 || info.pixelformat>3 ||
+                    !runtime.memory().contains(info.topaddr,static_cast<std::size_t>(info.bufferwidth)*272u*(info.pixelformat==3?4u:2u))) {
+                    ++presenter.preserved_frames;return ben10::PspPresentationResult::preserved;
+                }
+                gpu30->present(runtime.memory(),info);
+                if(stats.gpu_presents>prev_gpu) {++presenter.gpu_frames;return ben10::PspPresentationResult::gpu;}
+                if(stats.cpu_presents>prev_cpu) {++presenter.scanout_frames;return ben10::PspPresentationResult::scanout;}
+                ++presenter.preserved_frames;return ben10::PspPresentationResult::preserved;
+            }
+#endif
+            return presenter.present(ge_context,target,runtime.memory(),info,kGeOutputClearColor);
+        };
+
 #ifdef PSP_GENERIC_ISO_LAUNCHER
         std::uint64_t guest_vblanks = 0;
         std::uint32_t perf_last_video_frames=0;
@@ -1359,14 +1429,14 @@ int main() {
             const auto ge_end=svcGetSystemTick();
             perf_ge_ticks+=ge_end-callback_begin;
 #endif
-            const auto presentation=presenter.present(ge_context,target,runtime.memory(),info,kGeOutputClearColor);
+            const auto presentation=present_guest(info);
 #ifdef PSP_GENERIC_ISO_LAUNCHER
             perf_present_ticks+=svcGetSystemTick()-ge_end;
 #ifdef PSP_GE_V28
             if(progress28.enabled) {
                 const auto draws=kernel.ge().renderer().stats().prims;
 #ifdef PSP_ISO_CACHE
-                const auto reads=iso->cache_stats().disk_reads;
+                const auto reads=iso?iso->cache_stats().disk_reads:0;
 #else
                 const std::uint64_t reads=0;
 #endif
@@ -1385,7 +1455,7 @@ int main() {
             const std::uint64_t now_ms=osGetTime();
             if(now_ms>=previous_vblank_ms) ge_context.performance.record_frame_interval(static_cast<double>(now_ms-previous_vblank_ms));
             previous_vblank_ms=now_ms;
-            poe_ge_c3d_set_performance_mode(&renderer,ge_context.performance.performance_mode()?1:0);
+            if(!direct_gpu) poe_ge_c3d_set_performance_mode(&renderer,ge_context.performance.performance_mode()?1:0);
             input->poll(guest_vblanks);
             // Generic PSP system utility: show a neutral host-side slot picker
             // on the bottom console, and do not pass its navigation to the guest.
@@ -1519,6 +1589,7 @@ int main() {
                     " audio_pcm_frames=" + std::to_string(audio_output.submitted_frames()) +
                     " audio_dropped_frames=" + std::to_string(audio_output.dropped_frames());
 #ifdef PSP_ISO_CACHE
+                if(iso) {
                 const auto cache = iso->cache_stats();
                 detail += " iso_cache_hits=" + std::to_string(cache.hits) +
                     " iso_cache_misses=" + std::to_string(cache.misses) +
@@ -1531,6 +1602,7 @@ int main() {
                 detail += " iso_v26_large_hits="+std::to_string(cache.v26_large_hits)+
                     " iso_v26_large_bytes="+std::to_string(cache.v26_large_bytes);
 #endif
+                }
 #endif
 #ifdef PSP_GE_V25
                 const auto &save=ben10::v25::saves;
@@ -1594,7 +1666,19 @@ int main() {
         audio_output.stop_worker(); // drain queued PCM before reading final worker metrics
         kernel.ge().renderer().sync();
         kernel.ge().renderer().drain();
-        presenter.present(ge_context,target,runtime.memory(),kernel.display().framebuf(0),kGeOutputClearColor);
+        present_guest(kernel.display().framebuf(0));
+#ifdef PSP_GE_V30
+        if(gpu30) {
+            const auto &s=gpu30->gpu_stats();
+            const auto details=std::string("gpu_presents=")+std::to_string(s.gpu_presents)+
+                " cpu_presents="+std::to_string(s.cpu_presents)+" skipped_presents="+std::to_string(s.skipped_presents)+
+                " model_draws="+std::to_string(s.model_draws)+" skipped_prims="+std::to_string(s.skipped_prims)+
+                " texture_hits="+std::to_string(s.texture_hits)+" texture_uploads="+std::to_string(s.texture_uploads)+
+                " targets="+std::to_string(s.targets);
+            write_boot_report("v30-direct-gpu-summary",details.c_str());
+            runtime.memory().vram_write_observer={};
+        }
+#endif
         const std::string display_summary=
             "gpu_frames="+std::to_string(presenter.gpu_frames)+
             " scanout_frames="+std::to_string(presenter.scanout_frames)+
@@ -1702,6 +1786,7 @@ int main() {
         std::printf("\nRuntime stopped: %s\n", runtime.stop_reason().c_str());
         write_boot_report("runtime-stopped", runtime.stop_reason().c_str(), &ge_context);
 #ifdef PSP_ISO_PLAN_V6
+        if(iso) {
         const auto cache_v6=iso->cache_stats();
         const auto plan_report=std::string("planned_requests=")+std::to_string(cache_v6.planned_requests)+
             " planned_bytes="+std::to_string(cache_v6.planned_bytes)+
@@ -1716,12 +1801,13 @@ int main() {
                 std::fprintf(trace,"%llu %u\n",static_cast<unsigned long long>(e.block),static_cast<unsigned>(e.count));
             std::fclose(trace);
         }
+        }
 #endif
         const double tick_to_ms = 1000.0 / 268111856.0;
         const std::string runtime_summary =
             "elapsed_wall_ms=" + std::to_string(runtime_elapsed_ticks * tick_to_ms) +
             " runtime_ticks=" + std::to_string(runtime_elapsed_ticks) +
-            " frames_presented=" + std::to_string(renderer.prof_frames);
+            " frames_presented=" + std::to_string(presenter.gpu_frames+presenter.scanout_frames);
         write_boot_report("runtime-timing", runtime_summary.c_str(), &ge_context);
         const auto *async_ge = dynamic_cast<const p3p3ds::ge::AsyncRenderer *>(
             &kernel.ge().renderer());

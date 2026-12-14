@@ -78,7 +78,8 @@ def main():
                         help="AOT optimization experiment: size or speed")
     parser.add_argument("--recompiler", type=Path, help="Use an existing compatible PSPRecomp executable")
     parser.add_argument("--ffmpeg-prefix", type=Path, help="Optional locally built ARM11 static libavcodec prefix for real AVC video")
-    parser.add_argument("--revision", type=int, choices=range(7,30), default=7)
+    parser.add_argument("--revision", type=int, choices=range(7,31), default=7)
+    parser.add_argument("--resource-pack", action="store_true", help="V30 compatibility: use a packed archive rather than loose resources")
     args = parser.parse_args()
     if args.offline_plan_v6 and not args.iso_cache:
         parser.error("--offline-plan-v6 requires --iso-cache")
@@ -140,14 +141,17 @@ def main():
                 profile_path=ROOT / "profiles" / (digest + ".txt")
         hot_units = prepare_hot_units(generated, profile_path, digest, use_spans=args.revision >= 25)
         print(f"Sampled-PC AOT profile: {len(hot_units)} hot units; source={profile_path.name} (no match = baseline)", flush=True)
-    resource = work / "resources.pak" if args.revision >= 8 else None
+    loose = args.revision >= 30 and not args.resource_pack
+    resource = work / ("resources" if loose else "resources.pak") if args.revision >= 8 else None
     if resource:
         raw_trace = trace_candidates(iso.with_name("iso-read-trace.txt"), iso.stat().st_size, digest) if args.revision >= 24 else None
-        print("Packing local resources:", build_pack(iso, resource, optimize=args.revision >= 18, deduplicate=args.revision >= 19, hot_blocks=raw_trace), flush=True)
+        print("Packing local resources:", build_pack(iso, resource, optimize=args.revision >= 18, deduplicate=args.revision >= 19, hot_blocks=raw_trace, loose=loose), flush=True)
     plan_blocks, plan_source = [], "disabled"
     if args.offline_plan_v6:
         try:
-            if resource:
+            if loose:
+                plan_source="loose-resource-directory"
+            elif resource:
                 scores=trace_candidates(iso.with_name("iso-read-trace.txt"), resource.stat().st_size, digest)
                 plan_blocks=sorted(b for b,_ in scores.most_common(16))
                 plan_source="pack-trace" if plan_blocks else "empty"
@@ -158,7 +162,7 @@ def main():
                 plan_blocks, plan_source = build_plan(iso, digest)
         except (OSError, ValueError, struct.error):
             plan_source = "empty"
-        write_header(generated / "generated_iso_plan.hpp", plan_blocks, (resource or iso).stat().st_size)
+        write_header(generated / "generated_iso_plan.hpp", plan_blocks, (iso if loose else (resource or iso)).stat().st_size)
         print(f"Offline ISO plan: {len(plan_blocks)} blocks ({plan_source}), no asset copies", flush=True)
     profile = ("software" if args.software_ge else "pica200")
     if args.ge_worker:
@@ -177,6 +181,8 @@ def main():
         profile += "-v7"
     if args.revision >= 8:
         profile += "-r" + str(args.revision)
+    if args.revision >= 30 and args.resource_pack:
+        profile += "-packed"
     arm_cmake = os.environ.get("PSP_ARM_CMAKE_WRAPPER")
     def run_arm(*args):
         if arm_cmake:
@@ -202,6 +208,7 @@ def main():
         "-DBEN10_AOT_OPT=" + ("-O2 -fno-gcse -fno-schedule-insns -fno-schedule-insns2" if args.aot_opt == "speed" else "-Os -fno-gcse -fno-schedule-insns -fno-schedule-insns2"),
         "-DPSP_FAST_GRAPHICS=ON",
         "-DPSP_NATIVE_V19=" + ("ON" if args.revision >= 19 else "OFF"),
+        "-DPSP_GE_V30=" + ("ON" if args.revision >= 30 else "OFF"),
         "-DPSP_GE_V29=" + ("ON" if args.revision >= 29 else "OFF"),
         "-DPSP_GE_V28=" + ("ON" if args.revision >= 28 else "OFF"),
         "-DPSP_GE_V27=" + ("ON" if args.revision >= 27 else "OFF"),
@@ -236,14 +243,14 @@ def main():
                 "aot_translation_units": len(units), "graphics": "software" if args.software_ge else "PICA200",
                 "ge_worker_requested": args.ge_worker, "iso_cache": args.iso_cache,
                 "iso_cache_mib": args.iso_cache_mib if args.iso_cache else 0,
-                "aot_opt": args.aot_opt, "resource_pack": resource.name if resource else None, "performance_revision": args.revision, "hot_aot_units": hot_units, "raster_v7": args.raster_v7, "offline_plan_v6": args.offline_plan_v6,
+                "aot_opt": args.aot_opt, "resource_pack": resource.name if resource and not loose else None, "resource_directory": resource.name if loose else None, "performance_revision": args.revision, "hot_aot_units": hot_units, "raster_v7": args.raster_v7, "offline_plan_v6": args.offline_plan_v6,
                 "iso_plan_blocks": len(plan_blocks), "iso_plan_source": plan_source, "gpu_first_v5": args.gpu_first_v5,
                 "avc_decoder": bool(args.ffmpeg_prefix),
                 "3dsx_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
                 "3dsx": output.name, "iso_sd_directory": "/3ds/psp-iso/"}
     output.with_suffix(".json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print("Build complete:", output)
-    print("Copy resources.pak (no ISO required) to SD:/3ds/psp-iso/." if resource else "Copy the original ISO to SD:/3ds/psp-iso/.")
+    print("Copy resources/ and resources.index (no ISO required) to SD:/3ds/psp-iso/." if loose else "Copy resources.pak (no ISO required) to SD:/3ds/psp-iso/." if resource else "Copy the original ISO to SD:/3ds/psp-iso/.")
     print("Compilation is not a proof of game compatibility; validate on Azahar or hardware.")
 
 
