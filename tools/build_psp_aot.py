@@ -86,16 +86,18 @@ def main():
     parser.add_argument("--v40-no-epochs", action="store_true", help="V40 A/B profile without RAM write epochs")
     parser.add_argument("--v41-epochs", action="store_true", help="Experimental V41 texture proof after const mapping audit")
     parser.add_argument("--v41-drop-degenerate", action="store_true", help="Experimental V41 exact degenerate triangles")
-    parser.add_argument("--revision", type=int, choices=range(7,44), default=7)
+    parser.add_argument("--revision", type=int, choices=range(7,45), default=7)
     parser.add_argument("--native-texture-capture", type=Path, help="V32 optional local raw GE capture; defaults to native-textures.raw beside ISO")
     parser.add_argument("--native-geometry-capture", type=Path, help="V39 optional local prepared GE capture; defaults to native-geometry.raw beside ISO")
     parser.add_argument("--resource-pack", action="store_true", help="V30 compatibility: use a packed archive rather than loose resources")
     parser.add_argument("--result-file", type=Path, help="Write exact new 3DSX path for Windows GUI")
     parser.add_argument("--v42-fast", action="store_true", help="V42 optional half-resolution and simplified textured model lighting")
     parser.add_argument("--build-mode", choices=("auto","3dsx-only","clean"), default="auto")
+    parser.add_argument("--v44-effects", action="store_true", help="Experimental reduced translucent model effects")
     args = parser.parse_args()
     started=time.monotonic()
-    if args.v42_fast and args.revision not in (42,43): parser.error("--v42-fast requires revision 42 or 43")
+    if args.v42_fast and args.revision not in (42,43,44): parser.error("--v42-fast requires revision 42, 43 or 44")
+    if args.v44_effects and (args.revision!=44 or not args.v42_fast): parser.error("--v44-effects requires V44 fast")
     if args.native_geometry_capture and args.revision < 39:
         parser.error("--native-geometry-capture requires revision 39")
     if args.v40_no_epochs and args.revision != 40:
@@ -263,6 +265,8 @@ def main():
         profile += "-degenerate"
     if args.v42_fast:
         profile += "-fast"
+    if args.v44_effects:
+        profile += "-effects"
     if args.revision >= 37 and args.keep_transfer_records:
         profile += "-transfer-debug"
     if args.revision >= 30 and args.resource_pack:
@@ -296,6 +300,8 @@ def main():
         "-DPSP_NATIVE_V19=" + ("ON" if args.revision >= 19 else "OFF"),
         "-DPSP_V40_NO_EPOCHS=" + ("ON" if not epochs_enabled else "OFF"),
         "-DPSP_BUILD_VERSION=" + version, "-DPSP_BUILD_COMMIT=" + commit,
+        "-DPSP_GE_V44=" + ("ON" if args.revision >= 44 else "OFF"),
+        "-DPSP_V44_EFFECTS=" + ("ON" if args.v44_effects else "OFF"),
         "-DPSP_GE_V43=" + ("ON" if args.revision >= 43 else "OFF"),
         "-DPSP_GE_V42=" + ("ON" if args.revision >= 42 else "OFF"),
         "-DPSP_V42_FAST=" + ("ON" if args.v42_fast else "OFF"),
@@ -349,10 +355,10 @@ def main():
     executable = arm / "psp-iso-launcher.3dsx"
     if not executable.is_file() or not executable.stat().st_size:
         raise ValueError("No valid 3DSX produced")
-    variant="fast" if args.v42_fast else ("software" if args.software_ge else ("epochs" if args.v41_epochs else ("degenerate" if args.v41_drop_degenerate else "normal")))
+    variant="turbo" if args.v44_effects else "fast" if args.v42_fast else ("software" if args.software_ge else ("epochs" if args.v41_epochs else ("degenerate" if args.v41_drop_degenerate else "normal")))
     output = work / (output_name(title,version,variant,commit) if args.result_file or args.revision>=42 else ("psp-aot-" + profile + ".3dsx"))
     shutil.copy2(executable, output)
-    manifest = {"game_title":title,"build_version":version,"source_commit":commit,"v42_fast":args.v42_fast,"boot_path": name, "boot_sha256": digest, "load_base": BASE,
+    manifest = {"game_title":title,"build_version":version,"source_commit":commit,"v42_fast":args.v42_fast,"v44_effects":args.v44_effects,"boot_path": name, "boot_sha256": digest, "load_base": BASE,
                 "aot_translation_units": len(units), "aot_codegen": codegen_audit, "graphics": "software" if args.software_ge else "PICA200",
                 "ge_worker_requested": args.ge_worker, "iso_cache": args.iso_cache,
                 "iso_cache_mib": args.iso_cache_mib if args.iso_cache else 0,

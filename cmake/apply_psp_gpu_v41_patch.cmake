@@ -107,5 +107,60 @@ v41_replace(_hpp [=[psp::v40::TextureFront<CachedTexture> v40_texture_front_;]=]
 #else
     psp::v40::TextureFront<CachedTexture> v40_texture_front_;
 #endif]=])
+# V44: packed vertex conversion avoids constructing a temporary model array.
+v41_replace(_hpp [=[#include "psp_render_scale_v42.hpp"]=] [=[#include "psp_render_scale_v42.hpp"
+#include "psp_packed_vertices_v44.hpp"]=])
+v41_replace(_hpp [=[    bool v43_temporal_{};]=] [=[    bool v43_temporal_{};
+    bool v44_fast_{},v44_effects_{};
+    std::uint64_t v44_fused_vertices_{},v44_effect_draws_{};
+public:
+    std::uint64_t v44_fused_vertices() const noexcept {return v44_fused_vertices_;}
+    std::uint64_t v44_effect_draws() const noexcept {return v44_effect_draws_;}
+    bool v44_effects() const noexcept {return v44_effects_;}
+private:]=])
+v41_replace(_cpp [=[    v43_temporal_=true;]=] [=[    v43_temporal_=true;
+#ifdef PSP_GE_V44
+    v44_fast_=true;
+#ifdef PSP_V44_EFFECTS
+    v44_effects_=true;
+    if(FILE* f=std::fopen("sdmc:/3ds/psp-iso/v44-effects-reference.flag","rb")) {std::fclose(f);v44_effects_=false;}
+#endif
+#endif]=])
+# Restore the V42 reservation to remove the V43 change from the comparison.
+v41_replace(_cpp [=[const std::uint32_t run_limit=v43_temporal_?256u:kRunVertices;]=] [=[const std::uint32_t run_limit=(v43_temporal_&&!v44_fast_)?256u:kRunVertices;]=])
+# Stagger exact texture validation instead of many stable textures expiring
+# in the same displayed frame. The original exact SD override still works.
+v41_replace(_cpp [=[frame_-it->second.checked_frame<=1u) {]=] [=[frame_-it->second.checked_frame<=(v44_fast_?2u+((canonical>>4)&1u):1u)) {]=])
+# Avoid vertex conversion, texture lookup, state changes and submission for
+# a narrowly defined class of effects. This is intentionally optional.
+v41_replace(_cpp [=[    if (stride == 0u) return;
+    timed_ =]=] [=[    if (stride == 0u) return;
+    if (v44_effects_ && count<=12u) {
+        const auto effect_layout=ge::vertex_layout(r24(regs,0x12));
+        const bool effect_tri=prim==ge::Prim::Triangles||prim==ge::Prim::TriangleStrip||prim==ge::Prim::TriangleFan;
+        if(psp::v44::omit_effect(true,effect_layout.through,(r24(regs,0xD3)&1u)!=0u,
+           ge::draw_is_textured(regs,effect_layout),on(regs,0x21),
+           on(regs,0x23)&&(r24(regs,0xE7)&1u)==0u,on(regs,0x22),effect_tri,count)) {
+            ++v44_effect_draws_; return;
+        }
+    }
+    timed_ =]=])
+v41_replace(_cpp [=[    auto unpack = [&](std::uint8_t *dst) {
+        if (model_.size() < n) model_.resize(n);]=] [=[    auto unpack = [&](std::uint8_t *dst) {
+        if(v44_fast_ && !layout.through && layout.morphs<=1u && layout.size &&
+           std::uint64_t(n)*layout.size<=0xffffffffu &&
+           std::uint64_t(vertex_address)+std::uint64_t(lo)*layout.size<=0xffffffffu) {
+            const auto* src=static_cast<const psprecomp::GuestMemory&>(memory).raw_pointer(vertex_address+lo*layout.size,n*layout.size);
+            if(src) {
+                const ge::ModelVertex blank{};
+                const float defaults[8]={blank.pos[0],blank.pos[1],blank.pos[2],blank.normal[0],blank.normal[1],blank.normal[2],blank.uv[0],blank.uv[1]};
+                const auto c=r24(regs,0x55);
+                const std::uint8_t rgba[4]={static_cast<std::uint8_t>(c),static_cast<std::uint8_t>(c>>8),static_cast<std::uint8_t>(c>>16),static_cast<std::uint8_t>(r24(regs,0x58))};
+                if(psp::v44::pack(layout,src,n,dst,stride,defaults,rgba,blank.weights)) {
+                    v44_fused_vertices_+=n; return;
+                }
+            }
+        }
+        if (model_.size() < n) model_.resize(n);]=])
 file(WRITE "${_v31_dir}/gpu_renderer.cpp" "${_cpp}")
 file(WRITE "${_v31_dir}/gpu_renderer.hpp" "${_hpp}")

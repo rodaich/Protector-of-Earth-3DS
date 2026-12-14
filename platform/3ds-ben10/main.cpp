@@ -1868,6 +1868,11 @@ int main() {
 #ifdef PSP_GE_V43
             const auto v43=std::string("temporal=")+std::to_string(gpu30->v43_temporal())+" texture_skips="+std::to_string(gpu30->v43_texture_skips());
             write_boot_report("v43-performance",v43.c_str());
+#ifdef PSP_GE_V44
+            const auto v44=std::string("fused_vertices=")+std::to_string(gpu30->v44_fused_vertices())+
+                " effects="+std::to_string(gpu30->v44_effects())+" effect_draws_skipped="+std::to_string(gpu30->v44_effect_draws());
+            write_boot_report("v44-performance",v44.c_str());
+#endif
 #endif
 #endif
 #ifdef PSP_GE_V34

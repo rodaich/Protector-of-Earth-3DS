@@ -38,7 +38,7 @@ namespace PspRecompBuilder {
 
     sealed class BuilderForm : Form {
         const string Repo="https://github.com/rodaich/Protector-of-Earth-3DS.git";
-        const string Branch="performance/ge-fast-v43";
+        const string Branch="performance/ge-fast-v44";
         readonly TextBox iso=new TextBox(), source=new TextBox(), dkp=new TextBox(), msys=new TextBox(), log=new TextBox();
         readonly ComboBox profile=new ComboBox(), buildMode=new ComboBox();
         readonly NumericUpDown jobs=new NumericUpDown();
@@ -70,7 +70,7 @@ namespace PspRecompBuilder {
         }
 
         public BuilderForm() {
-            Text="PSP Recomp Builder V43 • New 3DS Performance (sem Docker)";
+            Text="PSP Recomp Builder V44 • New 3DS Performance (sem Docker)";
             StartPosition=FormStartPosition.CenterScreen;
             ClientSize=new Size(890,660); MinimumSize=new Size(760,620);
             Font=new Font("Segoe UI",10f);
@@ -82,7 +82,7 @@ namespace PspRecompBuilder {
             foreach (int size in new[]{62,42,42,42,42,42,42,42,52,30}) table.RowStyles.Add(new RowStyle(SizeType.Absolute,size));
             table.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             table.RowStyles.Add(new RowStyle(SizeType.Absolute,28));
-            var title=new Label { Text="PSP RECOMP  /  NEW 3DS\nBuilder V43 • Performance • ISO local → 3DSX", Font=new Font("Segoe UI",15f,FontStyle.Bold), Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleLeft, ForeColor=Color.FromArgb(111,230,164) };
+            var title=new Label { Text="PSP RECOMP  /  NEW 3DS\nBuilder V44 • Performance • ISO local → 3DSX", Font=new Font("Segoe UI",15f,FontStyle.Bold), Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleLeft, ForeColor=Color.FromArgb(111,230,164) };
             table.Controls.Add(title,0,0); table.SetColumnSpan(title,3);
             AddLabel(table,"ISO original",1);
             iso.Dock=DockStyle.Fill; iso.PlaceholderFallback();
@@ -146,6 +146,8 @@ namespace PspRecompBuilder {
             profile.Items.Add(new Profile("V42 — Desempenho 240×136 + luz simplificada (experimental)","psp-aot-pica200-cache-o2-v5-v6-v7-r42-fast","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","42","--v42-fast"));
             profile.Items.Add(new Profile("V43 — Qualidade exata / cache incremental","psp-aot-r43","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","43"));
             profile.Items.Add(new Profile("V43 — Desempenho agressivo (experimental)","psp-aot-r43-fast","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","43","--v42-fast"));
+            profile.Items.Add(new Profile("V44 — Desempenho / conversão direta de vértices","psp-aot-r44-fast","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","44","--v42-fast"));
+            profile.Items.Add(new Profile("V44 — Turbo / efeitos reduzidos (experimental)","psp-aot-r44-turbo","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","44","--v42-fast","--v44-effects"));
             profile.SelectedIndex=profile.Items.Count-1; table.Controls.Add(profile,1,5); table.SetColumnSpan(profile,2);
             AddLabel(table,"Modo de build",6);
             buildMode.DropDownStyle=ComboBoxStyle.DropDownList;buildMode.Dock=DockStyle.Fill;
@@ -279,7 +281,7 @@ namespace PspRecompBuilder {
                 Directory.CreateDirectory(logs);logPath=Path.Combine(logs,DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".txt");
                 lock(logLock)logWriter=new StreamWriter(logPath,false,new UTF8Encoding(false)){AutoFlush=true};
                 string result=await Task.Run(delegate {
-                    Write("Builder V43 — Performance");Write("ISO: "+image);Write("Perfil: "+picked.Label);
+                    Write("Builder V44 — Performance");Write("ISO: "+image);Write("Perfil: "+picked.Label);
                     Run("git",new[]{"--version"});
                     Write("devkitPro: "+toolchain); Write("MSYS2: "+shell);
                     Directory.CreateDirectory(Path.GetDirectoryName(root));
@@ -287,6 +289,12 @@ namespace PspRecompBuilder {
                         Run("git",new[]{"clone","--recursive","--branch",Branch,Repo,root});
                     if(!File.Exists(Path.Combine(root,"tools","build_new3ds_windows.sh")))throw new InvalidOperationException("A pasta não contém o builder corrigido. Escolha uma pasta vazia.");
                     string current=Run("git",new[]{"-C",root,"rev-parse","--abbrev-ref","HEAD"}).Trim();
+                    if(current=="performance/ge-fast-v43") {
+                        Write("Atualizando checkout V43 existente, sem apagar caches.");
+                        Run("git",new[]{"-C",root,"fetch","origin",Branch});
+                        Run("git",new[]{"-C",root,"checkout","-b",Branch,"FETCH_HEAD"});
+                        current=Run("git",new[]{"-C",root,"rev-parse","--abbrev-ref","HEAD"}).Trim();
+                    }
                     if(current!=Branch)throw new InvalidOperationException("A pasta usa a branch "+current+". Escolha uma pasta vazia para a branch New3DS.");
                     // Preserve local changes; only fast-forward, never reset or stash user edits.
                     Run("git",new[]{"-C",root,"pull","--ff-only","origin",Branch});
@@ -327,6 +335,7 @@ namespace PspRecompBuilder {
                 if(selectedRevision>=39) instructions+="\nV39: copie native-geometry.bin se gerado. Para criar o banco local, use v39-capture.flag no SD, jogue e saia normalmente; copie native-geometry.raw ao lado da ISO e execute o builder novamente. O cache de SD usa o núcleo 2 com fallback síncrono.";
                 if(selectedRevision>=32) instructions+="\nSe houver native-textures.raw ao lado da ISO, o builder gera native-textures.bin. Copie esse banco somente se o log confirmar a conversão. Sem ele a renderização original continua disponível. Na V33 o banco é mantido em RAM dentro do limite de memória.";
                 if(selectedRevision>=42) instructions+="\nV42: use o arquivo 3DSX identificado pelo nome do jogo e versão, sem renomear. Apague o executável antigo do SD antes de iniciar. Perfil Desempenho ativa 240x136 e iluminação simplificada de modelos texturizados sem flags; perfil Qualidade mantém o visual original.";
+                if(selectedRevision>=44) instructions+="\nV44: modo Turbo reduz pequenos efeitos translúcidos; use o perfil Desempenho se houver problemas gráficos, ou v44-effects-reference.flag no SD." ;
                 Write(instructions);
                 MessageBox.Show(this,"3DSX gerado!\n\n"+result+"\n\n"+instructions+"\nBuild não equivale a validação no console.","Compilação concluída",MessageBoxButtons.OK,MessageBoxIcon.Information);
             } catch(Exception ex) {
