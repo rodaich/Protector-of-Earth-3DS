@@ -19,6 +19,7 @@ class LooseDisc final : public p3p3ds::vfs::FileSystem {
         mutable std::mutex lock;
         mutable std::FILE *file{};
         std::uint64_t length{};
+        mutable std::uint64_t position{};
         File(const std::filesystem::path &p,std::uint64_t n):file(std::fopen(p.string().c_str(),"rb")),length(n) {}
         ~File() override {if(file)std::fclose(file);}
         std::uint64_t size()const override{return length;}
@@ -26,8 +27,8 @@ class LooseDisc final : public p3p3ds::vfs::FileSystem {
             if(!file||off>=length||off>static_cast<std::uint64_t>(std::numeric_limits<long>::max()))return 0;
             n=static_cast<std::size_t>(std::min<std::uint64_t>(n,length-off));
             std::lock_guard<std::mutex> guard(lock);
-            if(std::fseek(file,static_cast<long>(off),SEEK_SET))return 0;
-            return std::fread(dst,1,n,file);
+            if(position!=off && std::fseek(file,static_cast<long>(off),SEEK_SET))return 0;
+            const auto got=std::fread(dst,1,n,file);position=off+got;return got;
         }
     };
     static std::string upper(std::string_view s) {
@@ -43,8 +44,9 @@ class LooseDisc final : public p3p3ds::vfs::FileSystem {
     }
 public:
     explicit LooseDisc(std::filesystem::path root):root_(std::move(root)) {
-        using F=std::unique_ptr<std::FILE,decltype(&std::fclose)>;
-        F f(std::fopen((root_.parent_path()/"resources.index").string().c_str(),"rb"),&std::fclose);
+        struct Close {void operator()(std::FILE *f)const noexcept {std::fclose(f);}};
+        using F=std::unique_ptr<std::FILE,Close>;
+        F f(std::fopen((root_.parent_path()/"resources.index").string().c_str(),"rb"));
         if(!f)throw std::runtime_error("resources.index missing; copy the V30 index next to resources/");
         char magic[8];if(std::fread(magic,1,8,f.get())!=8||std::string_view(magic,8)!="PSPLS030")throw std::runtime_error("Invalid resources.index");
         const auto count=read32(f.get());if(count>99999u)throw std::runtime_error("Too many loose resources");
@@ -71,6 +73,7 @@ public:
         if(!source->file)return {};
         // Reject incomplete SD copies instead of returning zero-filled data.
         if(std::fseek(source->file,0,SEEK_END)||std::ftell(source->file)!=static_cast<long>(n->entry.size))return {};
+        source->position=n->entry.size;
         return source;
     }
     std::optional<Entry> stat(std::string_view p)const override {

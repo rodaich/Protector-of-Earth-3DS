@@ -64,6 +64,9 @@ jobs:
           g++ -std=c++20 -O2 -DPSP_VFPU_V13=1 -Ithird_party/P3P3DS/recomp/PSPRecomp/include tests/psp_vfpu_v13_test.cpp -o /tmp/vfpu13
           /tmp/vfpu13
           python3 tests/test_psp_resource_pack.py
+          PYTHONPATH=tools:tests python3 tests/test_psp_loose_v30_fixture.py /tmp/psp-v30-fixture
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -fsanitize=undefined -Iruntime/ben10 -Ithird_party/P3P3DS/core/include tests/psp_loose_v30_test.cpp third_party/P3P3DS/core/src/vfs.cpp -o /tmp/psp-v30-vfs
+          /tmp/psp-v30-vfs /tmp/psp-v30-fixture/resources
           bash tests/test_psp_avcodec_verify.sh
           gcc -std=c11 -O2 -Wall -Wextra -Werror tests/psp_scanout_v18_test.c -o /tmp/scanout18
           /tmp/scanout18
