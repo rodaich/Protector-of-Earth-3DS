@@ -60,14 +60,14 @@ jobs:
             revision: 31
           - profile: v30-replay
             revision: 31
-          - profile: v30-aot-live
+          - profile: v31-aot-replay
             revision: 31
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
       - uses: actions/download-artifact@v4
-        if: matrix.profile != 'v30-aot-live'
+        if: matrix.profile != 'v31-aot-replay'
         with:
           name: v31-generic-iso-launcher-${{ matrix.revision }}
       - name: Prepare existing Azahar and user-owned ISO
@@ -91,9 +91,12 @@ jobs:
           rm -rf input
           touch azahar-data/azahar-emu/sdmc/3ds/psp-iso/report-live.flag
           touch azahar-data/azahar-emu/sdmc/3ds/psp-iso/v28-stall-diagnostics.flag
-          if [ "${{ matrix.profile }}" != "v30-aot-live" ]; then
-            cp tools/psp_qa_v26_success_input.txt azahar-data/azahar-emu/sdmc/3ds/psp-iso/input-replay.txt
-          fi
+          # Replay is keyed to guest VBlanks, independent of host/guest execution speed.
+          cp tools/psp_qa_v26_success_input.txt azahar-data/azahar-emu/sdmc/3ds/psp-iso/input-replay.txt
+          # Azahar 2127.1 QtConfig::ReadMiscellaneousValues reads this setting.
+          # The runner's disposable config must not display an update dialog.
+          mkdir -p azahar-config/azahar-emu
+          printf '[Miscellaneous]\ncheck_for_update_on_start=false\ncheck_for_update_on_start\\default=false\n' > azahar-config/azahar-emu/qt-config.ini
           if [ "${{ matrix.profile }}" = "v30-reference" ]; then
             touch azahar-data/azahar-emu/sdmc/3ds/psp-iso/v30-reference.flag
           fi
@@ -101,7 +104,7 @@ jobs:
           # libctru needs the DSP component path to exist; HLE does not execute firmware.
           dd if=/dev/zero of=azahar-data/azahar-emu/sdmc/3ds/dspfirm.cdc bs=4096 count=1 status=none
       - name: Build AOT locally from owner-supplied ISO (no binary or resources uploaded)
-        if: matrix.profile == 'v30-aot-live'
+        if: matrix.profile == 'v31-aot-replay'
         run: |
           docker run --rm -v "$PWD:/work" -w /work devkitpro/devkitarm:latest bash -ec '
             dkp-pacman -S --needed --noconfirm 3ds-dev
@@ -136,19 +139,19 @@ jobs:
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           report="$XDG_DATA_HOME/azahar-emu/sdmc/3ds/psp-iso/boot-report.txt"
-          menu_seen=0
-          save_seen=0
-          battle_seen=0
           first_hud=0
+          hud_hits=0
+          capture_every=10
+          if [ "$QA_PROFILE" = "v31-aot-replay" ]; then capture_every=2; fi
           touch evidence/phase-markers.tsv
           for n in $(seq 1 1400); do
             if [ "$SECONDS" -gt 1550 ]; then break; fi
             if [ "$first_hud" -gt 0 ] && [ $((SECONDS-first_hud)) -gt 180 ]; then break; fi
             kill -0 "$pid" 2>/dev/null || break
-            if [ $((n % 10)) -eq 0 ]; then
+            if [ $((n % capture_every)) -eq 0 ]; then
               timeout 5s import -window root "evidence/screen-$n.png" || true
               if [ -f "$report" ]; then tail -n 2 "$report" | cut -c1-300; fi
-              if [ "$n" -ge 60 ]; then
+              if [ "$n" -ge "$capture_every" ]; then
                 win="$(xdotool search --onlyvisible --name 'Azahar' 2>/dev/null | tail -1 || true)"
                 if [ -n "$win" ]; then
                   xdotool windowfocus "$win" || true
@@ -160,40 +163,44 @@ jobs:
                     echo >> evidence/recognized-text.txt
                   fi
                   phase=unknown
-                  if printf '%s' "$labels" | grep -Eqi 'difficulty|new game|new genre|continue game|press.?start|press.*start'; then
-                    phase=menu;menu_seen=1
-                  fi
-                  if printf '%s' "$labels" | grep -Eqi 'memory stick|savedata|save.data|new savedat'; then
-                    phase=save
-                  fi
-                  if [ "$QA_PROFILE" != "v30-aot-live" ] && [ "$n" -ge 700 ]; then save_seen=1; fi
-                  if [ "$save_seen" -eq 1 ] && { printf '%s' "$labels" | grep -Eqi 'attack|defeat|combat|enemies|omnitrix' || /usr/bin/python3 tools/psp_qa_hud.py "evidence/screen-$n.png"; }; then
-                    phase=battle-candidate;battle_seen=1
-                    if [ "$first_hud" -eq 0 ] && /usr/bin/python3 tools/psp_qa_hud.py "evidence/screen-$n.png"; then first_hud=$SECONDS; echo "$n" > evidence/hud-candidate.txt; fi
-                  fi
                   vb=$(grep '^detail=vblanks=' "$report" 2>/dev/null | tail -n1 | sed -E 's/^detail=vblanks=([0-9]+).*/\1/' || true)
-                  if [ -n "$vb" ]; then printf '%s\t%s\t%s\n' "$n" "$vb" "$phase" >> evidence/phase-markers.tsv; fi
-                  if printf '%s' "$labels" | grep -Eqi 'create.*(save|savedat|savedate)|new.savedat'; then save_seen=1; fi
-                  if [ "$QA_PROFILE" != "v30-aot-live" ]; then
-                    : # Guest-clock replay; no physical key presses during the trace.
-                  elif printf '%s' "$labels" | grep -Eqi 'create.*(save|savedat|savedate)|new.savedat'; then
-                    save_seen=1
-                    # Select Yes only if the lower No option is highlighted.
-                    # This is the disposable fresh SD image, never a user save.
-                    if /usr/bin/python3 tools/psp_qa_save_choice.py "evidence/screen-$n.png"; then
-                      xdotool key Up; sleep 1
+                  if printf '%s' "$labels" | grep -Eqi 'update .*azahar|would you like to download it'; then
+                    phase=qa-update-dialog
+                    # Do not interpret or qualify obscured screenshots.
+                    xdotool key Escape || true
+                  elif printf '%s' "$labels" | grep -Eqi 'saves automatically|flashing.*continue'; then
+                    phase=startup-warning
+                  elif printf '%s' "$labels" | grep -Eqi 'accessing memory stick|create.*(save|savedat|savedate)|new.savedat'; then
+                    phase=save
+                  elif printf '%s' "$labels" | grep -Eqi 'difficulty|new game|new genre|continue game|press.?start|press.*start'; then
+                    phase=menu
+                  fi
+                  if [ "$phase" != qa-update-dialog ] && [ "$phase" != startup-warning ] && [ -f "evidence/screen-$n.png" ] && /usr/bin/python3 tools/psp_qa_hud.py "evidence/screen-$n.png"; then
+                    hud_hits=$((hud_hits+1))
+                    phase=battle-candidate
+                    if [ "$first_hud" -eq 0 ] && [ "$hud_hits" -ge 2 ]; then
+                      first_hud=$SECONDS
+                      echo "$n" > evidence/hud-candidate.txt
                     fi
-                    xdotool keydown a; sleep 1; xdotool keyup a
-                  elif [ "$phase" = save ] || printf '%s' "$labels" | grep -Eqi 'loading'; then
-                    : # Let the Memory Stick operation complete; no extra input.
-                  elif printf '%s' "$labels" | grep -Eqi 'press start|press.*start'; then
-                    xdotool keydown m; sleep 1; xdotool keyup m
-                  elif [ "$menu_seen" -eq 0 ] && [ $((n % 40)) -eq 0 ]; then
-                    xdotool keydown m; sleep 1; xdotool keyup m
-                  elif [ "$battle_seen" -eq 1 ]; then
-                    xdotool keydown Right keydown a; sleep 1; xdotool keyup a keyup Right
                   else
-                    xdotool keydown a; sleep 1; xdotool keyup a
+                    hud_hits=0
+                  fi
+                  if [ -n "$vb" ]; then printf '%s\t%s\t%s\n' "$n" "$vb" "$phase" >> evidence/phase-markers.tsv; fi
+                  # The replay stops at guest VBlank 3063. If AOT timing altered
+                  # an early transition, recover using prompts only after that point.
+                  if [ "$QA_PROFILE" = "v31-aot-replay" ] && [ -n "$vb" ] && [ "$vb" -gt 3100 ] && [ "$first_hud" -eq 0 ]; then
+                    if [ "$phase" = startup-warning ]; then
+                      xdotool keydown a; sleep 0.3; xdotool keyup a
+                    elif printf '%s' "$labels" | grep -Eqi 'create.*(save|savedat|savedate)|new.savedat'; then
+                      if /usr/bin/python3 tools/psp_qa_save_choice.py "evidence/screen-$n.png"; then
+                        xdotool key Up; sleep 0.3
+                      fi
+                      xdotool keydown a; sleep 0.3; xdotool keyup a
+                    elif printf '%s' "$labels" | grep -Eqi 'press.?start|press.*start'; then
+                      xdotool keydown m; sleep 0.3; xdotool keyup m
+                    elif [ "$phase" != save ] && [ "$phase" != qa-update-dialog ] && ! printf '%s' "$labels" | grep -Eqi 'loading|accessing'; then
+                      xdotool keydown a; sleep 0.3; xdotool keyup a
+                    fi
                   fi
                 fi
               fi
@@ -225,15 +232,17 @@ jobs:
           grep -q '^stage=runtime-starting' evidence/boot-report.txt
           grep -q '^stage=guest-vblank' evidence/boot-report.txt
           ! grep -q '^stage=boot-error' evidence/boot-report.txt
-          if [ "${{ matrix.profile }}" = "v30-aot-live" ]; then
+          if [ "${{ matrix.profile }}" = "v31-aot-replay" ]; then
             grep -Eq '^aot_function_count=[1-9][0-9]*' evidence/boot-report.txt
             grep -q 'AOT/HLE/GE initialized' evidence/boot-report.txt
             grep -q '^stage=v30-resources' evidence/boot-report.txt
+            grep -q '^detail=instructions=0 interpreter_entries=0$' evidence/boot-report.txt
           fi
           if [ "${{ matrix.profile }}" != "v30-reference" ]; then
             grep -q "^stage=v30-direct-gpu" evidence/boot-report.txt
             grep -Eq "gpu_presents=[1-9][0-9]*" evidence/boot-report.txt
           fi
+          grep -q '^stage=runtime-stopped' evidence/boot-report.txt
           test -s evidence/hud-candidate.txt # candidate only; visual verification required
       - uses: actions/upload-artifact@v4
         if: always()
