@@ -119,17 +119,18 @@ endif()
 if(NOT _g MATCHES "v46_matrix")
 v41_core_replace(_g [=[        const auto layout=ge::vertex_layout(regs_.reg[0x12]);
         if(layout.index_format)]=] [=[#ifdef PSP_GE_V46
-        // Only the index format and size are needed for address advancement.
+        // Keep all fields for downstream instrumentation and address advancement.
         // Immutable by VTYPE, used only by the synchronous GE thread.
-        struct Advance {std::uint32_t key=~0u, size=0, index_format=0;};
+        struct Advance {std::uint32_t key=~0u; ge::VertexLayout decoded{};};
         static Advance cache[16]{};
         const auto key=regs_.reg[0x12]&0xffffffu;
-        auto& layout=cache[(key^(key>>5)^(key>>10)^(key>>15))&15u];
-        if(layout.key!=key) {
+        auto& entry46=cache[(key^(key>>5)^(key>>10)^(key>>15))&15u];
+        if(entry46.key!=key) {
             const auto decoded=ge::vertex_layout(key);
-            layout={key,static_cast<std::uint32_t>(decoded.size),static_cast<std::uint32_t>(decoded.index_format)};
+            entry46.decoded=decoded;entry46.key=key;
             ++psp::v41::layout_misses;
         } else ++psp::v41::layout_hits;
+        const auto& layout=entry46.decoded;
 #else
         const auto layout=ge::vertex_layout(regs_.reg[0x12]);
 #endif
