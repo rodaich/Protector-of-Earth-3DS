@@ -55,6 +55,34 @@ v41_core_replace(_g [=[for(std::uint32_t i=0;i<bytes;i+=4) if(mem.contains(addre
 #endif]=])
   file(WRITE "${_ge}" "${_g}")
 endif()
+if(NOT _g MATCHES "v45_plain_run")
+v41_core_replace(_g [=[                ++v41_scope.plain;
+                continue;]=] [=[                ++v41_scope.plain;
+#ifdef PSP_GE_V45
+                // Same plain-register semantics; no speculative execution across
+                // a list stall, callback, PRIM, CLUT, jump, or command budget.
+                if(std::endian::native==std::endian::little && l.pc<=0xffffff7fu && budget) {
+                    std::uint32_t words=static_cast<std::uint32_t>(std::min<std::uint64_t>(32u,budget));
+                    if(l.stall_address>=l.pc && l.stall_address-l.pc<words*4u && !(l.stall_address&3u))
+                        words=(l.stall_address-l.pc)/4u;
+                    const auto* bytes=words?static_cast<const psprecomp::GuestMemory&>(mem).raw_pointer(l.pc,words*4u):nullptr;
+                    if(bytes) {
+                        std::uint32_t previous=op;
+                        const auto consumed=psp::v41::v45_plain_run(bytes,words,[&](std::uint32_t code,std::uint32_t arg){
+                            if(regs_.reg[code]!=arg)++regs_.state_version;
+                            regs_.reg[code]=arg;state_.registers[code]=arg;previous=code;
+                        });
+                        if(consumed){
+                            l.pc+=consumed*4u;l.previous=previous;l.list_offset=state_.offset;
+                            l.commands+=consumed;v40_profile.ge_commands+=consumed;budget-=consumed;
+                            v41_scope.plain+=consumed;psp::v41::profile.v45_bulk_commands+=consumed;
+                        }
+                    }
+                }
+#endif
+                continue;]=])
+  file(WRITE "${_ge}" "${_g}")
+endif()
 if(NOT _g MATCHES "v42_same_palette")
 v41_core_replace(_g [=[        regs_.clut.fill(0); regs_.clut_words=bytes/4u;]=] [=[#ifdef PSP_GE_V42
         // The previous CLUT tail is already zeroed. Exact equality of the

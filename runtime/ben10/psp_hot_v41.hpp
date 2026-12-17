@@ -4,11 +4,25 @@
 #include <cstdio>
 #include <chrono>
 #include <algorithm>
+#include <cstring>
 namespace psp::v41 {
 // Only register-only commands whose original execute() has no switch case.
 inline constexpr bool plain_register(unsigned op) noexcept {
     return op==0x12u || (op>=0x15u&&op<=0x29u) ||
         (op>=0x42u&&op<=0xC3u) || (op>=0xC5u&&op<=0xE9u);
+}
+// Only contiguous, little-endian words already validated by GuestMemory.
+template<class Apply>
+inline std::uint32_t v45_plain_run(const std::uint8_t* data,std::uint32_t words,Apply&& apply) {
+    if(!data)return 0;
+    std::uint32_t n=0;
+    for(;n<words;++n) {
+        std::uint32_t word=0;
+        std::memcpy(&word,data+4u*n,4);
+        if(!plain_register(word>>24))break;
+        apply(word>>24,word&0xffffffu);
+    }
+    return n;
 }
 inline std::uint64_t now() noexcept {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -19,7 +33,7 @@ struct TimedPc {
     std::array<Entry,2048> entries{};
     bool enabled{};
     std::uint32_t seq{},dropped{};
-    std::uint64_t ge_ns{},ge_pumps{},plain_commands{},clut_bulk{},clut_reuse{},degenerate{};
+    std::uint64_t v45_bulk_commands{},ge_ns{},ge_pumps{},plain_commands{},clut_bulk{},clut_reuse{},degenerate{};
     unsigned ge_depth{};
     bool sample() noexcept {return enabled&&((++seq&255u)==0);}
     void note(std::uint32_t pc,std::uint64_t ns) noexcept {

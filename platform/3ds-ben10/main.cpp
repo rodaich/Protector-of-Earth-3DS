@@ -311,6 +311,9 @@ public:
             mix[0] = mix[1] = 1.0f;
             ndspChnSetMix(static_cast<int>(channel), mix);
         }
+#ifdef PSP_GE_V45
+        LightEvent_Init(&queue_event_,RESET_ONESHOT);
+#endif
         // Core 1 is available to an application after requesting an APT CPU
         // time slice. If either operation fails, keep the proven direct path.
         if (R_SUCCEEDED(APT_SetAppCpuTimeLimit(30u))) {
@@ -354,9 +357,14 @@ public:
             ++queue_count_;
             queue_high_water_=std::max<std::uint32_t>(queue_high_water_,queue_count_);
         }
+#ifdef PSP_GE_V45
+        LightEvent_Signal(&queue_event_);
+#endif
         enqueue_ticks_ += svcGetSystemTick() - started;
     }
 
+    std::uint64_t audio_restarts() const noexcept {return audio_restarts_.load();}
+    std::uint64_t cache_flush_failures() const noexcept {return cache_flush_failures_.load();}
     std::uint64_t dropped_frames() const noexcept { return dropped_frames_.load(); }
     std::uint64_t submitted_frames() const noexcept { return submitted_frames_.load(); }
     std::uint64_t enqueue_calls() const noexcept { return enqueue_calls_.load(); }
@@ -373,6 +381,9 @@ public:
                 std::lock_guard<std::mutex> lock(queue_mutex_);
                 stopping_=true;
             }
+#ifdef PSP_GE_V45
+            LightEvent_Signal(&queue_event_);
+#endif
             threadJoin(worker_,U64_MAX);
             threadFree(worker_);
             worker_=nullptr;
@@ -410,14 +421,26 @@ private:
         static_cast<NdspAudioOutput *>(self)->worker_loop();
     }
     void worker_loop() {
+#ifdef PSP_GE_V45
+        PcmChunk chunk; // recycle allocations between producer slots and consumer
+#endif
         for (;;) {
+#ifndef PSP_GE_V45
             PcmChunk chunk;
+#endif
             bool have=false;
             {
                 std::lock_guard<std::mutex> lock(queue_mutex_);
                 if(queue_count_) {
+#ifdef PSP_GE_V45
+                    auto& slot=pending_[queue_head_];
+                    chunk.channel=slot.channel;chunk.start_us=slot.start_us;
+                    chunk.stereo.clear();
+                    chunk.stereo.swap(slot.stereo);
+#else
                     chunk=std::move(pending_[queue_head_]);
                     pending_[queue_head_]=PcmChunk{};
+#endif
                     queue_head_=(queue_head_+1u)%kPendingCount;
                     --queue_count_;
                     have=true;
@@ -425,7 +448,14 @@ private:
                     break;
                 }
             }
-            if(!have) { svcSleepThread(1000000); continue; }
+            if(!have) {
+#ifdef PSP_GE_V45
+                LightEvent_Wait(&queue_event_);
+#else
+                svcSleepThread(1000000);
+#endif
+                continue;
+            }
             const auto started=svcGetSystemTick();
             submit(chunk.channel,chunk.stereo);
             worker_ticks_+=svcGetSystemTick()-started;
@@ -434,6 +464,16 @@ private:
     void submit(unsigned channel,const std::vector<std::int16_t> &stereo) {
         const std::size_t frames=stereo.size()/2u;
         std::size_t cursor=0u;
+#ifdef PSP_GE_V45
+        bool busy_before=false;
+        for(const auto& b:wave_[channel]) {
+            const auto status=b.status;
+            if(status==NDSP_WBUF_QUEUED||status==NDSP_WBUF_PLAYING){busy_before=true;break;}
+        }
+        // This counts restarts, not necessarily underruns (intentional pauses
+        // also restart a channel). Correlate with guest speed and PCM delivery.
+        if(submitted_channel_[channel] && !busy_before)++audio_restarts_;
+#endif
         while(cursor<frames) {
             std::size_t slot=kBufferCount;
             for(std::size_t n=0;n<kBufferCount;++n) {
@@ -451,6 +491,14 @@ private:
             auto *destination=samples_+channel_offset+slot*kFramesPerBuffer*2u;
             std::memcpy(destination,stereo.data()+cursor*2u,
                 count*2u*sizeof(std::int16_t));
+#ifdef PSP_GE_V45
+            // NDSP reads physical memory: WaveBufAdd only queues descriptors.
+            // Flush precisely the bytes written before handing them to DSP.
+            if(R_FAILED(DSP_FlushDataCache(destination,static_cast<u32>(count*2u*sizeof(std::int16_t))))) {
+                ++cache_flush_failures_;dropped_frames_+=frames-cursor;break;
+            }
+            submitted_channel_[channel]=true;
+#endif
             auto &buffer=wave_[channel][slot];
             buffer.data_pcm16=destination;
             buffer.nsamples=static_cast<u32>(count);
@@ -474,6 +522,11 @@ private:
     std::array<std::size_t,kChannelCount> next_slot_{};
     std::array<PcmChunk,kPendingCount> pending_{};
     std::mutex queue_mutex_;
+#ifdef PSP_GE_V45
+    LightEvent queue_event_{};
+    std::array<bool,kChannelCount> submitted_channel_{};
+#endif
+    std::atomic<std::uint64_t> audio_restarts_{},cache_flush_failures_{};
     std::size_t queue_head_{},queue_tail_{},queue_count_{};
     std::uint32_t queue_high_water_{};
     Thread worker_{};
@@ -830,6 +883,9 @@ int main() {
     reset_boot_report();
 #ifdef PSP_GE_V41
     write_boot_report("build-identity", "version=" PSP_BUILD_VERSION " commit=" PSP_BUILD_COMMIT);
+#endif
+#ifdef PSP_GE_V45
+    write_boot_report("v45-runtime", "Event-driven recycled PCM queue; explicit DSP cache flush; exact GE register runs; two-way AOT dispatch.");
 #endif
     write_boot_report("native-build", "Runner compiled with the PSPRecomp module-info discovery/GP-zero compatibility patch enabled.");
     write_boot_report("startup", "CIA/3DSX process entered main(); initializing native services.");
@@ -1701,7 +1757,9 @@ int main() {
                     " audio_ready=" + std::to_string(audio_ready?1:0) +
                     " audio_enqueue=" + std::to_string(audio_output.enqueue_calls()) +
                     " audio_pcm_frames=" + std::to_string(audio_output.submitted_frames()) +
-                    " audio_dropped_frames=" + std::to_string(audio_output.dropped_frames());
+                    " audio_dropped_frames=" + std::to_string(audio_output.dropped_frames()) +
+                    " audio_channel_restarts=" + std::to_string(audio_output.audio_restarts()) +
+                    " audio_cache_flush_failures=" + std::to_string(audio_output.cache_flush_failures());
 #ifdef PSP_ISO_CACHE
                 if(iso) {
                 const auto cache = iso->cache_stats();
@@ -2158,10 +2216,15 @@ int main() {
             " queue_full_events=" + std::to_string(audio_output.queue_full_events()) +
             " peak_busy_buffers_per_channel=" + std::to_string(audio_output.peak_busy_buffers()) +
             " pcm_queue_high_water=" + std::to_string(audio_output.pcm_queue_high_water()) +
+            " audio_channel_restarts=" + std::to_string(audio_output.audio_restarts()) +
+            " audio_cache_flush_failures=" + std::to_string(audio_output.cache_flush_failures()) +
             " worker_active=" + std::string(audio_output.worker_active() ? "true" : "false") +
             " worker_wall_ms=" + std::to_string(audio_output.worker_ticks() * tick_to_ms) +
             " enqueue_wall_ms=" + std::to_string(audio_output.enqueue_ticks() * tick_to_ms);
         write_boot_report("audio-summary", audio_summary.c_str(), &ge_context);
+#ifdef PSP_GE_V45
+        write_boot_report("v45-fast-paths", ("bulk_plain_commands="+std::to_string(psp::v41::profile.v45_bulk_commands)).c_str(), &ge_context);
+#endif
     } catch (const std::exception &e) {
 #ifdef PSP_GENERIC_ISO_LAUNCHER
         flush_perf_reports();
