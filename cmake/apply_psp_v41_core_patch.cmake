@@ -135,7 +135,9 @@ v41_core_replace(_g [=[        const auto layout=ge::vertex_layout(regs_.reg[0x1
 #endif
         if(layout.index_format)]=])
 v41_core_replace(_g [=[            execute(rt,l,word);
+            l.list_offset=state_.offset;
             l.previous=op;]=] [=[            execute(rt,l,word);
+            l.list_offset=state_.offset;
             l.previous=op;
 #ifdef PSP_GE_V46
             // First data word took the reference path. Consume only consecutive
