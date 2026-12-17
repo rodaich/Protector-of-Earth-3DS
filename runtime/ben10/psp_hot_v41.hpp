@@ -10,7 +10,7 @@ inline std::uint64_t matrix_words{},layout_hits{},layout_misses{};
 inline constexpr unsigned matrix_window(std::uint32_t pc,std::uint32_t stall,std::uint64_t budget) {
     if(pc>0xffffff7fu || !budget)return 0;
     unsigned words=budget<32u?static_cast<unsigned>(budget):32u;
-    if(stall && stall>=pc && !(stall&3u))words=std::min(words,(stall-pc)/4u);
+    if(stall && stall>=pc && !(stall&3u))words=std::min<unsigned>(words,(stall-pc)/4u);
     return words;
 }
 template<class Index,class Version,class Decode>
