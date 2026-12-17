@@ -6,6 +6,32 @@
 #include <algorithm>
 #include <cstring>
 namespace psp::v41 {
+inline std::uint64_t matrix_words{},layout_hits{},layout_misses{};
+inline constexpr unsigned matrix_window(std::uint32_t pc,std::uint32_t stall,std::uint64_t budget) {
+    if(pc>0xffffff7fu || !budget)return 0;
+    unsigned words=budget<32u?static_cast<unsigned>(budget):32u;
+    if(stall && stall>=pc && !(stall&3u))words=std::min(words,(stall-pc)/4u);
+    return words;
+}
+template<class Index,class Version,class Decode>
+inline unsigned matrix_run(const std::uint8_t* src,unsigned words,unsigned op,
+        float* dst,unsigned length,Index& index,Version& version,std::uint32_t& last,Decode decode) {
+    if(!src)return 0;
+    unsigned i=0;
+    for(;i<words;++i) {
+        std::uint32_t word;
+        std::memcpy(&word,src+i*4u,4);
+        if((word>>24)!=op)break;
+        last=word&0xffffffu;
+        if(index<length) {
+            const float value=decode(last);
+            if(std::memcmp(&dst[index],&value,sizeof(float)))++version;
+            dst[index]=value;
+        }
+        ++index;
+    }
+    return i;
+}
 // Only register-only commands whose original execute() has no switch case.
 inline constexpr bool plain_register(unsigned op) noexcept {
     return op==0x12u || (op>=0x15u&&op<=0x29u) ||
@@ -31,7 +57,7 @@ inline std::uint64_t now() noexcept {
 struct TimedPc {
     struct Entry{std::uint32_t pc{},samples{};std::uint64_t ns{};};
     std::array<Entry,2048> entries{};
-    bool enabled{};
+    bool enabled{},time_ge{};
     std::uint32_t seq{},dropped{};
     std::uint64_t v45_bulk_commands{},ge_ns{},ge_pumps{},plain_commands{},clut_bulk{},clut_reuse{},degenerate{};
     unsigned ge_depth{};
@@ -53,8 +79,8 @@ struct TimedPc {
 inline TimedPc profile;
 struct GeScope {
     bool outer;std::uint64_t start{};std::uint32_t plain{};
-    GeScope():outer(profile.enabled&&profile.ge_depth++==0u){if(outer)start=now();}
-    ~GeScope(){profile.plain_commands+=plain;if(profile.enabled){--profile.ge_depth;if(outer){profile.ge_ns+=now()-start;++profile.ge_pumps;}}}
+    GeScope():outer((profile.enabled||profile.time_ge)&&profile.ge_depth++==0u){if(outer)start=now();}
+    ~GeScope(){profile.plain_commands+=plain;if(profile.enabled||profile.time_ge){--profile.ge_depth;if(outer){profile.ge_ns+=now()-start;++profile.ge_pumps;}}}
 };
 inline bool degenerate(std::uint16_t a,std::uint16_t b,std::uint16_t c) noexcept {return a==b||a==c||b==c;}
 }

@@ -115,3 +115,49 @@ v41_core_replace(_r [=[                function(*this, cpu_);]=] [=[#ifdef PSP_G
 #endif]=])
   file(WRITE "${_runtime}" "${_r}")
 endif()
+
+if(NOT _g MATCHES "v46_matrix")
+v41_core_replace(_g [=[        const auto layout=ge::vertex_layout(regs_.reg[0x12]);
+        if(layout.index_format)]=] [=[#ifdef PSP_GE_V46
+        // Only the index format and size are needed for address advancement.
+        // Immutable by VTYPE, used only by the synchronous GE thread.
+        struct Advance {std::uint32_t key=~0u, size=0, index_format=0;};
+        static Advance cache[16]{};
+        const auto key=regs_.reg[0x12]&0xffffffu;
+        auto& layout=cache[(key^(key>>5)^(key>>10)^(key>>15))&15u];
+        if(layout.key!=key) {
+            const auto decoded=ge::vertex_layout(key);
+            layout={key,static_cast<std::uint32_t>(decoded.size),static_cast<std::uint32_t>(decoded.index_format)};
+            ++psp::v41::layout_misses;
+        } else ++psp::v41::layout_hits;
+#else
+        const auto layout=ge::vertex_layout(regs_.reg[0x12]);
+#endif
+        if(layout.index_format)]=])
+v41_core_replace(_g [=[            execute(rt,l,word);
+            l.previous=op;]=] [=[            execute(rt,l,word);
+            l.previous=op;
+#ifdef PSP_GE_V46
+            // First data word took the reference path. Consume only consecutive
+            // writes to that same matrix, never an address or control word.
+            const bool v46_matrix=op==0x2bu||op==0x3bu||op==0x3du||op==0x3fu||op==0x41u;
+            if(v46_matrix && std::endian::native==std::endian::little && !rt.stopped()) {
+                const auto limit=psp::v41::matrix_window(l.pc,l.stall_address,budget);
+                const auto* data=limit?static_cast<const psprecomp::GuestMemory&>(mem).raw_pointer(l.pc,4u*limit):nullptr;
+                if(data) {
+                    const unsigned slot=op==0x2bu?0u:1u+((op-0x3bu)>>1);
+                    auto* dst=slot==0?regs_.bone.data():slot==1?regs_.world.data():slot==2?regs_.view.data():slot==3?regs_.proj.data():regs_.tgen.data();
+                    const unsigned length=slot==0?regs_.bone.size():slot==3?16u:12u;
+                    std::uint32_t last=0;
+                    const auto n=psp::v41::matrix_run(data,limit,op,dst,length,state_.matrix_index[slot],regs_.state_version,last,
+                        [](std::uint32_t arg){return ge::ge_float(arg);});
+                    if(n) {
+                        state_.registers[op]=last;regs_.reg[op]=last;
+                        l.pc+=4u*n;l.commands+=n;v40_profile.ge_commands+=n;budget-=n;
+                        psp::v41::matrix_words+=n;
+                    }
+                }
+            }
+#endif]=])
+file(WRITE "${_ge}" "${_g}")
+endif()

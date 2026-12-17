@@ -894,6 +894,9 @@ int main() {
 #endif
 #ifdef PSP_GENERIC_ISO_LAUNCHER
 #ifdef PSP_GENERIC_AOT
+#ifdef PSP_GE_V46
+    std::printf("V46 | New 3DS | ARM11 AOT\n");
+#endif
     std::printf("PSP ISO Launcher - native ARM11 AOT\n");
 #else
     std::printf("PSP ISO Launcher - Allegrex interpreter\n");
@@ -1553,6 +1556,12 @@ int main() {
         }
 #endif
         std::uint32_t perf_last_video_frames=0;
+#ifdef PSP_GE_V46
+        psp::v41::profile.time_ge=true;
+        auto last_ge_ns=psp::v41::profile.ge_ns;
+        std::uint64_t last_flip=0,slow_flips=0,total_flips=0,max_flip_us=0;
+        std::uint64_t last_present_count=0;
+#endif
         std::uint64_t perf_last_ms=osGetTime(), perf_last_vblank=0, perf_last_presented=0;
         constexpr std::uint64_t host_vblank_ticks=268111856ull/60u;
         std::uint64_t perf_last_callback_end=svcGetSystemTick();
@@ -1596,6 +1605,18 @@ int main() {
             const auto presentation=present_guest(info);
 #ifdef PSP_GENERIC_ISO_LAUNCHER
             perf_present_ticks+=svcGetSystemTick()-ge_end;
+#ifdef PSP_GE_V46
+            const auto count46=presenter.gpu_frames+presenter.scanout_frames;
+            if(count46!=last_present_count) {
+                const auto tick=svcGetSystemTick();
+                if(last_flip) {
+                    const std::uint64_t us=(tick-last_flip)*1000000ull/268111856ull;
+                    max_flip_us=std::max(max_flip_us,us);
+                    ++total_flips;if(us>50000u)++slow_flips;
+                }
+                last_flip=tick;last_present_count=count46;
+            }
+#endif
 #ifdef PSP_GE_V28
             if(progress28.enabled) {
                 const auto draws=kernel.ge().renderer().stats().prims;
@@ -1810,6 +1831,13 @@ int main() {
 #endif
                 }
 #endif
+#ifdef PSP_GE_V46
+                const auto ge_now=psp::v41::profile.ge_ns;
+                detail+=" ge_pump_interval_us="+std::to_string((ge_now-last_ge_ns)/1000u)+
+                    " flip_intervals="+std::to_string(total_flips)+" flips_over_50ms="+std::to_string(slow_flips)+
+                    " max_flip_us="+std::to_string(max_flip_us);
+                last_ge_ns=ge_now;total_flips=slow_flips=max_flip_us=0;
+#endif
                 record_perf_report(std::move(detail));
 
             }
@@ -1872,6 +1900,10 @@ int main() {
 #ifdef PSP_GENERIC_ISO_LAUNCHER
         flush_perf_reports();
 #ifdef PSP_GE_V41
+#ifdef PSP_GE_V46
+        write_boot_report("v46-ge",("matrix_words="+std::to_string(psp::v41::matrix_words)+
+            " advance_hits="+std::to_string(psp::v41::layout_hits)+" advance_misses="+std::to_string(psp::v41::layout_misses)).c_str());
+#endif
         const auto& v41=psp::v41::profile;
         const auto v41_report=std::string("plain_commands=")+std::to_string(v41.plain_commands)+
             " clut_bulk="+std::to_string(v41.clut_bulk)+" clut_reuse="+std::to_string(v41.clut_reuse)+" degenerate_candidates="+std::to_string(v41.degenerate)+

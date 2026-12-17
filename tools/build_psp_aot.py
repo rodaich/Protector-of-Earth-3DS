@@ -86,7 +86,7 @@ def main():
     parser.add_argument("--v40-no-epochs", action="store_true", help="V40 A/B profile without RAM write epochs")
     parser.add_argument("--v41-epochs", action="store_true", help="Experimental V41 texture proof after const mapping audit")
     parser.add_argument("--v41-drop-degenerate", action="store_true", help="Experimental V41 exact degenerate triangles")
-    parser.add_argument("--revision", type=int, choices=range(7,46), default=7)
+    parser.add_argument("--revision", type=int, choices=range(7,47), default=7)
     parser.add_argument("--native-texture-capture", type=Path, help="V32 optional local raw GE capture; defaults to native-textures.raw beside ISO")
     parser.add_argument("--native-geometry-capture", type=Path, help="V39 optional local prepared GE capture; defaults to native-geometry.raw beside ISO")
     parser.add_argument("--resource-pack", action="store_true", help="V30 compatibility: use a packed archive rather than loose resources")
@@ -96,8 +96,8 @@ def main():
     parser.add_argument("--v44-effects", action="store_true", help="Experimental reduced translucent model effects")
     args = parser.parse_args()
     started=time.monotonic()
-    if args.v42_fast and args.revision not in (42,43,44,45): parser.error("--v42-fast requires revision 42 through 45")
-    if args.v44_effects and (args.revision not in (44,45) or not args.v42_fast): parser.error("--v44-effects requires V44 fast")
+    if args.v42_fast and args.revision not in (42,43,44,45,46): parser.error("--v42-fast requires revision 42 through 46")
+    if args.v44_effects and (args.revision not in (44,45,46) or not args.v42_fast): parser.error("--v44-effects requires V44 fast")
     if args.native_geometry_capture and args.revision < 39:
         parser.error("--native-geometry-capture requires revision 39")
     if args.v40_no_epochs and args.revision != 40:
@@ -300,6 +300,7 @@ def main():
         "-DPSP_NATIVE_V19=" + ("ON" if args.revision >= 19 else "OFF"),
         "-DPSP_V40_NO_EPOCHS=" + ("ON" if not epochs_enabled else "OFF"),
         "-DPSP_BUILD_VERSION=" + version, "-DPSP_BUILD_COMMIT=" + commit,
+        "-DPSP_GE_V46=" + ("ON" if args.revision >= 46 else "OFF"),
         "-DPSP_GE_V45=" + ("ON" if args.revision >= 45 else "OFF"),
         "-DPSP_GE_V44=" + ("ON" if args.revision >= 44 else "OFF"),
         "-DPSP_V44_EFFECTS=" + ("ON" if args.v44_effects else "OFF"),
