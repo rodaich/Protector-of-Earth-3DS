@@ -1,0 +1,62 @@
+name: V45 Turbo private owner build
+on:
+  push:
+    branches: [delivery/v45-turbo-private]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    container:
+      image: devkitpro/devkitarm:latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Prepare toolchain
+        run: |
+          dkp-pacman -S --needed --noconfirm 3ds-dev
+          apt-get update
+          apt-get install -y python3 p7zip-full cmake g++ make curl xz-utils git openssl
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Build V45 Turbo from owner's existing ISO
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p input/parts input/extracted build/ffmpeg-source
+          BASE=https://raw.githubusercontent.com/rodaich/beniso/main
+          export BASE
+          seq -f "%03g" 1 18 | xargs -P 4 -I '{}' bash -ec 'p="ULUS10307.7z.$1"; curl -fL --retry 6 --retry-all-errors --connect-timeout 20 --max-time 180 -o "input/parts/$p.tmp" "$BASE/$p"; test -s "input/parts/$p.tmp"; mv "input/parts/$p.tmp" "input/parts/$p"' _ '{}'
+          cat input/parts/ULUS10307.7z.* > input/owner.7z
+          7z x input/owner.7z -oinput/extracted -y >/dev/null
+          ISO="$(find input/extracted -type f -iname '*.iso' -print -quit)"
+          test -s "$ISO"
+          curl -fL --retry 3 https://ffmpeg.org/releases/ffmpeg-7.1.2.tar.xz -o /tmp/ffmpeg.tar.xz
+          tar -xJf /tmp/ffmpeg.tar.xz --strip-components=1 -C build/ffmpeg-source
+          bash tools/build_psp_avcodec.sh build/ffmpeg-source build/arm11-avcodec 4
+          bash tools/verify_psp_avcodec.sh build/arm11-avcodec
+          python3 tools/build_psp_aot.py "$ISO" --out build/qa-aot --result-file build/qa-aot/ci-result.txt --jobs 3 --iso-cache --iso-cache-mib 4 --aot-opt speed --gpu-first-v5 --offline-plan-v6 --raster-v7 --revision 45 --v42-fast --v44-effects --ffmpeg-prefix build/arm11-avcodec
+          work="$(cat build/qa-aot/ci-result.txt)"
+          test -s "$work"
+          python3 - "$work" <<'PY'
+          import sys,json,pathlib,hashlib
+          p=pathlib.Path(sys.argv[1])
+          m=json.loads(p.with_suffix(".json").read_text())
+          assert m["build_version"]=="V45" and m["v44_effects"] and m["v42_fast"]
+          assert hashlib.sha256(p.read_bytes()).hexdigest()==m["3dsx_sha256"]
+          assert p.read_bytes()[:4]==b"3DSX"
+          PY
+          mkdir -p private-delivery
+          cp "$work" "private-delivery/$(basename "$work")"
+          (cd private-delivery && sha256sum -- *.3dsx > SHA256.txt)
+          tar -C private-delivery -cf /tmp/owner-build.tar .
+          openssl cms -encrypt -binary -aes-256-cbc -in /tmp/owner-build.tar -outform DER -out owner-build.cms .github/private-delivery-v45.pem
+          test -s owner-build.cms
+          rm -rf private-delivery /tmp/owner-build.tar input build/qa-aot
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-v45-turbo-owner-build
+          path: owner-build.cms
+          if-no-files-found: error
+          retention-days: 1
