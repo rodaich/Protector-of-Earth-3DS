@@ -1,0 +1,50 @@
+name: Portable Windows SDK
+on:
+  push:
+    branches: ['portable/sdk-*']
+permissions:
+  contents: read
+jobs:
+  sdk:
+    runs-on: windows-latest
+    steps:
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            make cmake ninja diffutils patch tar xz curl
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-7zip
+      - shell: msys2 {0}
+        run: |
+          set -euxo pipefail
+          echo "SDK=$(cygpath -m /)" >> "$GITHUB_ENV"
+          pacman -Q > /packages.txt
+      - shell: pwsh
+        run: |
+          cd $env:SDK
+          Get-ChildItem usr/share/cmake*,ucrt64/bin/7*
+          @'
+          import os,zipfile,glob
+          paths=['usr/bin','usr/share/cmake*','usr/share/licenses','usr/share/msys*','usr/lib/cmake*','ucrt64/bin/*.dll','ucrt64/bin/python*.exe','ucrt64/bin/7*.exe','ucrt64/lib/python*','ucrt64/share/licenses','packages.txt','etc/msystem*','etc/nsswitch.conf','etc/fstab','etc/profile','etc/profile.d','etc/bash.bashrc','usr/share/terminfo']
+          with zipfile.ZipFile(os.environ['RUNNER_TEMP']+'/sdk.zip','w',zipfile.ZIP_DEFLATED,compresslevel=3) as z:
+              for pat in paths:
+                  for f in glob.glob(pat):
+                      if os.path.isfile(f):z.write(f)
+                      elif os.path.isdir(f):
+                          for d,_,files in os.walk(f):
+                              for name in files:
+                                  p=os.path.join(d,name)
+                                  if os.path.isfile(p) and not p.endswith(('.pyc','.pdb')): z.write(p)
+              for n in ['usr/bin/bash.exe','usr/bin/ninja.exe','usr/bin/cmake.exe','ucrt64/bin/python.exe']:
+                  assert n in z.namelist(),n
+          '@ | python
+          if($LASTEXITCODE){exit 1}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdk
+          path: ${{ runner.temp }}/sdk.zip
+          compression-level: 0
+          retention-days: 1
