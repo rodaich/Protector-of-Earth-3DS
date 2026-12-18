@@ -1,0 +1,17 @@
+name: Windows devkitARM runtime
+on:
+  push:
+    branches: ['portable/sdk-dkp*']
+permissions:
+  contents: read
+jobs:
+  arm:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitarm:latest
+    steps:
+      - run: |
+          set -ex
+          cat /opt/devkitpro/pacman/etc/pacman.conf |grep -v '^#'
+          cat /opt/devkitpro/pacman/etc/pacman.d/*list* |grep -v '^#' || true
+          dkp-pacman -Q |head -40
+          for url in https://pkg.devkitpro.org/packages/windows/x86_64/dkp-windows.db https://pkg.devkitpro.org/packages/windows/dkp-windows.db https://downloads.devkitpro.org/packages/windows/dkp-windows.db https://pkg.devkitpro.org/devkitpro-keyring.pkg.tar.zst; do curl -IL "$url" | head -10; done
