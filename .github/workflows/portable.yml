@@ -1,0 +1,23 @@
+name: Windows devkitARM runtime
+on:
+  push:
+    branches: ['portable/sdk-dkp*']
+permissions:
+  contents: read
+jobs:
+  arm:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitarm:latest
+    steps:
+      - run: |
+          set -ex
+          cd /opt/devkitpro
+          dkp-pacman -Qo cmake/dkp-initialize-path.cmake
+          ls cmake
+          cat cmake/dkp-initialize-path.cmake
+          tar czf "$GITHUB_WORKSPACE/common.tar.gz" cmake
+      - uses: actions/upload-artifact@v4
+        with:
+          name: common
+          path: common.tar.gz
+          retention-days: 1
