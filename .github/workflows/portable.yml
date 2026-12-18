@@ -1,0 +1,43 @@
+name: Portable Windows SDK
+on:
+  push:
+    branches: ['portable/sdk-*']
+permissions:
+  contents: read
+jobs:
+  sdk:
+    runs-on: windows-latest
+    steps:
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            make cmake ninja diffutils patch tar xz curl
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-7zip
+      - shell: msys2 {0}
+        run: |
+          set -euxo pipefail
+          echo "SDK=$(cygpath -m /)" >> "$GITHUB_ENV"
+          curl -fsSL --retry 3 https://pkg.devkitpro.org/devkitpro-keyring.pkg.tar.xz -o /tmp/key.pkg.tar.xz
+          pacman -U --noconfirm /tmp/key.pkg.tar.xz
+          pacman-key --populate devkitpro
+          printf '\n[dkp-libs]\nServer = https://pkg.devkitpro.org/packages\n[dkp-windows]\nServer = https://pkg.devkitpro.org/packages/windows/$arch/\n' >> /etc/pacman.conf
+          pacman -Sy --noconfirm --needed 3ds-dev
+          ls /opt/devkitpro
+          find / -name arm-none-eabi-gcc.exe 2>/dev/null |head || true
+          pacman -Q > /packages.txt
+      - shell: pwsh
+        run: |
+          cd $env:SDK
+          7z a -t7z -mx=3 -mmt=2 "$env:RUNNER_TEMP/sdk.7z" usr ucrt64 opt packages.txt etc/profile etc/profile.d etc/msystem etc/msystem.d etc/fstab etc/nsswitch.conf etc/hosts etc/bash.bashrc etc/msystem* -xr!*.pdb
+          if ($LASTEXITCODE -gt 1) {exit 1}
+          exit 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdk
+          path: ${{ runner.temp }}/sdk.7z
+          compression-level: 0
+          retention-days: 1
