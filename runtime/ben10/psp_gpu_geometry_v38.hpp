@@ -3,7 +3,11 @@
 // Exact source equality and per-submission pinning; no added linear memory.
 #include "psp_gpu_geometry_v35.hpp"
 namespace psp::v38 {
+#ifdef PSP_GE_V47
+constexpr std::uint32_t max_vertices=256, max_raw=8192;
+#else
 constexpr std::uint32_t max_vertices=32, max_raw=2048;
+#endif
 struct Stats {
     std::uint64_t candidates{}, hits{}, misses{}, blocked{}, bypasses{}, bytes_reused{}, bytes_written{};
     std::uint64_t too_large{}, raw_missing{};
@@ -14,14 +18,23 @@ class LargeGeometry {
     static constexpr auto skin_start=v35::align_up(model_start+model_n*model_stride*model_slots,skin_stride);
     static_assert(model_start>=v35::ResidentGeometry::used_end());
     static_assert(skin_start+skin_n*skin_stride*skin_slots<=v35::expanded_bytes);
-    struct Entry {
+    template<unsigned Raw> struct Entry {
         v35::Key key{};
         std::uint64_t epoch{};
         bool valid{};
-        std::array<std::uint8_t,max_raw> raw{};
+        std::array<std::uint8_t,Raw> raw{};
     };
-    std::array<Entry,model_slots> model_{};
-    std::array<Entry,skin_slots> skin_{};
+    std::array<Entry<2048>,model_slots> model_{};
+    std::array<Entry<2048>,skin_slots> skin_{};
+#ifdef PSP_GE_V47
+    static constexpr auto start128=v35::align_up(skin_start+skin_n*skin_stride*skin_slots,model_stride);
+    static constexpr auto start256=start128+32*128*model_stride;
+    static constexpr auto start80=v35::align_up(start256+8*256*model_stride,skin_stride);
+    static_assert(start80+16*80*skin_stride<=v35::expanded_bytes);
+    std::array<Entry<4096>,32> model128_{};
+    std::array<Entry<8192>,8> model256_{};
+    std::array<Entry<4096>,16> skin80_{};
+#endif
     std::uint64_t epoch_{};
     std::uint32_t dirty_lo_{v35::invalid},dirty_hi_{};
     Stats stats_{};
@@ -29,8 +42,8 @@ class LargeGeometry {
         auto h=k.address^(k.vtype*0x9e3779b9u)^(k.count*0x85ebca6bu)^k.material;
         h^=h>>16;h*=0x7feb352du;h^=h>>15;return h;
     }
-    template<std::size_t N,std::uint32_t ways,class Decode>
-    std::uint32_t find(std::array<Entry,N>& table,std::uint32_t start,std::uint32_t stride,std::uint32_t capacity,
+    template<std::size_t N,std::uint32_t ways,unsigned Raw,class Decode>
+    std::uint32_t find(std::array<Entry<Raw>,N>& table,std::uint32_t start,std::uint32_t stride,std::uint32_t capacity,
         const v35::Key& k,const std::uint8_t* raw,std::uint8_t* arena,Decode&& decode) {
         const auto begin=(hash(k)&(N/ways-1))*ways;
         std::uint32_t victim=v35::invalid;
@@ -60,7 +73,17 @@ public:
     std::uint32_t get(const v35::Key& k,const std::uint8_t* raw,std::uint8_t* arena,std::uint32_t stride,Decode&& decode){
         ++stats_.candidates;
         if(k.count<=v35::max_vertices || !k.size || !epoch_) {++stats_.bypasses;return v35::invalid;}
-        if(k.size>max_raw || (stride==model_stride&&k.count>model_n) ||
+#ifdef PSP_GE_V47
+        if(raw && stride==model_stride && k.count>model_n){
+            if(k.count<=128 && k.size<=4096)
+                return find<32,4>(model128_,start128,stride,128,k,raw,arena,decode);
+            if(k.count<=256 && k.size<=8192)
+                return find<8,4>(model256_,start256,stride,256,k,raw,arena,decode);
+        }
+        if(raw && stride==skin_stride && k.count>skin_n && k.count<=80 && k.size<=4096)
+            return find<16,4>(skin80_,start80,stride,80,k,raw,arena,decode);
+#endif
+        if(k.size>2048 || (stride==model_stride&&k.count>model_n) ||
            (stride==skin_stride&&k.count>skin_n) || (stride!=model_stride&&stride!=skin_stride)){
             ++stats_.too_large;++stats_.bypasses;return v35::invalid;
         }

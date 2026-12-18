@@ -24,7 +24,11 @@ struct Counters {
 };
 class ResidentGeometry {
     static constexpr std::uint32_t model_stride=36, skin_stride=68;
+#ifdef PSP_GE_V47
+    static constexpr std::uint32_t model_slots=256, skin_slots=64;
+#else
     static constexpr std::uint32_t model_slots=1024, skin_slots=256;
+#endif
     static constexpr std::uint32_t model_start=align_up(transient_bytes,model_stride);
     static constexpr std::uint32_t skin_start=align_up(model_start+model_stride*max_vertices*model_slots,skin_stride);
     static_assert(skin_start+skin_stride*max_vertices*skin_slots <= expanded_bytes,
