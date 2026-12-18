@@ -1,3 +1,6 @@
+#ifdef PSP_GE_V48
+#include "../../runtime/ben10/psp_v48.hpp"
+#endif
 #include <3ds.h>
 #include <citro3d.h>
 #include <3ds/ndsp/ndsp.h>
@@ -465,11 +468,15 @@ private:
         const std::size_t frames=stereo.size()/2u;
         std::size_t cursor=0u;
 #ifdef PSP_GE_V45
-        bool busy_before=false;
+        unsigned busy_before=0;
         for(const auto& b:wave_[channel]) {
             const auto status=b.status;
-            if(status==NDSP_WBUF_QUEUED||status==NDSP_WBUF_PLAYING){busy_before=true;break;}
+            if(status==NDSP_WBUF_QUEUED||status==NDSP_WBUF_PLAYING){++busy_before;}
         }
+#ifdef PSP_GE_V48
+        if(submitted_channel_[channel] && rates_[channel].update(busy_before))
+            ndspChnSetRate(static_cast<int>(channel),rates_[channel].hz());
+#endif
         // This counts restarts, not necessarily underruns (intentional pauses
         // also restart a channel). Correlate with guest speed and PCM delivery.
         if(submitted_channel_[channel] && !busy_before)++audio_restarts_;
@@ -518,6 +525,9 @@ private:
         peak_busy_buffers_=std::max(peak_busy_buffers_,busy);
     }
 
+#ifdef PSP_GE_V48
+    std::array<psp::v48::Rate,kChannelCount> rates_{};
+#endif
     std::array<std::array<ndspWaveBuf,kBufferCount>,kChannelCount> wave_{};
     std::array<std::size_t,kChannelCount> next_slot_{};
     std::array<PcmChunk,kPendingCount> pending_{};
@@ -894,7 +904,9 @@ int main() {
 #endif
 #ifdef PSP_GENERIC_ISO_LAUNCHER
 #ifdef PSP_GENERIC_AOT
-#ifdef PSP_GE_V47
+#ifdef PSP_GE_V48
+    std::printf("V48 | New 3DS | ARM11 AOT\n");
+#elif defined(PSP_GE_V47)
     std::printf("V47 | New 3DS | ARM11 AOT\n");
 #elif defined(PSP_GE_V46)
     std::printf("V46 | New 3DS | ARM11 AOT\n");
@@ -1576,6 +1588,9 @@ int main() {
         write_boot_report("perf-report-policy", perf_report_live ?
             "Live SD logging enabled by flag; use only to diagnose hangs." :
             "Gameplay samples buffered in RAM, flushed on clean exit (START+SELECT).");
+#ifdef PSP_GE_V48
+        psp::v48::Pacer pacer48;
+#endif
         bool legacy_pacing=false;
         if (FILE *flag=std::fopen(PSP_REPORT_ROOT "/frame-pacing-legacy.flag","rb")) {
             std::fclose(flag);
@@ -1701,8 +1716,12 @@ int main() {
             // already late only delays guest logic. CPU scanout still waits.
             if(presentation==ben10::PspPresentationResult::preserved) requires_refresh=false;
 #endif
-            if (legacy_pacing || requires_refresh ||
-                wait_begin-perf_last_callback_end < host_vblank_ticks) {
+#ifdef PSP_GE_V48
+            const bool early=pacer48.early(wait_begin,host_vblank_ticks);
+#else
+            const bool early=wait_begin-perf_last_callback_end < host_vblank_ticks;
+#endif
+            if (legacy_pacing || requires_refresh || early) {
                 gspWaitForVBlank();
                 perf_wait_ticks+=svcGetSystemTick()-wait_begin;
             } else {

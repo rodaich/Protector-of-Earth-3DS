@@ -53,9 +53,14 @@ class ResidentGeometry {
     template<class Decode, std::size_t N>
     std::uint32_t get_impl(std::array<Slot,N>& slots, std::uint32_t start, std::uint32_t stride,
         const Key& key,const std::uint8_t* raw,std::uint8_t* arena,Decode&& decode) {
-        const auto base=(hash(key)&(N/2u-1u))*2u;
+#ifdef PSP_GE_V48
+        constexpr unsigned ways=8;
+#else
+        constexpr unsigned ways=2;
+#endif
+        const auto base=(hash(key)&(N/ways-1u))*ways;
         std::uint32_t victim=invalid;
-        for(std::uint32_t i=base;i<base+2u;++i) {
+        for(std::uint32_t i=base;i<base+ways;++i) {
             auto& s=slots[i];
             if(s.valid && s.key==key && std::memcmp(s.source.data(),raw,key.size)==0) {
                 s.epoch=epoch_;

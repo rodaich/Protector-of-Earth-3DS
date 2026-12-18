@@ -45,9 +45,14 @@ class LargeGeometry {
     template<std::size_t N,std::uint32_t ways,unsigned Raw,class Decode>
     std::uint32_t find(std::array<Entry<Raw>,N>& table,std::uint32_t start,std::uint32_t stride,std::uint32_t capacity,
         const v35::Key& k,const std::uint8_t* raw,std::uint8_t* arena,Decode&& decode) {
-        const auto begin=(hash(k)&(N/ways-1))*ways;
+#ifdef PSP_GE_V48
+        constexpr auto width=ways*2;
+#else
+        constexpr auto width=ways;
+#endif
+        const auto begin=(hash(k)&(N/width-1))*width;
         std::uint32_t victim=v35::invalid;
-        for(std::uint32_t i=begin;i<begin+ways;++i) {
+        for(std::uint32_t i=begin;i<begin+width;++i) {
             auto& e=table[i];
             if(e.valid&&e.key==k&&std::memcmp(e.raw.data(),raw,k.size)==0) {
                 e.epoch=epoch_;++stats_.hits;stats_.bytes_reused+=std::uint64_t(k.count)*stride;
