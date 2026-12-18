@@ -366,6 +366,9 @@ public:
         enqueue_ticks_ += svcGetSystemTick() - started;
     }
 
+#ifdef PSP_GE_V55
+    std::atomic<unsigned> empty55[4]{};
+#endif
     std::uint64_t audio_restarts() const noexcept {return audio_restarts_.load();}
     std::uint64_t cache_flush_failures() const noexcept {return cache_flush_failures_.load();}
     std::uint64_t dropped_frames() const noexcept { return dropped_frames_.load(); }
@@ -476,6 +479,13 @@ private:
 #ifdef PSP_GE_V48
 #ifdef PSP_GE_V53
         const auto now53=svcGetSystemTick();
+#ifdef PSP_GE_V55
+        if(!busy_before && submitted_channel_[channel]){
+            const auto gap=now53-last53_[channel];
+            const unsigned bin=gap<268111856ull/50?0:gap<268111856ull/20?1:gap<=268111856ull/4?2:3;
+            empty55[bin].fetch_add(1,std::memory_order_relaxed);
+        }
+#endif
         if(!busy_before && now53-last53_[channel]>268111856ull/4){
             rates_[channel]={};
             ndspChnSetRate(static_cast<int>(channel),44100.f);
@@ -917,7 +927,9 @@ int main() {
 #endif
 #ifdef PSP_GENERIC_ISO_LAUNCHER
 #ifdef PSP_GENERIC_AOT
-#ifdef PSP_GE_V54
+#ifdef PSP_GE_V55
+    std::printf("V55 | New 3DS | ARM11 AOT\n");
+#elif defined(PSP_GE_V54)
     std::printf("V54 | New 3DS | ARM11 AOT\n");
 #elif defined(PSP_GE_V53)
     std::printf("V53 | New 3DS | ARM11 AOT\n");
@@ -1945,6 +1957,12 @@ int main() {
 #ifdef PSP_GE_V46
 #ifdef PSP_GE_V53
 #ifdef PSP_GE_V54
+#ifdef PSP_GE_V55
+        write_boot_report("v55-audio-empty",("lt20="+std::to_string(audio_output.empty55[0].load())+
+            " from20to50="+std::to_string(audio_output.empty55[1].load())+
+            " from50to250="+std::to_string(audio_output.empty55[2].load())+
+            " over250="+std::to_string(audio_output.empty55[3].load())).c_str());
+#endif
         write_boot_report("v54",("mixed_addresses="+std::to_string(psp::v41::mixed_addresses)).c_str());
 #endif
         write_boot_report("v53",("addresses="+std::to_string(psp::v53::addresses)+" sequential="+std::to_string(psp::v53::draws)).c_str());
