@@ -12,6 +12,9 @@
 #include "psp_ge_hle_renderer.hpp"
 #ifdef PSP_GE_V30
 #include "gpu_renderer.hpp"
+#ifdef PSP_GE_V51
+#include "../../runtime/ben10/psp_queue_v51.hpp"
+#endif
 #include "psp_loose_v30.hpp"
 #endif
 #if defined(PSP_ISO_PLAN_V6) && defined(PSP_GENERIC_AOT)
@@ -904,7 +907,9 @@ int main() {
 #endif
 #ifdef PSP_GENERIC_ISO_LAUNCHER
 #ifdef PSP_GENERIC_AOT
-#ifdef PSP_GE_V50
+#ifdef PSP_GE_V51
+    std::printf("V51 | New 3DS | ARM11 AOT\n");
+#elif defined(PSP_GE_V50)
     std::printf("V50 | New 3DS | ARM11 AOT\n");
 #elif defined(PSP_GE_V49)
     std::printf("V49 | New 3DS | ARM11 AOT\n");
@@ -1141,6 +1146,13 @@ int main() {
         write_boot_report("ndsp-init-complete", audio_ready ? "DSP ready" : "DSP unavailable; continuing silently");
 #if defined(PSP_GE_V39) && defined(PSP_GENERIC_ISO_LAUNCHER)
         bool prefetch_enabled=direct_gpu && BEN10_GE_WORKER_MODE==0;
+#ifdef PSP_GE_V51
+        bool new51=false;
+        bool enable51=direct_gpu && R_SUCCEEDED(APT_CheckNew3DS(&new51)) && new51;
+        if(auto* f=std::fopen(PSP_REPORT_ROOT "/v51-sync.flag","rb")){std::fclose(f);enable51=false;}
+        if(enable51)prefetch_enabled=false;
+        p3p3ds::n3ds::Queue51* queue51=nullptr;
+#endif
         if(FILE* flag=std::fopen(PSP_REPORT_ROOT "/v39-prefetch-reference.flag","rb")){std::fclose(flag);prefetch_enabled=false;}
         const bool prefetch_started=prefetch_enabled && loose39 && loose39->enable_prefetch();
         write_boot_report("v39-prefetch",prefetch_started?"Core 2 immutable read-ahead worker started.":"Direct SD read fallback; no competing GPU worker.");
@@ -1481,6 +1493,14 @@ int main() {
                     write_boot_report("v32-capture","Local texture capture enabled; quit cleanly before copying.");
                 else write_boot_report("v32-capture","Capture unavailable or previous raw file exists; preserve it.");
             }
+#endif
+#if defined(PSP_GE_V51) && defined(PSP_GENERIC_ISO_LAUNCHER)
+            if(enable51){
+                auto q=std::make_unique<p3p3ds::n3ds::Queue51>(std::move(native));
+                queue51=q.get();
+                write_boot_report("v51-start",queue51->active?"core2":"fallback");
+                kernel.ge().set_renderer(std::move(q));
+            }else
 #endif
             kernel.ge().set_renderer(std::move(native));
             runtime.memory().vram_write_observer=[gpu30](std::uint32_t address,std::size_t bytes) {
@@ -1973,6 +1993,9 @@ int main() {
                 " arena_flushes="+std::to_string(s.arena_flushes)+
                 " targets="+std::to_string(s.targets);
             write_boot_report("v30-direct-gpu-summary",details.c_str());
+#if defined(PSP_GE_V51) && defined(PSP_GENERIC_ISO_LAUNCHER)
+            if(queue51)write_boot_report("v51-queue",("queued="+std::to_string(queue51->queued)+" full="+std::to_string(queue51->full)).c_str());
+#endif
 #ifdef PSP_GE_V41
             const auto target_size=gpu30->render_target_size();
             const auto scale_detail=std::string("target_size=")+std::to_string(target_size)+
