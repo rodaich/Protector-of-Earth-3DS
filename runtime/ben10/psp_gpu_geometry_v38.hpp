@@ -28,12 +28,36 @@ class LargeGeometry {
     std::array<Entry<2048>,skin_slots> skin_{};
 #ifdef PSP_GE_V47
     static constexpr auto start128=v35::align_up(skin_start+skin_n*skin_stride*skin_slots,model_stride);
+#ifdef PSP_GE_V52
+    static constexpr auto start256=start128+64*128*model_stride;
+#else
     static constexpr auto start256=start128+32*128*model_stride;
+#endif
+#ifdef PSP_GE_V52
+    static constexpr auto start80=v35::align_up(start256+16*256*model_stride,skin_stride);
+#else
     static constexpr auto start80=v35::align_up(start256+8*256*model_stride,skin_stride);
+#endif
+#ifdef PSP_GE_V52
+    static_assert(start80+32*80*skin_stride<=v35::expanded_bytes);
+#else
     static_assert(start80+16*80*skin_stride<=v35::expanded_bytes);
+#endif
+#ifdef PSP_GE_V52
+    std::array<Entry<4096>,64> model128_{};
+#else
     std::array<Entry<4096>,32> model128_{};
+#endif
+#ifdef PSP_GE_V52
+    std::array<Entry<8192>,16> model256_{};
+#else
     std::array<Entry<8192>,8> model256_{};
+#endif
+#ifdef PSP_GE_V52
+    std::array<Entry<4096>,32> skin80_{};
+#else
     std::array<Entry<4096>,16> skin80_{};
+#endif
 #endif
     std::uint64_t epoch_{};
     std::uint32_t dirty_lo_{v35::invalid},dirty_hi_{};
@@ -81,12 +105,24 @@ public:
 #ifdef PSP_GE_V47
         if(raw && stride==model_stride && k.count>model_n){
             if(k.count<=128 && k.size<=4096)
+#ifdef PSP_GE_V52
+                return find<64,4>(model128_,start128,stride,128,k,raw,arena,decode);
+#else
                 return find<32,4>(model128_,start128,stride,128,k,raw,arena,decode);
+#endif
             if(k.count<=256 && k.size<=8192)
+#ifdef PSP_GE_V52
+                return find<16,4>(model256_,start256,stride,256,k,raw,arena,decode);
+#else
                 return find<8,4>(model256_,start256,stride,256,k,raw,arena,decode);
+#endif
         }
         if(raw && stride==skin_stride && k.count>skin_n && k.count<=80 && k.size<=4096)
+#ifdef PSP_GE_V52
+            return find<32,4>(skin80_,start80,stride,80,k,raw,arena,decode);
+#else
             return find<16,4>(skin80_,start80,stride,80,k,raw,arena,decode);
+#endif
 #endif
         if(k.size>2048 || (stride==model_stride&&k.count>model_n) ||
            (stride==skin_stride&&k.count>skin_n) || (stride!=model_stride&&stride!=skin_stride)){

@@ -12,6 +12,9 @@
 #include "psp_ge_hle_renderer.hpp"
 #ifdef PSP_GE_V30
 #include "gpu_renderer.hpp"
+#ifdef PSP_GE_V52
+#include "psp_v52.hpp"
+#endif
 #include "psp_loose_v30.hpp"
 #endif
 #if defined(PSP_ISO_PLAN_V6) && defined(PSP_GENERIC_AOT)
@@ -904,7 +907,9 @@ int main() {
 #endif
 #ifdef PSP_GENERIC_ISO_LAUNCHER
 #ifdef PSP_GENERIC_AOT
-#ifdef PSP_GE_V50
+#ifdef PSP_GE_V52
+    std::printf("V52 | New 3DS | ARM11 AOT\n");
+#elif defined(PSP_GE_V50)
     std::printf("V50 | New 3DS | ARM11 AOT\n");
 #elif defined(PSP_GE_V49)
     std::printf("V49 | New 3DS | ARM11 AOT\n");
@@ -1140,6 +1145,12 @@ int main() {
         const bool audio_ready = audio_output.initialize();
         write_boot_report("ndsp-init-complete", audio_ready ? "DSP ready" : "DSP unavailable; continuing silently");
 #if defined(PSP_GE_V39) && defined(PSP_GENERIC_ISO_LAUNCHER)
+#ifdef PSP_GE_V52
+        psp::v52::Lifetime lifetime52;
+        bool new52=false;
+        if(direct_gpu && !loose39 && R_SUCCEEDED(APT_CheckNew3DS(&new52)) && new52)
+            psp::v52::split.start();
+#endif
         bool prefetch_enabled=direct_gpu && BEN10_GE_WORKER_MODE==0;
         if(FILE* flag=std::fopen(PSP_REPORT_ROOT "/v39-prefetch-reference.flag","rb")){std::fclose(flag);prefetch_enabled=false;}
         const bool prefetch_started=prefetch_enabled && loose39 && loose39->enable_prefetch();
@@ -1987,6 +1998,10 @@ int main() {
             const auto v44=std::string("fused_vertices=")+std::to_string(gpu30->v44_fused_vertices())+
                 " effects="+std::to_string(gpu30->v44_effects())+" effect_draws_skipped="+std::to_string(gpu30->v44_effect_draws());
             write_boot_report("v44-performance",v44.c_str());
+#ifdef PSP_GE_V52
+            auto& split52=psp::v52::split;
+            write_boot_report("v52",("jobs="+std::to_string(split52.jobs)+" vertices="+std::to_string(split52.vertices)+" slow="+std::to_string(split52.slow)).c_str());
+#endif
 #endif
 #endif
 #endif

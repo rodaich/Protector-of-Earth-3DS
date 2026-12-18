@@ -9,7 +9,11 @@
 namespace psp::v35 {
 constexpr std::uint32_t invalid = ~0u;
 constexpr std::uint32_t expanded_bytes = (1792u << 10) - 128u;
+#ifdef PSP_GE_V52
+constexpr std::uint32_t transient_bytes = 960u << 10;
+#else
 constexpr std::uint32_t transient_bytes = 1280u << 10;
+#endif
 constexpr std::uint32_t max_vertices = 8;
 constexpr std::uint32_t max_raw = 512;
 constexpr std::uint32_t align_up(std::uint32_t n, std::uint32_t a) { return (n+a-1u)/a*a; }
