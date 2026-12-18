@@ -12,7 +12,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          sparse-checkout: tools
+          sparse-checkout: |
+            tools
+            platform/3ds-ben10
       - uses: actions/download-artifact@v4
         with:
           run-id: 50409242051
@@ -54,6 +56,14 @@ jobs:
           cp bin\psp_recomp.exe D:\PSP55\src
           cp bin\PSPRecompBuilder.exe D:\PSP55
           [IO.File]::WriteAllText('D:\PSP55\src\tools\build_new3ds_windows.sh', (Get-Content tools\portable.sh -Raw).Replace("`r",""))
+          $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:FastBuilder.exe tools\windows-builder\Program.cs
+          if($LASTEXITCODE){exit 1}
+          $p=Start-Process .\FastBuilder.exe -ArgumentList '--check-output-ui' -Wait -PassThru
+          if($p.ExitCode){throw 'UI failed'}
+          cp tools/build_psp_aot.py D:\PSP55\src\tools
+          cp tools/psp_build_identity.py D:\PSP55\src\tools
+          cp platform/3ds-ben10/CMakeLists.txt D:\PSP55\src\platform\3ds-ben10
           cd D:\PSP55
           python -m pip install pycdlib
           python src/tests/make_generic_aot_fixture.py BOOT.BIN
@@ -69,3 +79,21 @@ jobs:
           $file=Get-Content Saida\receipt.txt
           Get-FileHash -LiteralPath $file
           if([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($file),0,4) -ne '3DSX'){throw 'invalid'}
+
+          & .\sdk\usr\bin\bash.exe --noprofile --norc -c 'cd "$(cygpath -u "$1")"; shift; bash -x tools/build_new3ds_windows.sh "$@"' -- 'D:\PSP55\src' 'D:\PSP55\sdk\opt\devkitpro' 'D:\PSP55\Demo PSP.iso' --quick-build --jobs 4 --iso-cache --iso-cache-mib 4 --aot-opt speed --gpu-first-v5 --offline-plan-v6 --raster-v7 --revision 55 --v42-fast --v44-effects --build-mode auto --out 'D:\PSP55\Saida' --result-file 'D:\PSP55\Saida\receipt.txt'
+          if($LASTEXITCODE){exit 1}
+          $file=Get-Content Saida\receipt.txt
+          Get-FileHash -LiteralPath $file
+          if([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($file),0,4) -ne '3DSX'){throw 'invalid'}
+
+          & .\sdk\usr\bin\bash.exe --noprofile --norc -c 'cd "$(cygpath -u "$1")"; shift; bash -x tools/build_new3ds_windows.sh "$@"' -- 'D:\PSP55\src' 'D:\PSP55\sdk\opt\devkitpro' 'D:\PSP55\Demo PSP.iso' --quick-build --jobs 4 --iso-cache --iso-cache-mib 4 --aot-opt speed --gpu-first-v5 --offline-plan-v6 --raster-v7 --revision 55 --v42-fast --v44-effects --build-mode auto --out 'D:\PSP55\Saida' --result-file 'D:\PSP55\Saida\receipt.txt'
+          if($LASTEXITCODE){exit 1}
+          $file=Get-Content Saida\receipt.txt
+          Get-FileHash -LiteralPath $file
+          if([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($file),0,4) -ne '3DSX'){throw 'invalid'}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fastgui
+          path: FastBuilder.exe

@@ -5,6 +5,7 @@ Requires Python 3.10+, CMake, host C++ compiler, 7-Zip, devkitPro 3ds-dev.
 No commercial executable, translated code, ISO or assets are shipped.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -69,6 +70,7 @@ def main():
     parser.add_argument("--out", type=Path, default=Path("build/psp-aot-local"))
     parser.add_argument("--devkitpro", default=os.environ.get("DEVKITPRO"))
     parser.add_argument("--7z", dest="sevenzip", default=shutil.which("7z") or shutil.which("7zz"))
+    parser.add_argument("--quick-build", action="store_true")
     parser.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1))
     parser.add_argument("--software-ge", action="store_true", help="Use EDRAM scanout instead of experimental PICA200 front-end")
     parser.add_argument("--raster-v7", action="store_true", help="Conservative ARM11 row clipping and opaque sprite spans")
@@ -157,48 +159,72 @@ def main():
     production_options = codegen_options(args.revision, args.keep_transfer_records)
     # Generator identity is the executable, not the entire runtime commit.
     aot_key={"boot":digest,"generator":file_hash(recompiler),"base":BASE,"unit":16384,"options":production_options}
-    t=time.monotonic()
-    reused=generate_cached(generated,aot_key,lambda stage: run(recompiler,elf,"--auto",stage,BASE,"16384",*production_options),args.build_mode=="clean")
-    print(f"AOT cache: {'HIT' if reused else 'MISS'} ({time.monotonic()-t:.1f}s)",flush=True)
-    for required in ("generated_registry.cpp", "generated_units.hpp"):
-        if not (generated / required).is_file():
-            raise ValueError("PSPRecomp did not emit " + required)
-    units = sorted(generated.glob("generated_unit_*.cpp"))
-    if not units:
-        raise ValueError("PSPRecomp emitted zero translation units")
-    codegen_audit = audit_generated(generated, bool(production_options)) if args.revision >= 37 else None
-    if codegen_audit is not None:
-        (work / "aot-codegen-summary.json").write_text(json.dumps(codegen_audit,indent=2)+"\n",encoding="utf-8")
-        print("AOT production codegen:",codegen_audit,flush=True)
-    hot_units = []
-    if args.revision >= 24:
-        profile_path=iso.with_name("hot-pc-profile.txt")
-        if args.revision >= 25:
-            from psp_aot_profile import read_profile
-            timed_profile=iso.with_name("hot-pc-time-profile.txt")
-            if args.revision >= 41 and read_profile(timed_profile,digest):
-                profile_path=timed_profile
-            if not read_profile(profile_path,digest):
-                v35_profile=ROOT / "profiles" / (digest + ".v35.txt")
-                profile_path=v35_profile if args.revision >= 35 and read_profile(v35_profile,digest) else ROOT / "profiles" / (digest + ".txt")
-        hot_units = prepare_hot_units(generated, profile_path, digest, use_spans=args.revision >= 25)
-        print(f"Sampled-PC AOT profile: {len(hot_units)} hot units; source={profile_path.name} (no match = baseline)", flush=True)
     loose = args.revision >= 30 and not args.resource_pack
     resource = work / ("resources" if loose else "resources.pak") if args.revision >= 8 else None
-    if resource:
-        raw_trace = trace_candidates(iso.with_name("iso-read-trace.txt"), iso.stat().st_size, digest) if args.revision >= 24 else None
-        resource_key={"iso":iso_digest,"schema":file_hash(ROOT/"tools/psp_resource_pack.py"),"loose":loose,"optimize":args.revision>=18,"deduplicate":args.revision>=19,"trace":sorted((raw_trace or {}).items()) if not loose else []}
-        # JSON round-trip normalizes tuple lists for cache equality.
-        resource_key=json.loads(json.dumps(resource_key))
-        t=time.monotonic()
-        resource_hit=args.build_mode!="clean" and resources_valid(work,resource,resource_key,loose)
-        if not resource_hit:
-            if args.build_mode=="3dsx-only": raise ValueError("No compatible verified resources. Select automatic/full build once.")
-            (work/"resources-cache.json").unlink(missing_ok=True)
-            print("Packing local resources:", build_pack(iso, resource, optimize=args.revision >= 18, deduplicate=args.revision >= 19, hot_blocks=raw_trace, loose=loose), flush=True)
-            record_resources(work,resource,resource_key,loose)
-        print(f"Resources cache: {'HIT' if resource_hit else 'MISS'} ({time.monotonic()-t:.1f}s)",flush=True)
+    def prepare_resources():
+        if resource:
+            raw_trace = trace_candidates(iso.with_name("iso-read-trace.txt"), iso.stat().st_size, digest) if args.revision >= 24 else None
+            resource_key={"iso":iso_digest,"schema":file_hash(ROOT/"tools/psp_resource_pack.py"),"loose":loose,"optimize":args.revision>=18,"deduplicate":args.revision>=19,"trace":sorted((raw_trace or {}).items()) if not loose else []}
+            # JSON round-trip normalizes tuple lists for cache equality.
+            resource_key=json.loads(json.dumps(resource_key))
+            t=time.monotonic()
+            resource_hit=args.build_mode!="clean" and resources_valid(work,resource,resource_key,loose)
+            if not resource_hit:
+                if args.build_mode=="3dsx-only": raise ValueError("No compatible verified resources. Select automatic/full build once.")
+                (work/"resources-cache.json").unlink(missing_ok=True)
+                print("Packing local resources:", build_pack(iso, resource, optimize=args.revision >= 18, deduplicate=args.revision >= 19, hot_blocks=raw_trace, loose=loose), flush=True)
+                record_resources(work,resource,resource_key,loose)
+            print(f"Resources cache: {'HIT' if resource_hit else 'MISS'} ({time.monotonic()-t:.1f}s)",flush=True)
 
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending=pool.submit(prepare_resources) if args.jobs>1 else None
+        if pending is None: prepare_resources()
+        t=time.monotonic()
+        reused=generate_cached(generated,aot_key,lambda stage: run(recompiler,elf,"--auto",stage,BASE,"16384",*production_options),args.build_mode=="clean")
+        print(f"AOT cache: {'HIT' if reused else 'MISS'} ({time.monotonic()-t:.1f}s)",flush=True)
+        for required in ("generated_registry.cpp", "generated_units.hpp"):
+            if not (generated / required).is_file():
+                raise ValueError("PSPRecomp did not emit " + required)
+        units = sorted(generated.glob("generated_unit_*.cpp"))
+        if not units:
+            raise ValueError("PSPRecomp emitted zero translation units")
+        audit_path=work/"verified-audit-v1.json"
+        audit_key=[file_hash(work/"aot-cache.json"),file_hash(ROOT/"tools/psp_codegen_mode.py")]
+        saved=read_marker(audit_path) if reused else {}
+        codegen_audit=None
+        if args.revision>=37:
+            if saved.get("key")==audit_key and saved.get("result"):
+                codegen_audit=saved["result"]
+                print("AOT audit cache HIT",flush=True)
+            else:
+                codegen_audit=audit_generated(generated,bool(production_options))
+                marker(audit_path,dict(key=audit_key,result=codegen_audit))
+        if codegen_audit is not None:
+            (work / "aot-codegen-summary.json").write_text(json.dumps(codegen_audit,indent=2)+"\n",encoding="utf-8")
+            print("AOT production codegen:",codegen_audit,flush=True)
+        hot_units = []
+        if args.revision >= 24:
+            profile_path=iso.with_name("hot-pc-profile.txt")
+            if args.revision >= 25:
+                from psp_aot_profile import read_profile
+                timed_profile=iso.with_name("hot-pc-time-profile.txt")
+                if args.revision >= 41 and read_profile(timed_profile,digest):
+                    profile_path=timed_profile
+                if not read_profile(profile_path,digest):
+                    v35_profile=ROOT / "profiles" / (digest + ".v35.txt")
+                    profile_path=v35_profile if args.revision >= 35 and read_profile(v35_profile,digest) else ROOT / "profiles" / (digest + ".txt")
+            hot_cache=work/"verified-hot-v1.json"
+            hot_key=[audit_key,file_hash(profile_path) if profile_path.is_file() else None,file_hash(ROOT/"tools/psp_aot_profile.py"),args.revision]
+            hot_file=generated/"generated_aot_hot.cmake"
+            previous=read_marker(hot_cache) if reused else {}
+            if previous.get("key")==hot_key and hot_file.is_file() and file_hash(hot_file)==previous.get("sha"):
+                hot_units=previous["units"]
+                print("Hot profile cache HIT",flush=True)
+            else:
+                hot_units=prepare_hot_units(generated,profile_path,digest,use_spans=args.revision>=25)
+                marker(hot_cache,dict(key=hot_key,sha=file_hash(hot_file),units=hot_units))
+            print(f"Sampled-PC AOT profile: {len(hot_units)} hot units; source={profile_path.name} (no match = baseline)", flush=True)
+        if pending is not None: pending.result()
     native_textures = None
     if args.revision >= 32:
         from psp_native_textures import build_native_pack
@@ -278,6 +304,7 @@ def main():
         else:
             run("cmake", *args)
     build_variant = profile + "-mib" + str(args.iso_cache_mib if args.iso_cache else 0) + "-" + args.aot_opt
+    if args.quick_build: build_variant+="-quick1"
     if arm_cmake:
         # Windows-native GNU binutils can fail on long absolute object paths.
         # Keep the ARM build tree short, independent of the long ISO hash path.
@@ -351,6 +378,8 @@ def main():
         "-DBEN10_AOT_DIR=" + str(generated), "-DBEN10_EXPECTED_BOOT_SHA256=" + digest,
         "-DBEN10_LOAD_BASE=" + BASE,
         "-DPSP_FFMPEG_PREFIX=" + (str(args.ffmpeg_prefix.resolve(strict=True)) if args.ffmpeg_prefix else ""))
+    if args.quick_build:
+        configure_args+=("-DPSP_QUICK_BUILD=ON","-DPSP_NATIVE_LTO_V16=OFF","-DBEN10_AOT_OPT=-O1 -fno-gcse -fno-schedule-insns -fno-schedule-insns2")
     config_marker=arm/"pspr-config.json"
     configure_key=[str(x) for x in configure_args]
     if (arm/"CMakeCache.txt").is_file() and read_marker(config_marker).get("args")==configure_key:
@@ -365,9 +394,10 @@ def main():
     if not executable.is_file() or not executable.stat().st_size:
         raise ValueError("No valid 3DSX produced")
     variant="turbo" if args.v44_effects else "fast" if args.v42_fast else ("software" if args.software_ge else ("epochs" if args.v41_epochs else ("degenerate" if args.v41_drop_degenerate else "normal")))
+    if args.quick_build: variant+="-quick"
     output = work / (output_name(title,version,variant,commit) if args.result_file or args.revision>=42 else ("psp-aot-" + profile + ".3dsx"))
     shutil.copy2(executable, output)
-    manifest = {"game_title":title,"build_version":version,"source_commit":commit,"v42_fast":args.v42_fast,"v44_effects":args.v44_effects,"boot_path": name, "boot_sha256": digest, "load_base": BASE,
+    manifest = {"quick_build":args.quick_build,"game_title":title,"build_version":version,"source_commit":commit,"v42_fast":args.v42_fast,"v44_effects":args.v44_effects,"boot_path": name, "boot_sha256": digest, "load_base": BASE,
                 "aot_translation_units": len(units), "aot_codegen": codegen_audit, "graphics": "software" if args.software_ge else "PICA200",
                 "ge_worker_requested": args.ge_worker, "iso_cache": args.iso_cache,
                 "iso_cache_mib": args.iso_cache_mib if args.iso_cache else 0,

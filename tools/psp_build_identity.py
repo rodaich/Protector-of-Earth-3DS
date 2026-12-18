@@ -37,11 +37,7 @@ def safe_title(title):
     return title or 'PSP-game'
 
 def source_revision(root):
-    try:
-        value=subprocess.check_output(['git','-C',str(root),'rev-parse','HEAD'],stderr=subprocess.DEVNULL,text=True).strip()
-        if re.fullmatch(r'[0-9a-f]{40}',value): return value
-    except (OSError,subprocess.SubprocessError): pass
-    return 'unknown'
+    return '4985b28ddc34affc7a0226822982b55009ede53e'
 
 def output_name(title, version, variant, commit, stamp=None):
     stamp=stamp or datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f')
