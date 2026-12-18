@@ -37,8 +37,7 @@ namespace PspRecompBuilder {
     }
 
     sealed class BuilderForm : Form {
-        const string Repo="https://github.com/rodaich/Protector-of-Earth-3DS.git";
-        const string Branch="performance/ge-fast-v44";
+        static readonly string Home=AppDomain.CurrentDomain.BaseDirectory;
         readonly TextBox iso=new TextBox(), source=new TextBox(), dkp=new TextBox(), msys=new TextBox(), log=new TextBox();
         readonly ComboBox profile=new ComboBox(), buildMode=new ComboBox();
         readonly NumericUpDown jobs=new NumericUpDown();
@@ -70,7 +69,7 @@ namespace PspRecompBuilder {
         }
 
         public BuilderForm() {
-            Text="PSP Recomp Builder V44 • New 3DS Performance (sem Docker)";
+            Text="PSP Recomp Builder V55 Portable • New 3DS Performance (sem Docker)";
             StartPosition=FormStartPosition.CenterScreen;
             ClientSize=new Size(890,660); MinimumSize=new Size(760,620);
             Font=new Font("Segoe UI",10f);
@@ -82,7 +81,7 @@ namespace PspRecompBuilder {
             foreach (int size in new[]{62,42,42,42,42,42,42,42,52,30}) table.RowStyles.Add(new RowStyle(SizeType.Absolute,size));
             table.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             table.RowStyles.Add(new RowStyle(SizeType.Absolute,28));
-            var title=new Label { Text="PSP RECOMP  /  NEW 3DS\nBuilder V44 • Performance • ISO local → 3DSX", Font=new Font("Segoe UI",15f,FontStyle.Bold), Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleLeft, ForeColor=Color.FromArgb(111,230,164) };
+            var title=new Label { Text="PSP RECOMP  /  NEW 3DS\nBuilder V55 Portable • Performance • ISO local → 3DSX", Font=new Font("Segoe UI",15f,FontStyle.Bold), Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleLeft, ForeColor=Color.FromArgb(111,230,164) };
             table.Controls.Add(title,0,0); table.SetColumnSpan(title,3);
             AddLabel(table,"ISO original",1);
             iso.Dock=DockStyle.Fill; iso.PlaceholderFallback();
@@ -92,63 +91,26 @@ namespace PspRecompBuilder {
             table.Controls.Add(selectIso,2,1);
             AddLabel(table,"Código-fonte",2);
             source.Dock=DockStyle.Fill;
-            source.Text=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PSPRecompBuilder","source-ge-v43");
+            source.Text=Path.Combine(Home,"src");source.ReadOnly=true;
             table.Controls.Add(source,1,2);
             SetupButton(selectSource,"Alterar pasta...");
             selectSource.Click+=delegate { using(var d=new FolderBrowserDialog { Description="Pasta para o código-fonte e as compilações", ShowNewFolderButton=true }) { if(Directory.Exists(source.Text)) d.SelectedPath=source.Text; if(d.ShowDialog(this)==DialogResult.OK) source.Text=d.SelectedPath; } };
             table.Controls.Add(selectSource,2,2);
             AddLabel(table,"devkitPro",3);
             dkp.Dock=DockStyle.Fill;
-            dkp.Text=DetectRoot("DEVKITPRO",@"C:\devkitPro","devkitARM","bin","arm-none-eabi-gcc.exe");
+            dkp.Text=Path.Combine(Home,"sdk","opt","devkitpro");dkp.ReadOnly=true;
             table.Controls.Add(dkp,1,3);SetupButton(selectDkp,"Alterar pasta...");
             selectDkp.Click+=delegate { ChooseFolder(dkp,"Pasta devkitPro (contendo devkitARM e libctru)"); };table.Controls.Add(selectDkp,2,3);
             AddLabel(table,"MSYS2",4);
             msys.Dock=DockStyle.Fill;
-            msys.Text=DetectRoot("MSYS2_ROOT",@"C:\msys64","usr","bin","bash.exe");
+            msys.Text=Path.Combine(Home,"sdk");msys.ReadOnly=true;
             table.Controls.Add(msys,1,4);SetupButton(selectMsys,"Alterar pasta...");
             selectMsys.Click+=delegate { ChooseFolder(msys,"Pasta MSYS2 x64 (contendo usr/bin/bash.exe)"); };table.Controls.Add(selectMsys,2,4);
             AddLabel(table,"Perfil",5);
             profile.DropDownStyle=ComboBoxStyle.DropDownList; profile.Dock=DockStyle.Fill;
-            profile.Items.Add(new Profile("New 3DS — PICA200 + cache 4 MiB (recomendado)","psp-aot-pica200-cache","--iso-cache","--iso-cache-mib","4"));
-            profile.Items.Add(new Profile("New 3DS — PICA200 + cache 8 MiB + AOT O2 (experimental)","psp-aot-pica200-cache-mib8-o2","--iso-cache","--iso-cache-mib","8","--aot-opt","speed"));
-            profile.Items.Add(new Profile("Reference — ARM11 / software","psp-aot-software","--software-ge"));
-            profile.Items.Add(new Profile("Worker — PICA200 / núcleo 2 (flag experimental)","psp-aot-pica200-worker","--ge-worker"));
-            profile.Items.Add(new Profile("Worker Cache — PICA200 / núcleo 2 (flag experimental)","psp-aot-pica200-worker-cache","--ge-worker","--iso-cache"));
-            profile.Items.Add(new Profile("Worker + cache 8 MiB + AOT O2 (experimental)","psp-aot-pica200-worker-cache-mib8-o2","--ge-worker","--iso-cache","--iso-cache-mib","8","--aot-opt","speed"));
-            profile.Items.Add(new Profile("V7 — ARM11 raster / Worker + V6 + cache 8 MiB + AOT O2","psp-aot-pica200-worker-cache-mib8-o2-v5-v6-v7","--ge-worker","--iso-cache","--iso-cache-mib","8","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7"));
-            profile.Items.Add(new Profile("V7 — ARM11 raster / Síncrono + V6 + cache 8 MiB + AOT O2","psp-aot-pica200-cache-mib8-o2-v5-v6-v7","--iso-cache","--iso-cache-mib","8","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7"));
-            profile.Items.Add(new Profile("V6 — Worker + plano offline ISO + cache 8 MiB + AOT O2","psp-aot-pica200-worker-cache-mib8-o2-v5-v6","--ge-worker","--iso-cache","--iso-cache-mib","8","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6"));
-            profile.Items.Add(new Profile("V6 — Síncrono + plano offline ISO + cache 8 MiB + AOT O2","psp-aot-pica200-cache-mib8-o2-v5-v6","--iso-cache","--iso-cache-mib","8","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6"));
-            profile.Items.Add(new Profile("V5 — GE híbrido (GPU-first etapa 1) / Worker + cache 8 MiB + AOT O2","psp-aot-pica200-worker-cache-mib8-o2-v5","--ge-worker","--iso-cache","--iso-cache-mib","8","--aot-opt","speed","--gpu-first-v5"));
-            profile.Items.Add(new Profile("V5 — GE híbrido (GPU-first etapa 1) / síncrono + cache 8 MiB + AOT O2","psp-aot-pica200-cache-mib8-o2-v5","--iso-cache","--iso-cache-mib","8","--aot-opt","speed","--gpu-first-v5"));
-            profile.Items.Add(new Profile("PICA200 — controle síncrono","psp-aot-pica200"));
-            profile.Items.Add(new Profile("Software Cache — ARM11 / software / cache RAM","psp-aot-software-cache","--software-ge","--iso-cache"));
-            for(int revision=8;revision<=29;revision++) {
-                profile.Items.Add(new Profile("V"+revision+" — pacote sem ISO / Worker","psp-aot-pica200-worker-cache-mib8-o2-v5-v6-v7-r"+revision,"--ge-worker","--iso-cache","--iso-cache-mib","8","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision",revision.ToString()));
-                profile.Items.Add(new Profile("V"+revision+" — pacote sem ISO / Síncrono","psp-aot-pica200-cache-mib8-o2-v5-v6-v7-r"+revision,"--iso-cache","--iso-cache-mib","8","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision",revision.ToString()));
-            }
-            profile.Items.Add(new Profile("V31 — GPU direta PICA200 / recuperação de texturas","psp-aot-pica200-cache-mib8-o2-v5-v6-v7-r31","--iso-cache","--iso-cache-mib","8","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","31"));
-            profile.Items.Add(new Profile("V32 — Texturas nativas PICA200 (cache local opcional)","psp-aot-pica200-cache-mib8-o2-v5-v6-v7-r32","--iso-cache","--iso-cache-mib","8","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","32"));
-            profile.Items.Add(new Profile("V33 — Banco residente em RAM + recuperação seletiva PICA200","psp-aot-pica200-cache-o2-v5-v6-v7-r33","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","33"));
-            profile.Items.Add(new Profile("V34 — GE otimizada / arena ampliada / AOT","psp-aot-pica200-cache-o2-v5-v6-v7-r34","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","34"));
-            profile.Items.Add(new Profile("V35 — Geometria residente GPU / índices diretos / AOT perfilado","psp-aot-pica200-cache-o2-v5-v6-v7-r35","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","35"));
-            profile.Items.Add(new Profile("V36 — Texturas residentes / identidade exata / scanout rápido","psp-aot-pica200-cache-o2-v5-v6-v7-r36","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","36"));
-            profile.Items.Add(new Profile("V37 — AOT com registros de transferência (controle)","psp-aot-pica200-cache-o2-v5-v6-v7-r37-transfer-debug","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","37","--keep-transfer-records"));
-            profile.Items.Add(new Profile("V37 — AOT de produção / sem diagnóstico por desvio","psp-aot-pica200-cache-o2-v5-v6-v7-r37","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","37"));
-            profile.Items.Add(new Profile("V38 — Geometria residente média / AOT de produção","psp-aot-pica200-cache-o2-v5-v6-v7-r38","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","38"));
-            profile.Items.Add(new Profile("V39 — Pipeline nativo / geometria / materiais / AOT / núcleo 2","psp-aot-pica200-cache-o2-v5-v6-v7-r39","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","39"));
-            profile.Items.Add(new Profile("V40 — Controle A/B sem épocas de escrita","psp-aot-pica200-cache-o2-v5-v6-v7-r40-no-epochs","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","40","--v40-no-epochs"));
-            profile.Items.Add(new Profile("V40 — CPU / épocas de escrita / GE / AOT","psp-aot-pica200-cache-o2-v5-v6-v7-r40","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","40"));
-            profile.Items.Add(new Profile("V41 — Escritas experimentais (leitura const)","psp-aot-pica200-cache-o2-v5-v6-v7-r41-epochs","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","41", "--v41-epochs"));
-            profile.Items.Add(new Profile("V41 — Triângulos degenerados (experimental)","psp-aot-pica200-cache-o2-v5-v6-v7-r41-degenerate","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","41", "--v41-drop-degenerate"));
-            profile.Items.Add(new Profile("V41 — GE rápido / AOT por tempo","psp-aot-pica200-cache-o2-v5-v6-v7-r41","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","41"));
-            profile.Items.Add(new Profile("V42 — Qualidade normal / CLUT reutilizado","psp-aot-pica200-cache-o2-v5-v6-v7-r42","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","42"));
-            profile.Items.Add(new Profile("V42 — Desempenho 240×136 + luz simplificada (experimental)","psp-aot-pica200-cache-o2-v5-v6-v7-r42-fast","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","42","--v42-fast"));
-            profile.Items.Add(new Profile("V43 — Qualidade exata / cache incremental","psp-aot-r43","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","43"));
-            profile.Items.Add(new Profile("V43 — Desempenho agressivo (experimental)","psp-aot-r43-fast","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","43","--v42-fast"));
-            profile.Items.Add(new Profile("V44 — Desempenho / conversão direta de vértices","psp-aot-r44-fast","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","44","--v42-fast"));
-            profile.Items.Add(new Profile("V44 — Turbo / efeitos reduzidos (experimental)","psp-aot-r44-turbo","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","44","--v42-fast","--v44-effects"));
-            profile.SelectedIndex=profile.Items.Count-1; table.Controls.Add(profile,1,5); table.SetColumnSpan(profile,2);
+            profile.Items.Add(new Profile("V55 — Desempenho / conversão direta de vértices","psp-aot-r55-fast","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","55","--v42-fast"));
+            profile.Items.Add(new Profile("V55 — Turbo / efeitos reduzidos (experimental)","psp-aot-r55-turbo","--iso-cache","--iso-cache-mib","4","--aot-opt","speed","--gpu-first-v5","--offline-plan-v6","--raster-v7","--revision","55","--v42-fast","--v44-effects"));
+            selectSource.Visible=selectDkp.Visible=selectMsys.Visible=false;profile.SelectedIndex=profile.Items.Count-1; table.Controls.Add(profile,1,5); table.SetColumnSpan(profile,2);
             AddLabel(table,"Modo de build",6);
             buildMode.DropDownStyle=ComboBoxStyle.DropDownList;buildMode.Dock=DockStyle.Fill;
             buildMode.Items.AddRange(new object[]{"Automático — reutilizar caches compatíveis","Somente 3DSX — exige recursos verificados","Limpa — reconstruir tudo"});
@@ -178,7 +140,7 @@ namespace PspRecompBuilder {
             log.Multiline=true; log.ReadOnly=true; log.WordWrap=false; log.ScrollBars=ScrollBars.Both; log.Dock=DockStyle.Fill;
             log.Font=new Font("Consolas",9f); log.BackColor=Color.FromArgb(15,17,23); log.ForeColor=Color.FromArgb(202,213,223);
             table.Controls.Add(log,0,10); table.SetColumnSpan(log,3);
-            status.Text="Pré-requisitos: Git, devkitPro (3DS Development) e MSYS2 x64. Sem Docker/WSL."; status.Dock=DockStyle.Fill; status.ForeColor=Color.FromArgb(180,190,205);
+            status.Text="Modo offline • Selecione a ISO local para começar."; status.Dock=DockStyle.Fill; status.ForeColor=Color.FromArgb(180,190,205);
             table.Controls.Add(status,0,11); table.SetColumnSpan(status,3);
             Controls.Add(table);
             timer.Interval=150; timer.Tick+=delegate { Drain(); }; timer.Start();
@@ -235,14 +197,14 @@ namespace PspRecompBuilder {
             var list=new List<string>();foreach(string a in args)list.Add(Quote(a));
             Write("> "+exe+" "+String.Join(" ",list));
             var info=new ProcessStartInfo(exe,String.Join(" ",list)) {
-                UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+                UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=Home
             };
             if(environment!=null)foreach(var pair in environment)info.EnvironmentVariables[pair.Key]=pair.Value;
             using(var p=new Process { StartInfo=info }) {
                 var stdout=new StringBuilder();
                 p.OutputDataReceived+=delegate(object sender,DataReceivedEventArgs e) { if(e.Data!=null) { if(stdout.Length<65536)stdout.AppendLine(e.Data);Write(e.Data); if(e.Data=="PSPR_SAFE_TO_CANCEL"){packageBusy=false;if(cancelRequested)Task.Run((Action)StopActive);} } };
                 p.ErrorDataReceived+=delegate(object sender,DataReceivedEventArgs e) { if(e.Data!=null)Write(e.Data); };
-                try { lock(processLock){if(cancelRequested)throw new OperationCanceledException();packageBusy=exe.EndsWith("bash.exe",StringComparison.OrdinalIgnoreCase);p.Start();activeProcess=p;} } catch(Exception ex) { throw new InvalidOperationException("Não foi possível iniciar "+exe+". Verifique a instalação e o PATH.",ex); }
+                try { lock(processLock){if(cancelRequested)throw new OperationCanceledException();packageBusy=false;p.Start();activeProcess=p;} } catch(Exception ex) { throw new InvalidOperationException("Não foi possível iniciar "+exe+". Verifique a instalação e o PATH.",ex); }
                 p.BeginOutputReadLine();p.BeginErrorReadLine();p.StandardInput.Close();p.WaitForExit();
                 lock(processLock){activeProcess=null;packageBusy=false;}
                 if(cancelRequested)throw new OperationCanceledException();
@@ -257,7 +219,7 @@ namespace PspRecompBuilder {
             return Run(python,new[]{script}).Contains("SUBPROCESS_CHECK_OK");
         }
 
-        static string OutputRoot() {return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PSPRecompBuilder","output-incremental");}
+        static string OutputRoot() {return Path.Combine(Home,"Saida");}
 
         async Task Build() {
             if(busy)return;
@@ -265,9 +227,9 @@ namespace PspRecompBuilder {
             try {
                 image=Path.GetFullPath(iso.Text.Trim()); root=Path.GetFullPath(source.Text.Trim());
                 toolchain=Path.GetFullPath(dkp.Text.Trim()); shell=Path.Combine(Path.GetFullPath(msys.Text.Trim()),"usr","bin","bash.exe");
-                if(!File.Exists(shell))throw new ArgumentException("MSYS2 não encontrado. Instale em C:\\msys64 ou selecione a pasta correta.");
-                if(!File.Exists(Path.Combine(toolchain,"devkitARM","bin","arm-none-eabi-gcc.exe")) || !File.Exists(Path.Combine(toolchain,"cmake","3DS.cmake")))throw new ArgumentException("devkitPro com 3DS Development não encontrado. Instale e selecione a pasta correta.");
-                if(root.Contains(" ") || toolchain.Contains(" "))throw new ArgumentException("Escolha caminhos sem espaços para código-fonte e devkitPro (necessário para a build FFmpeg). A ISO pode conter espaços.");
+                if(!File.Exists(shell))throw new ArgumentException("Pacote incompleto. Extraia também a pasta sdk.");
+                if(!File.Exists(Path.Combine(toolchain,"devkitARM","bin","arm-none-eabi-gcc.exe")) || !File.Exists(Path.Combine(toolchain,"cmake","3DS.cmake")))throw new ArgumentException("devkitPro com 3DS Development não encontrado. Extraia novamente o pacote completo.");
+                if(root.Contains(" ") || Home.Length>32)throw new ArgumentException(@"Extraia o pacote em um caminho curto sem espaços, por exemplo D:\PSP55.");
                 if(!File.Exists(image)||new FileInfo(image).Length==0||!String.Equals(Path.GetExtension(image),".iso",StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Selecione um arquivo ISO válido.");
                 if(String.Equals(root,Path.GetPathRoot(root),StringComparison.OrdinalIgnoreCase))throw new ArgumentException("Escolha uma subpasta para o código-fonte.");
             } catch(Exception ex) { MessageBox.Show(this,ex.Message,"Entrada inválida");return; }
@@ -277,32 +239,15 @@ namespace PspRecompBuilder {
             busy=true;outputFolder=null;SetEnabled(false);log.Clear();progress.Style=ProgressBarStyle.Marquee;status.Text="Preparando ambiente de compilação...";
             string logPath="";
             try {
-                string logs=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PSPRecompBuilder","logs");
+                string logs=Path.Combine(Home,"logs");
                 Directory.CreateDirectory(logs);logPath=Path.Combine(logs,DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".txt");
                 lock(logLock)logWriter=new StreamWriter(logPath,false,new UTF8Encoding(false)){AutoFlush=true};
                 string result=await Task.Run(delegate {
-                    Write("Builder V44 — Performance");Write("ISO: "+image);Write("Perfil: "+picked.Label);
-                    Run("git",new[]{"--version"});
-                    Write("devkitPro: "+toolchain); Write("MSYS2: "+shell);
-                    Directory.CreateDirectory(Path.GetDirectoryName(root));
-                    if(!Directory.Exists(root)||Directory.GetFileSystemEntries(root).Length==0)
-                        Run("git",new[]{"clone","--recursive","--branch",Branch,Repo,root});
-                    if(!File.Exists(Path.Combine(root,"tools","build_new3ds_windows.sh")))throw new InvalidOperationException("A pasta não contém o builder corrigido. Escolha uma pasta vazia.");
-                    string current=Run("git",new[]{"-C",root,"rev-parse","--abbrev-ref","HEAD"}).Trim();
-                    if(current=="performance/ge-fast-v43") {
-                        Write("Atualizando checkout V43 existente, sem apagar caches.");
-                        Run("git",new[]{"-C",root,"fetch","origin",Branch});
-                        Run("git",new[]{"-C",root,"checkout","-b",Branch,"FETCH_HEAD"});
-                        current=Run("git",new[]{"-C",root,"rev-parse","--abbrev-ref","HEAD"}).Trim();
-                    }
-                    if(current!=Branch)throw new InvalidOperationException("A pasta usa a branch "+current+". Escolha uma pasta vazia para a branch New3DS.");
-                    // Preserve local changes; only fast-forward, never reset or stash user edits.
-                    Run("git",new[]{"-C",root,"pull","--ff-only","origin",Branch});
-                    Write("Revisão: "+Run("git",new[]{"-C",root,"rev-parse","HEAD"}).Trim());
-                    Run("git",new[]{"-C",root,"submodule","update","--init","--recursive"});
-                    // Native MSYS2/UCRT64 shell; no containers or VM. All paths are arguments, never shell interpolation.
-                    var env=new Dictionary<string,string>{{"MSYSTEM","UCRT64"},{"MSYS2_PATH_TYPE","strict"},{"CHERE_INVOKING","1"}};
-                    var args=new List<string>{"--login","-c","cd \"$(cygpath -u \"$1\")\"; shift; bash tools/build_new3ds_windows.sh \"$@\"","--",root,toolchain,image,"--jobs",threads.ToString()};
+                    Write("Builder V55 Portable");Write("ISO: "+image);Write("Perfil: "+picked.Label);
+                    var tmp=Path.Combine(Home,"tmp");
+                    Directory.CreateDirectory(tmp);
+                    var env=new Dictionary<string,string>{{"MSYSTEM","UCRT64"},{"CHERE_INVOKING","1"},{"TMP",tmp},{"TEMP",tmp},{"TMPDIR",tmp},{"HOME",tmp},{"PYTHONNOUSERSITE","1"},{"PYTHONPATH",""},{"PYTHONHOME",""},{"PYTHONUTF8","1"},{"PATH",Path.Combine(Home,"sdk","usr","bin")+";"+Environment.SystemDirectory+";"+Environment.GetFolderPath(Environment.SpecialFolder.Windows)}};
+                    var args=new List<string>{"--noprofile","--norc","-c","cd \"$(cygpath -u \"$1\")\"; shift; bash tools/build_new3ds_windows.sh \"$@\"","--",root,toolchain,image,"--jobs",threads.ToString()};
                     args.AddRange(picked.Flags);args.AddRange(new[]{"--build-mode",mode});
                     string baseDir=Path.GetFullPath(OutputRoot());
                     Directory.CreateDirectory(baseDir);
@@ -349,7 +294,7 @@ namespace PspRecompBuilder {
             }
         }
         void SetEnabled(bool enabled) {
-            iso.Enabled=source.Enabled=dkp.Enabled=msys.Enabled=selectIso.Enabled=selectSource.Enabled=selectDkp.Enabled=selectMsys.Enabled=profile.Enabled=jobs.Enabled=buildMode.Enabled=build.Enabled=enabled;
+            iso.Enabled=selectIso.Enabled=profile.Enabled=jobs.Enabled=buildMode.Enabled=build.Enabled=enabled;
             cancel.Enabled=!enabled;
             openOutput.Enabled=true;
         }

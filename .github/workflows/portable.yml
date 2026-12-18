@@ -1,0 +1,33 @@
+name: Windows Portable GUI
+on:
+  push:
+    branches: ['portable/sdk-gui*']
+permissions:
+  contents: read
+jobs:
+  gui:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - shell: pwsh
+        run: |
+          mkdir dist
+          $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:dist\PSPRecompBuilder.exe tools\windows-builder\Program.cs
+          if($LASTEXITCODE){exit 1}
+          $p=Start-Process dist\PSPRecompBuilder.exe -ArgumentList '--check-output-ui' -Wait -PassThru
+          if($p.ExitCode){throw 'GUI check failed'}
+          cmake -S . -B host -A x64 -DBUILD_TESTING=OFF -DBEN10_BUILD_REUSABLE_PSP_HLE=OFF -DBEN10_BUILD_PSPRECOMP_TESTS=OFF '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded'
+          if($LASTEXITCODE){exit 1}
+          cmake --build host --config Release --target psp_recomp --parallel 4
+          if($LASTEXITCODE){exit 1}
+          Get-ChildItem host -Filter psp_recomp.exe -Recurse | Copy-Item -Destination dist
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gui
+          path: dist
+          retention-days: 1
