@@ -1,0 +1,64 @@
+name: Portable offline check
+on:
+  push:
+    branches: ['portable/sdk-test*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50409242051
+          github-token: ${{ github.token }}
+          name: gui
+          path: bin
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50409508131
+          github-token: ${{ github.token }}
+          name: arm
+          path: bin
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50409530858
+          github-token: ${{ github.token }}
+          name: runtime
+          path: bin
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50409817544
+          github-token: ${{ github.token }}
+          name: sdk
+          path: bin
+      - shell: pwsh
+        run: |
+          mkdir D:\PSP55
+          mkdir D:\PSP55\sdk,D:\PSP55\src,D:\PSP55\tmp,D:\PSP55\Saida
+          7z x -y bin\sdk.zip -oD:\PSP55\sdk | Select-Object -Last 8
+          tar -xf bin\arm.tar.gz -C D:\PSP55\sdk ./opt
+          tar -xf bin\runtime.tar.gz -C D:\PSP55\src
+          cp bin\psp_recomp.exe D:\PSP55\src
+          cp bin\PSPRecompBuilder.exe D:\PSP55
+          [IO.File]::WriteAllText('D:\PSP55\src\tools\build_new3ds_windows.sh', (Get-Content tools\portable.sh -Raw).Replace("`r",""))
+          cd D:\PSP55
+          python -m pip install pycdlib
+          python src/tests/make_generic_aot_fixture.py BOOT.BIN
+          python -c "import pycdlib; i=pycdlib.PyCdlib();i.new(interchange_level=3);i.add_directory('/PSP_GAME');i.add_directory('/PSP_GAME/SYSDIR');i.add_file('BOOT.BIN','/PSP_GAME/SYSDIR/BOOT.BIN;1');i.write('Demo PSP.iso');i.close()"
+          $env:PATH="D:\PSP55\sdk\usr\bin;$env:SystemRoot\System32;$env:SystemRoot"
+          $env:MSYSTEM='UCRT64'
+          $env:HOME=$env:TEMP=$env:TMP=$env:TMPDIR='D:\PSP55\tmp'
+          $env:PYTHONUTF8='1'
+          $env:PYTHONNOUSERSITE='1'
+          $env:PYTHONHOME=$env:PYTHONPATH=$null
+          & .\sdk\usr\bin\bash.exe --noprofile --norc -c 'cd "$(cygpath -u "$1")"; shift; bash -x tools/build_new3ds_windows.sh "$@"' -- 'D:\PSP55\src' 'D:\PSP55\sdk\opt\devkitpro' 'D:\PSP55\Demo PSP.iso' --jobs 4 --iso-cache --iso-cache-mib 4 --aot-opt speed --gpu-first-v5 --offline-plan-v6 --raster-v7 --revision 55 --v42-fast --v44-effects --build-mode auto --out 'D:\PSP55\Saida' --result-file 'D:\PSP55\Saida\receipt.txt'
+          if($LASTEXITCODE){exit 1}
+          $file=Get-Content Saida\receipt.txt
+          Get-FileHash -LiteralPath $file
+          if([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($file),0,4) -ne '3DSX'){throw 'invalid'}
