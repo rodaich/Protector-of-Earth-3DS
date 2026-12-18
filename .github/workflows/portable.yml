@@ -1,0 +1,33 @@
+name: Portable runtime sources
+on:
+  push:
+    branches: ['portable/sdk-src*']
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitarm:latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - run: |
+          set -e
+          test -f /opt/devkitpro/cmake/3DS.cmake
+          mkdir -p build/ffmpeg-source
+          curl -fsSL --retry 3 https://ffmpeg.org/releases/ffmpeg-7.1.2.tar.xz -o /tmp/ffmpeg-7.1.2.tar.xz
+          tar -xJf /tmp/ffmpeg-7.1.2.tar.xz --strip-components=1 -C build/ffmpeg-source
+          bash tools/build_psp_avcodec.sh build/ffmpeg-source build/arm11-avcodec 4
+          bash tools/verify_psp_avcodec.sh build/arm11-avcodec
+          cp -r build/arm11-avcodec ./av
+          cp /tmp/ffmpeg-7.1.2.tar.xz av/
+          du -sh * third_party/*
+          tar --exclude=.git --exclude=.github --exclude=build --exclude='*.iso' --exclude='*.3dsx' -czf /tmp/runtime.tar.gz .
+          cp /tmp/runtime.tar.gz .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime
+          path: runtime.tar.gz
+          retention-days: 1
