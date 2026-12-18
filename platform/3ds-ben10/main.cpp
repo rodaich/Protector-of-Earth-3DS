@@ -904,7 +904,9 @@ int main() {
 #endif
 #ifdef PSP_GENERIC_ISO_LAUNCHER
 #ifdef PSP_GENERIC_AOT
-#ifdef PSP_GE_V49
+#ifdef PSP_GE_V50
+    std::printf("V50 | New 3DS | ARM11 AOT\n");
+#elif defined(PSP_GE_V49)
     std::printf("V49 | New 3DS | ARM11 AOT\n");
 #elif defined(PSP_GE_V48)
     std::printf("V48 | New 3DS | ARM11 AOT\n");

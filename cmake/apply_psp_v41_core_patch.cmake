@@ -141,21 +141,26 @@ v41_core_replace(_g [=[            execute(rt,l,word);
             l.list_offset=state_.offset;
             l.previous=op;
 #ifdef PSP_GE_V46
-            // First data word took the reference path. Consume only consecutive
-            // writes to that same matrix, never an address or control word.
-            const bool v46_matrix=op==0x2bu||op==0x3bu||op==0x3du||op==0x3fu||op==0x41u;
+            // V50 also consumes the first data word after a matrix index.
+            bool v46_matrix=op==0x2bu||op==0x3bu||op==0x3du||op==0x3fu||op==0x41u;
+            unsigned data_op=op;
+#ifdef PSP_GE_V50
+            if(op==0x2au||op==0x3au||op==0x3cu||op==0x3eu||op==0x40u){
+                v46_matrix=true;data_op=op+1u;
+            }
+#endif
             if(v46_matrix && std::endian::native==std::endian::little && !rt.stopped()) {
                 const auto limit=psp::v41::matrix_window(l.pc,l.stall_address,budget);
                 const auto* data=limit?static_cast<const psprecomp::GuestMemory&>(mem).raw_pointer(l.pc,4u*limit):nullptr;
                 if(data) {
-                    const unsigned slot=op==0x2bu?0u:1u+((op-0x3bu)>>1);
+                    const unsigned slot=data_op==0x2bu?0u:1u+((data_op-0x3bu)>>1);
                     auto* dst=slot==0?regs_.bone.data():slot==1?regs_.world.data():slot==2?regs_.view.data():slot==3?regs_.proj.data():regs_.tgen.data();
                     const unsigned length=slot==0?regs_.bone.size():slot==3?16u:12u;
                     std::uint32_t last=0;
-                    const auto n=psp::v41::matrix_run(data,limit,op,dst,length,state_.matrix_index[slot],regs_.state_version,last,
+                    const auto n=psp::v41::matrix_run(data,limit,data_op,dst,length,state_.matrix_index[slot],regs_.state_version,last,
                         [](std::uint32_t arg){return ge::ge_float(arg);});
                     if(n) {
-                        state_.registers[op]=last;regs_.reg[op]=last;
+                        state_.registers[data_op]=last;regs_.reg[data_op]=last;l.previous=data_op;
                         l.pc+=4u*n;l.commands+=n;v40_profile.ge_commands+=n;budget-=n;
                         psp::v41::matrix_words+=n;
                     }
