@@ -40,6 +40,10 @@ inline constexpr bool plain_register(unsigned op) noexcept {
     return op==0x12u || (op>=0x15u&&op<=0x29u) ||
         (op>=0x42u&&op<=0xC3u) || (op>=0xC5u&&op<=0xE9u);
 }
+#ifdef PSP_GE_V54
+inline unsigned mixed_addresses{};
+inline constexpr bool address54(unsigned op){return op<=2u||op==0x10u||op==0x13u||op==0x14u;}
+#endif
 // Only contiguous, little-endian words already validated by GuestMemory.
 template<class Apply>
 inline std::uint32_t v45_plain_run(const std::uint8_t* data,std::uint32_t words,Apply&& apply) {
@@ -48,7 +52,11 @@ inline std::uint32_t v45_plain_run(const std::uint8_t* data,std::uint32_t words,
     for(;n<words;++n) {
         std::uint32_t word=0;
         std::memcpy(&word,data+4u*n,4);
+#ifdef PSP_GE_V54
+        if(!plain_register(word>>24)&&!address54(word>>24))break;
+#else
         if(!plain_register(word>>24))break;
+#endif
         apply(word>>24,word&0xffffffu);
     }
     return n;

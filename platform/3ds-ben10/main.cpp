@@ -917,7 +917,9 @@ int main() {
 #endif
 #ifdef PSP_GENERIC_ISO_LAUNCHER
 #ifdef PSP_GENERIC_AOT
-#ifdef PSP_GE_V53
+#ifdef PSP_GE_V54
+    std::printf("V54 | New 3DS | ARM11 AOT\n");
+#elif defined(PSP_GE_V53)
     std::printf("V53 | New 3DS | ARM11 AOT\n");
 #elif defined(PSP_GE_V50)
     std::printf("V50 | New 3DS | ARM11 AOT\n");
@@ -1942,6 +1944,9 @@ int main() {
 #ifdef PSP_GE_V41
 #ifdef PSP_GE_V46
 #ifdef PSP_GE_V53
+#ifdef PSP_GE_V54
+        write_boot_report("v54",("mixed_addresses="+std::to_string(psp::v41::mixed_addresses)).c_str());
+#endif
         write_boot_report("v53",("addresses="+std::to_string(psp::v53::addresses)+" sequential="+std::to_string(psp::v53::draws)).c_str());
 #endif
         write_boot_report("v46-ge",("matrix_words="+std::to_string(psp::v41::matrix_words)+

@@ -80,14 +80,34 @@ v41_core_replace(_g [=[                ++v41_scope.plain;
                     const auto* bytes=words?static_cast<const psprecomp::GuestMemory&>(mem).raw_pointer(l.pc,words*4u):nullptr;
                     if(bytes) {
                         std::uint32_t previous=op;
+#ifdef PSP_GE_V54
+                        unsigned at54=l.pc,addr54=0;
+#endif
                         const auto consumed=psp::v41::v45_plain_run(bytes,words,[&](std::uint32_t code,std::uint32_t arg){
+#ifdef PSP_GE_V54
+                            const auto pc54=at54;at54+=4;
+                            if(psp::v41::address54(code)){
+                                regs_.reg[code]=arg;state_.registers[code]=arg;previous=code;
+                                if(code==1)state_.vertex=state_.relative(arg);
+                                else if(code==2)state_.index=state_.relative(arg);
+                                else if(code==0x13u)state_.offset=arg<<8;
+                                else if(code==0x14u)state_.offset=pc54;
+                                ++addr54;return;
+                            }
+#endif
                             if(regs_.reg[code]!=arg)++regs_.state_version;
                             regs_.reg[code]=arg;state_.registers[code]=arg;previous=code;
                         });
                         if(consumed){
                             l.pc+=consumed*4u;l.previous=previous;l.list_offset=state_.offset;
                             l.commands+=consumed;v40_profile.ge_commands+=consumed;budget-=consumed;
-                            v41_scope.plain+=consumed;psp::v41::profile.v45_bulk_commands+=consumed;
+#ifdef PSP_GE_V54
+                            psp::v41::mixed_addresses+=addr54;psp::v53::addresses+=addr54;
+                            v41_scope.plain+=consumed-addr54;
+#else
+                            v41_scope.plain+=consumed;
+#endif
+                            psp::v41::profile.v45_bulk_commands+=consumed;
                         }
                     }
                 }
