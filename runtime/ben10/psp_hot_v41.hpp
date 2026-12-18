@@ -1,3 +1,6 @@
+#ifdef PSP_GE_V53
+#include "psp_v53.hpp"
+#endif
 #pragma once
 #include <array>
 #include <cstdint>

@@ -29,6 +29,18 @@ v41_core_replace(_g [=[++v40_profile.ge_commands;]=] [=[++v40_profile.ge_command
             // These opcodes only change register storage. Keep the exact
             // V34 state-version rule; never jump across PRIM, CLUT, matrices,
             // transfer, stall, callbacks, or any control instruction.
+#ifdef PSP_GE_V53
+            if(op<=2u || op==0x10u || op==0x13u || op==0x14u){
+                const auto a=word&0xffffffu;
+                regs_.reg[op]=a;state_.registers[op]=a;
+                if(op==1)state_.vertex=state_.relative(a);
+                else if(op==2)state_.index=state_.relative(a);
+                else if(op==0x13u)state_.offset=a<<8;
+                else if(op==0x14u)state_.offset=l.pc;
+                l.pc+=4;l.list_offset=state_.offset;l.previous=op;
+                ++psp::v53::addresses;continue;
+            }
+#endif
             const bool v41_plain=psp::v41::plain_register(op);
             if(v41_plain) {
                 const auto arg=word&0xFFFFFFu;

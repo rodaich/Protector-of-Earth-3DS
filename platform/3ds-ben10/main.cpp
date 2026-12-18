@@ -474,8 +474,18 @@ private:
             if(status==NDSP_WBUF_QUEUED||status==NDSP_WBUF_PLAYING){++busy_before;}
         }
 #ifdef PSP_GE_V48
+#ifdef PSP_GE_V53
+        const auto now53=svcGetSystemTick();
+        if(!busy_before && now53-last53_[channel]>268111856ull/4){
+            rates_[channel]={};
+            ndspChnSetRate(static_cast<int>(channel),44100.f);
+        } else
+#endif
         if(submitted_channel_[channel] && rates_[channel].update(busy_before))
             ndspChnSetRate(static_cast<int>(channel),rates_[channel].hz());
+#ifdef PSP_GE_V53
+        last53_[channel]=now53;
+#endif
 #endif
         // This counts restarts, not necessarily underruns (intentional pauses
         // also restart a channel). Correlate with guest speed and PCM delivery.
@@ -526,6 +536,9 @@ private:
     }
 
 #ifdef PSP_GE_V48
+#ifdef PSP_GE_V53
+    std::array<std::uint64_t,kChannelCount> last53_{};
+#endif
     std::array<psp::v48::Rate,kChannelCount> rates_{};
 #endif
     std::array<std::array<ndspWaveBuf,kBufferCount>,kChannelCount> wave_{};
@@ -904,7 +917,9 @@ int main() {
 #endif
 #ifdef PSP_GENERIC_ISO_LAUNCHER
 #ifdef PSP_GENERIC_AOT
-#ifdef PSP_GE_V50
+#ifdef PSP_GE_V53
+    std::printf("V53 | New 3DS | ARM11 AOT\n");
+#elif defined(PSP_GE_V50)
     std::printf("V50 | New 3DS | ARM11 AOT\n");
 #elif defined(PSP_GE_V49)
     std::printf("V49 | New 3DS | ARM11 AOT\n");
@@ -1926,6 +1941,9 @@ int main() {
         flush_perf_reports();
 #ifdef PSP_GE_V41
 #ifdef PSP_GE_V46
+#ifdef PSP_GE_V53
+        write_boot_report("v53",("addresses="+std::to_string(psp::v53::addresses)+" sequential="+std::to_string(psp::v53::draws)).c_str());
+#endif
         write_boot_report("v46-ge",("matrix_words="+std::to_string(psp::v41::matrix_words)+
             " advance_hits="+std::to_string(psp::v41::layout_hits)+" advance_misses="+std::to_string(psp::v41::layout_misses)).c_str());
 #endif
