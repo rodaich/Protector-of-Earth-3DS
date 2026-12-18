@@ -1,0 +1,30 @@
+name: Windows devkitARM runtime
+on:
+  push:
+    branches: ['portable/sdk-dkp*']
+permissions:
+  contents: read
+jobs:
+  arm:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitarm:latest
+    steps:
+      - run: |
+          set -ex
+          conf=/opt/devkitpro/pacman/etc/pacman.conf
+          sed -i 's/dkp-linux/dkp-windows/g;s@/linux/@/windows/@g' "$conf"
+          mkdir -p /tmp/dl /tmp/root
+          dkp-pacman -Sy || { sed -i 's@/windows/.*@/windows@g' "$conf"; dkp-pacman -Sy; }
+          dkp-pacman -Sl dkp-windows | head -60
+          dkp-pacman -Sw --cachedir /tmp/dl --noconfirm 3ds-dev
+          ls -lh /tmp/dl
+          which bsdtar || (apt-get update && apt-get install -y libarchive-tools)
+          for item in /tmp/dl/*.pkg.tar.*; do case "$item" in *.sig) continue;; esac; bsdtar -xf "$item" -C /tmp/root; done
+          du -sh /tmp/root/*
+          find /tmp/root -name arm-none-eabi-gcc.exe
+          tar czf arm.tar.gz -C /tmp/root .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arm
+          path: arm.tar.gz
+          retention-days: 1
