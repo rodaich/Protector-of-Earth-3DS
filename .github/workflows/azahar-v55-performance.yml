@@ -1,7 +1,7 @@
-name: V55 GE fast paths
+name: V56 hardware traffic validation
 on:
   push:
-    branches: [performance/native-v55]
+    branches: [performance/native-v56]
     paths: ['.github/workflows/azahar-v55-performance.yml', 'cmake/**', 'runtime/ben10/**', 'platform/3ds-ben10/**', 'tests/**', 'tools/**', 'profiles/**']
   workflow_dispatch:
 permissions:
