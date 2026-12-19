@@ -1,3 +1,4 @@
+#include "../../runtime/ben10/psp_dirty56.hpp"
 #ifdef PSP_GE_V48
 #include "../../runtime/ben10/psp_v48.hpp"
 #endif
@@ -272,7 +273,7 @@ public:
         prior_script=scripted;
         pad.buttons|=scripted.buttons;
         if(physical.analog_x==128 && physical.analog_y==128){pad.analog_x=scripted.analog_x;pad.analog_y=scripted.analog_y;}
-        if(!(pad==prior_pad)){
+        if(replay && !(pad==prior_pad)){
             if(auto *log=std::fopen(PSP_REPORT_ROOT "/input-report.txt","a")){
                 std::fprintf(log,"frame=%llu buttons=%08lx physical=%08lx x=%u y=%u\n",(unsigned long long)frame,(unsigned long)pad.buttons,(unsigned long)physical.buttons,pad.analog_x,pad.analog_y);
                 std::fclose(log);
@@ -928,7 +929,7 @@ int main() {
 #ifdef PSP_GENERIC_ISO_LAUNCHER
 #ifdef PSP_GENERIC_AOT
 #ifdef PSP_GE_V55
-    std::printf("V55 | New 3DS | ARM11 AOT\n");
+    std::printf("V56 | New 3DS | ARM11 AOT\n");
 #elif defined(PSP_GE_V54)
     std::printf("V54 | New 3DS | ARM11 AOT\n");
 #elif defined(PSP_GE_V53)
@@ -1592,7 +1593,7 @@ int main() {
         };
 
 #ifdef PSP_GENERIC_ISO_LAUNCHER
-        std::uint64_t guest_vblanks = 0;
+        std::uint64_t input56=0,callback56=0, guest_vblanks = 0;
 #ifdef PSP_GE_V32
         // Optional reproducible guest-clock stop, only when a diagnostic file exists.
         unsigned v32_stop_vblank=0;
@@ -1691,7 +1692,9 @@ int main() {
             if(now_ms>=previous_vblank_ms) ge_context.performance.record_frame_interval(static_cast<double>(now_ms-previous_vblank_ms));
             previous_vblank_ms=now_ms;
             if(!direct_gpu) poe_ge_c3d_set_performance_mode(&renderer,ge_context.performance.performance_mode()?1:0);
+            const auto before56=svcGetSystemTick();
             input->poll(guest_vblanks);
+            input56+=svcGetSystemTick()-before56;
             // Generic PSP system utility: show a neutral host-side slot picker
             // on the bottom console, and do not pass its navigation to the guest.
             auto &savedata = kernel.savedata();
@@ -1892,6 +1895,10 @@ int main() {
                     " max_flip_us="+std::to_string(max_flip_us);
                 last_ge_ns=ge_now;total_flips=slow_flips=max_flip_us=0;
 #endif
+                detail+=" revision=V56 input_ticks="+std::to_string(input56)+" callback_ticks="+std::to_string(callback56)
+                    +" flush_sent="+std::to_string(psp::v56::Dirty::sent)+" flush_span="+std::to_string(psp::v56::Dirty::span)
+                    +" flush_calls="+std::to_string(psp::v56::Dirty::calls);
+                input56=callback56=0;
                 record_perf_report(std::move(detail));
 
             }
@@ -1903,6 +1910,7 @@ int main() {
 #endif
             // Exclude periodic SD report writes from the next guest-work sample.
             perf_last_callback_end=svcGetSystemTick();
+            callback56+=perf_last_callback_end-callback_begin;
 #else
             gspWaitForVBlank();
 #endif

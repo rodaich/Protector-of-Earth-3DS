@@ -1,3 +1,4 @@
+#include "psp_dirty56.hpp"
 #pragma once
 // Complement the V35 small-block pool using only its previously unused tail.
 // Exact source equality and per-submission pinning; no added linear memory.
@@ -36,7 +37,7 @@ class LargeGeometry {
     std::array<Entry<4096>,16> skin80_{};
 #endif
     std::uint64_t epoch_{};
-    std::uint32_t dirty_lo_{v35::invalid},dirty_hi_{};
+    psp::v56::Dirty dirty56_;
     Stats stats_{};
     static std::uint32_t hash(const v35::Key& k) {
         auto h=k.address^(k.vtype*0x9e3779b9u)^(k.count*0x85ebca6bu)^k.material;
@@ -68,7 +69,7 @@ class LargeGeometry {
         const auto at=start+victim*capacity*stride;
         decode(arena+at);
         std::memcpy(e.raw.data(),raw,k.size);e.key=k;e.epoch=epoch_;e.valid=true;
-        dirty_lo_=std::min(dirty_lo_,at);dirty_hi_=std::max(dirty_hi_,at+k.count*stride);
+        dirty56_.mark(at,at+k.count*stride);
         stats_.bytes_written+=std::uint64_t(k.count)*stride;
         return at;
     }
@@ -97,8 +98,7 @@ public:
         return find<skin_slots,2>(skin_,skin_start,stride,skin_n,k,raw,arena,decode);
     }
     template<class Flush>void flush_dirty(Flush&& flush){
-        if(dirty_lo_!=v35::invalid)flush(dirty_lo_,dirty_hi_-dirty_lo_);
-        dirty_lo_=v35::invalid;dirty_hi_=0;
+        dirty56_.submit(flush);
     }
     const Stats& stats()const noexcept{return stats_;}
 };

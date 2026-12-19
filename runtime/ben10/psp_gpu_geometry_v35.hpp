@@ -1,3 +1,4 @@
+#include "psp_dirty56.hpp"
 #pragma once
 // Bounded, exact, CPU-independent GPU vertex storage. No guest assets are
 // embedded. An entry may only be overwritten after a submission fence.
@@ -43,7 +44,7 @@ class ResidentGeometry {
     std::array<Slot,model_slots> model_{};
     std::array<Slot,skin_slots> skin_{};
     std::uint64_t epoch_{};
-    std::uint32_t dirty_start_{invalid}, dirty_end_{};
+    psp::v56::Dirty dirty56_;
     Counters stats_{};
     static std::uint32_t hash(const Key &k) noexcept {
         std::uint32_t h=k.address ^ (k.vtype*0x9e3779b9u) ^ (k.count*0x85ebca6bu) ^ k.material;
@@ -80,8 +81,7 @@ class ResidentGeometry {
         decode(arena+at);
         std::memcpy(s.source.data(),raw,key.size);
         s.key=key; s.valid=true; s.epoch=epoch_;
-        dirty_start_=std::min(dirty_start_,at);
-        dirty_end_=std::max(dirty_end_,at+key.count*stride);
+        dirty56_.mark(at,at+key.count*stride);
         stats_.writes+=key.count*stride;
         return at;
     }
@@ -99,8 +99,7 @@ public:
         ++stats_.bypasses; return invalid;
     }
     template<class Flush> void flush_dirty(Flush&& flush) {
-        if(dirty_start_!=invalid) flush(dirty_start_,dirty_end_-dirty_start_);
-        dirty_start_=invalid; dirty_end_=0;
+        dirty56_.submit(flush);
     }
     const Counters& stats() const noexcept { return stats_; }
 };
