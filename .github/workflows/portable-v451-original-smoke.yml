@@ -1,0 +1,97 @@
+name: Verify actual Windows portable original build
+on:
+  push:
+    branches: [builder/portable-win64-v451-offline-tools]
+    paths: ['.github/workflows/portable-v451-original-smoke.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  smoke-original:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - name: Download previously checked portable artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: PSPRecompBuilder-V451.1-Full-Portable-Win64
+          run-id: 51658030335
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pspr-input
+      - name: Extract to short path and prepare owner-provided local test input
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=Join-Path ([IO.Path]::GetPathRoot($env:RUNNER_TEMP)) 'pspr'
+          New-Item -ItemType Directory -Force $root | Out-Null
+          $archive=Join-Path $env:RUNNER_TEMP 'pspr-input\PSPRecompBuilder-V451.1-Full-Portable-Win64.zip'
+          & 'C:\Program Files\7-Zip\7z.exe' x $archive "-o$root" -y -bso0 -bsp0
+          if($LASTEXITCODE -ne 0){throw 'Portable extraction failed'}
+          $input=Join-Path $root 'input'
+          New-Item -ItemType Directory -Force $input | Out-Null
+          # Read only the owner-provided, already authorized test files, no
+          # game data or generated build files are uploaded as artifacts.
+          $index=Invoke-RestMethod 'https://api.github.com/repos/rodaich/beniso/contents/'
+          $rows=@($index | Where-Object {$_.name -match '^ULUS10307\.7z\.\d{3}$'} | Sort-Object name)
+          if($rows.Count -ne 18){throw 'Owner-provided input incomplete'}
+          foreach($row in $rows) {
+            $file=Join-Path $input $row.name
+            Invoke-WebRequest -Uri $row.download_url -OutFile $file
+            if((Get-Item $file).Length -ne $row.size){throw 'Input chunk length mismatch'}
+          }
+          & 'C:\Program Files\7-Zip\7z.exe' x "$input\ULUS10307.7z.001" "-o$input" -y -bso0 -bsp0
+          if($LASTEXITCODE -ne 0){throw 'Input extraction failed'}
+          $iso=Join-Path $input 'ULUS10307.iso'
+          if((Get-FileHash $iso -Algorithm SHA256).Hash.ToLower() -ne '033f0a4c98134191b7e531b123292039ea5ea7d4320783a1d544072ccf3b6567'){throw 'Original input hash mismatch'}
+          "PSPR_ROOT=$root" >> $env:GITHUB_ENV
+          "PSPR_ISO=$iso" >> $env:GITHUB_ENV
+          Write-Host 'Authorized input integrity verified; no assets will be published.'
+      - name: Recompile original using only portable Windows runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $env:MSYSTEM='UCRT64';$env:MSYS2_PATH_TYPE='strict';$env:CHERE_INVOKING='1';$env:PSPRECOMP_OFFLINE='1'
+          $root=$env:PSPR_ROOT
+          $shell=Join-Path $root 'msys64\usr\bin\bash.exe'
+          $dkp=Join-Path $root 'msys64\opt\devkitpro'
+          $src=Join-Path $root 'source'
+          $out=Join-Path $root 'out'
+          $receipt=Join-Path $root 'receipt.txt'
+          $log=Join-Path $root 'private-build.log'
+          # Do not print original game code, assets, or generated bodies in the public job log.
+          & $shell --login -c 'cd "$(cygpath -u "$1")"; shift; bash tools/build_new3ds_windows.sh "$@"' -- $src $dkp $env:PSPR_ISO --jobs 6 --revision 55 --native-resolution --v129-snapshot-overlap --v196-native-profile v190 --v198-pcm-bulk --v451-native --new3ds-cia --sd-layout --build-mode auto --out $out --result-file $receipt *> $log
+          $code=$LASTEXITCODE
+          if($code -ne 0) {
+            $lines=Get-Content $log
+            $markers=$lines | Where-Object { $_ -match '^(Portable offline|FFmpeg cache|ARM11:|Host tools|CMake Error|[A-Za-z]+Error:|ninja:|Traceback|fatal error:|Build mode|Error|Usage:)' }
+            foreach($line in ($markers | Select-Object -Last 25)) {
+              # Strip any generated program source/long argument list. Only text errors are reported; never dump the log.
+              if($line -match '^(CMake Error|ninja:|[A-Za-z]+Error:|fatal error:|Error|Usage:)') {
+                $safe=$line -replace '(0x[0-9A-Fa-f]{6,})','[address]' -replace '(generated_unit_\d+\.cpp:[0-9]+:[0-9]+.*)','[generated source diagnostic]' -replace '(Command .* returned non-zero exit status.*)','Subprocess failed'
+                if($safe.Length -gt 350){$safe=$safe.Substring(0,350)}
+                Write-Host $safe
+              }else{Write-Host $line}
+            }
+            throw "Portable original build failed with code $code; raw log not published"
+          }
+          if(!(Test-Path $receipt)){throw 'Missing build receipt'}
+          $three=Get-Content $receipt -Raw
+          $three=$three.Trim()
+          $cia=[IO.Path]::ChangeExtension($three,'.cia')
+          $manifest=[IO.Path]::ChangeExtension($three,'.json')
+          $sdReceipt=[IO.Path]::ChangeExtension($three,'.sd-layout.txt')
+          if(!(Test-Path $three) -or !(Test-Path $cia) -or !(Test-Path $manifest) -or !(Test-Path $sdReceipt)){throw 'Missing final outputs'}
+          $m=Get-Content $manifest -Raw | ConvertFrom-Json
+          $sdRoot=Join-Path (Split-Path -Parent $three) (Get-Content $sdReceipt -Raw).Trim()
+          $layout=Get-Content (Join-Path $sdRoot 'SD-manifest.json') -Raw | ConvertFrom-Json
+          $count=@($layout.files.PSObject.Properties | Where-Object {$_.Name.StartsWith('3ds/psp-iso/resources/')}).Count
+          if($count -ne 488 -or @($m.sd_profile_flags).Count -ne 20 -or !$m.v451_native){throw 'SD/flags validation failed'}
+          $hash=(Get-FileHash $three -Algorithm SHA256).Hash.ToLower()
+          Write-Host "WINDOWS_ORIGINAL_PORTABLE_PASS 3DSX bytes=$((Get-Item $three).Length) SHA256=$hash CIA bytes=$((Get-Item $cia).Length) resources=$count flags=$(@($m.sd_profile_flags).Count)"
+          # Run ends without uploading any game executable, assets, original ISO, or raw logs.
+      - name: Clean private working data
+        if: always()
+        shell: pwsh
+        run: |
+          if($env:PSPR_ROOT -and (Test-Path $env:PSPR_ROOT)){Remove-Item -LiteralPath $env:PSPR_ROOT -Recurse -Force}
