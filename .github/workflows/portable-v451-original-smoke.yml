@@ -12,6 +12,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Download previously checked portable artifact
         uses: actions/download-artifact@v4
         with:
@@ -28,6 +31,7 @@ jobs:
           $archive=Join-Path $env:RUNNER_TEMP 'pspr-input\PSPRecompBuilder-V451.1-Full-Portable-Win64.zip'
           & 'C:\Program Files\7-Zip\7z.exe' x $archive "-o$root" -y -bso0 -bsp0
           if($LASTEXITCODE -ne 0){throw 'Portable extraction failed'}
+          foreach($name in @('build_arm_msys_cmake.sh','build_new3ds_windows.sh')) { Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "tools/portable/v451.2/$name") -Destination (Join-Path $root "source/tools/$name") -Force }
           $input=Join-Path $root 'input'
           New-Item -ItemType Directory -Force $input | Out-Null
           # Read only the owner-provided, already authorized test files, no
