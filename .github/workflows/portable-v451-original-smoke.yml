@@ -31,7 +31,7 @@ jobs:
           $archive=Join-Path $env:RUNNER_TEMP 'pspr-input\PSPRecompBuilder-V451.1-Full-Portable-Win64.zip'
           & 'C:\Program Files\7-Zip\7z.exe' x $archive "-o$root" -y -bso0 -bsp0
           if($LASTEXITCODE -ne 0){throw 'Portable extraction failed'}
-          foreach($name in @('build_arm_msys_cmake.sh','build_new3ds_windows.sh')) { Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "tools/portable/v451.2/$name") -Destination (Join-Path $root "source/tools/$name") -Force }
+          foreach($name in @('build_arm_msys_cmake.sh','build_new3ds_windows.sh','build_psp_aot.py')) { Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "tools/portable/v451.2/$name") -Destination (Join-Path $root "source/tools/$name") -Force }
           $input=Join-Path $root 'input'
           New-Item -ItemType Directory -Force $input | Out-Null
           # Read only the owner-provided, already authorized test files, no
@@ -107,6 +107,50 @@ jobs:
           $hash=(Get-FileHash $three -Algorithm SHA256).Hash.ToLower()
           Write-Host "WINDOWS_ORIGINAL_PORTABLE_PASS 3DSX bytes=$((Get-Item $three).Length) SHA256=$hash CIA bytes=$((Get-Item $cia).Length) resources=$count flags=$(@($m.sd_profile_flags).Count)"
           # Run ends without uploading any game executable, assets, original ISO, or raw logs.
+      - name: Repackage clean corrected portable distribution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $dist=Join-Path ([IO.Path]::GetPathRoot($env:RUNNER_TEMP)) 'psprdist'
+          New-Item -ItemType Directory -Force $dist | Out-Null
+          $archive=Join-Path $env:RUNNER_TEMP 'pspr-input\PSPRecompBuilder-V451.1-Full-Portable-Win64.zip'
+          & 'C:\Program Files\7-Zip\7z.exe' x $archive "-o$dist" -y -bso0 -bsp0
+          if($LASTEXITCODE -ne 0){throw 'Clean base extraction failed'}
+          $names=@('build_arm_msys_cmake.sh','build_new3ds_windows.sh','build_psp_aot.py')
+          $manifestPath=Join-Path $dist 'FRONTEND-MANIFEST.json'
+          $m=Get-Content $manifestPath -Raw | ConvertFrom-Json -AsHashtable
+          foreach($name in $names){
+            $dest=Join-Path $dist "source/tools/$name"
+            Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "tools/portable/v451.2/$name") -Destination $dest -Force
+            $m.files["source/tools/$name"]=(Get-FileHash $dest -Algorithm SHA256).Hash.ToLower()
+          }
+          $m.version='451.2';$m.windows_complete_build_pending=$false;$m.windows_original_build_validated=$true
+          $m | ConvertTo-Json -Depth 8 | Set-Content -Encoding UTF8 $manifestPath
+          @'
+          PSP Recomp Builder V451.2 - Portable offline Windows x64
+          Extraia o ZIP completo para uma pasta curta, sem espaços, por exemplo C:\PSPRecomp.
+          Mantenha msys64, source e PSPRecompBuilder-V451.1.exe juntos; o nome do EXE foi preservado para atualizações incrementais.
+          Abra o EXE, selecione sua ISO original local e compile.
+          A correção V451.2 inclui caminhos MSYS para o par AOT e makerom, verificação offline e cache host independente de mudança de pasta.
+          O build completo de teste no Windows passou, gerando 3DSX, CIA, 488 recursos e 20 flags. Não inclui arquivos do jogo.
+          Resolução nativa, perfil V451; 27,35 apresentações/s em Azahar, não uma medida de FPS em hardware.
+          '@ | Set-Content -Encoding UTF8 (Join-Path $dist 'LEIA-ME.txt')
+          $output=Join-Path $env:RUNNER_TEMP 'pspr-fixed-package'
+          New-Item -ItemType Directory -Force $output | Out-Null
+          Push-Location $dist
+          & 'C:\Program Files\7-Zip\7z.exe' a -tzip -mx=5 "$output\PSPRecompBuilder-V451.2-Full-Portable-Win64.zip" msys64 source PSPRecompBuilder-V451.1.exe LEIA-ME.txt FRONTEND-MANIFEST.json
+          if($LASTEXITCODE -ne 0){throw 'Package failed'}
+          & 'C:\Program Files\7-Zip\7z.exe' t "$output\PSPRecompBuilder-V451.2-Full-Portable-Win64.zip"
+          if($LASTEXITCODE -ne 0){throw 'Archive test failed'}
+          Pop-Location
+          Get-FileHash "$output\PSPRecompBuilder-V451.2-Full-Portable-Win64.zip" -Algorithm SHA256 | Format-List
+      - name: Publish corrected toolchain only
+        uses: actions/upload-artifact@v4
+        with:
+          name: PSPRecompBuilder-V451.2-Full-Portable-Win64
+          path: ${{ runner.temp }}/pspr-fixed-package/*
+          compression-level: 0
+          retention-days: 14
       - name: Clean private working data
         if: always()
         shell: pwsh
