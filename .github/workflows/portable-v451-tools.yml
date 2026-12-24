@@ -11,6 +11,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 50
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Fresh official MSYS2 and UCRT64 build tools
         uses: msys2/setup-msys2@v2
         id: msys2
@@ -34,6 +37,12 @@ jobs:
           pacman-key --recv-keys "$key" --keyserver hkps://keyserver.ubuntu.com
           test "$(gpg --homedir /etc/pacman.d/gnupg --batch --with-colons --fingerprint "$key" | sed -n 's/^fpr:::::::::\([^:]*\):.*/\1/p' | head -1)" = "$key"
           gpg --homedir /etc/pacman.d/gnupg --batch --yes --quick-lsign-key "$key"
+          fincs=032F4C9D0B8FF3BC84019B7862C7609ADA219C60
+          curl -fsSL https://github.com/fincs.gpg -o /tmp/dkp-fincs.gpg
+          test "$(gpg --batch --with-colons --show-keys /tmp/dkp-fincs.gpg | sed -n 's/^fpr:::::::::\([^:]*\):.*/\1/p' | head -1)" = "$fincs"
+          gpg --homedir /etc/pacman.d/gnupg --batch --import /tmp/dkp-fincs.gpg
+          gpg --homedir /etc/pacman.d/gnupg --batch --yes --quick-lsign-key "$fincs"
+          rm /tmp/dkp-fincs.gpg
           printf '\n[dkp-libs]\nServer = https://pkg.devkitpro.org/packages\n[dkp-windows]\nServer = https://pkg.devkitpro.org/packages/windows/$arch/\n' >> /etc/pacman.conf
           pacman -Sy --needed --noconfirm 3ds-dev
           test -f /opt/devkitpro/cmake/3DS.cmake
@@ -57,29 +66,64 @@ jobs:
           $ErrorActionPreference='Stop'
           $stage=Join-Path $env:RUNNER_TEMP 'psprecomp-portable'
           New-Item -ItemType Directory -Force $stage | Out-Null
+          $front=Join-Path $env:GITHUB_WORKSPACE 'tools/portable/PSPRecompBuilder-V451.1-Frontend.zip'
+          if((Get-FileHash $front -Algorithm SHA256).Hash.ToLower() -ne '78865ef16092e6a37a0a70b7f40d6d6f3a3b68a1ef8fa91e8894b05b36ec37db'){throw 'Frontend hash mismatch'}
+          Expand-Archive -LiteralPath $front -DestinationPath $stage -Force
           $target=Join-Path $stage 'msys64'
           & robocopy $env:MSYS_SOURCE $target /E /R:2 /W:1 /XD home gnupg cache log tmp var\cache /XF '*.log' /NFL /NDL /NJH /NJS
           if($LASTEXITCODE -ge 8){throw "Toolchain copy failed: $LASTEXITCODE"}
+          New-Item -ItemType Directory -Force "$target\tmp" | Out-Null
           $env:MSYSTEM='UCRT64'
           $env:MSYS2_PATH_TYPE='strict'
           & "$target\usr\bin\bash.exe" --login -c 'set -e; export DEVKITPRO=/opt/devkitpro; export DEVKITARM=$DEVKITPRO/devkitARM; export PATH=/ucrt64/bin:/usr/bin:$DEVKITARM/bin:$DEVKITPRO/tools/bin:$PATH; gcc --version; g++ --version; python --version; cmake --version; ninja --version; 7z i >/dev/null; arm-none-eabi-gcc --version; test -f $DEVKITPRO/cmake/3DS.cmake; printf "int main(void){return 0;}\n" >/tmp/pspr-test.c; arm-none-eabi-gcc -march=armv6k -mfloat-abi=hard -c /tmp/pspr-test.c -o /tmp/pspr-test.o; test -s /tmp/pspr-test.o; rm /tmp/pspr-test.c /tmp/pspr-test.o'
           if($LASTEXITCODE -ne 0){throw 'Relocation smoke test failed'}
+          # Validate portable Windows front end and prebuild official ARM codec libraries.
+          $gui=Start-Process -FilePath "$stage\PSPRecompBuilder-V451.1.exe" -ArgumentList '--check-output-ui' -Wait -PassThru
+          if($gui.ExitCode -ne 0){throw "Windows GUI smoke failed: $($gui.ExitCode)"}
+          $env:PSPR_STAGE=$stage
+          $check=@'
+          set -euo pipefail
+          export DEVKITPRO=/opt/devkitpro DEVKITARM=/opt/devkitpro/devkitARM
+          export PATH=/ucrt64/bin:/usr/bin:$DEVKITARM/bin:$DEVKITPRO/tools/bin:$DEVKITPRO/portlibs/3ds/bin:$PATH
+          cd "$(cygpath -u "$PSPR_STAGE")/source"
+          sha256sum -c /psprecomp-offline/download-sha256.txt
+          bash -n tools/build_new3ds_windows.sh
+          python tools/build_psp_aot.py --help >/dev/null
+          python tools/ensure_makerom_v200.py "$(cygpath -m /tmp/makerom.exe)" --archive "$(cygpath -m /psprecomp-offline/makerom.zip)"
+          test -s /tmp/makerom.exe
+          mkdir -p /tmp/pspr-ffmpeg-source
+          tar -xJf /psprecomp-offline/ffmpeg-7.1.2.tar.xz --strip-components=1 -C /tmp/pspr-ffmpeg-source
+          bash tools/build_psp_avcodec.sh /tmp/pspr-ffmpeg-source /tmp/pspr-avcodec-build 4
+          mkdir -p /psprecomp-offline/avcodec
+          cp -a /tmp/pspr-avcodec-build/include /tmp/pspr-avcodec-build/lib /tmp/pspr-avcodec-build/share /psprecomp-offline/avcodec/
+          bash tools/verify_psp_avcodec.sh /psprecomp-offline/avcodec
+          export CC=gcc CXX=g++
+          cmake -G Ninja -S "$(cygpath -m "$PWD")" -B "$(cygpath -m /tmp/pspr-host-smoke)" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DBEN10_BUILD_REUSABLE_PSP_HLE=OFF -DBEN10_BUILD_PSPRECOMP_TESTS=OFF
+          cmake --build "$(cygpath -m /tmp/pspr-host-smoke)" --config Release --target psp_recomp --parallel 4
+          find /tmp/pspr-host-smoke -iname 'psp_recomp.exe' -print | grep -q psp_recomp
+          echo PSPRECOMP_PORTABLE_WINDOWS_SMOKE_OK
+          '@
+          $checkPath=Join-Path $stage 'portable-smoke.sh'
+          Set-Content -LiteralPath $checkPath -Value ($check -replace "`r","") -NoNewline -Encoding ascii
+          & "$target\usr\bin\bash.exe" --login -c 'bash "$(cygpath -u "$1")"' -- $checkPath
+          if($LASTEXITCODE -ne 0){throw 'Offline codec/host tool smoke failed'}
+          Remove-Item -LiteralPath $checkPath -Force
           # No runner home, credentials, local signing keys, or package download caches.
           Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "$target\home","$target\etc\pacman.d\gnupg","$target\var\cache","$target\var\log","$target\tmp"
           New-Item -ItemType Directory -Force "$target\tmp" | Out-Null
           $output=Join-Path $env:RUNNER_TEMP 'psprecomp-upload'
           New-Item -ItemType Directory -Force $output | Out-Null
           Push-Location $stage
-          & 'C:\Program Files\7-Zip\7z.exe' a -t7z -mx=5 "$output\PSPRecomp-Offline-Tools-Win64.7z" msys64
+          & 'C:\Program Files\7-Zip\7z.exe' a -tzip -mx=5 "$output\PSPRecompBuilder-V451.1-Full-Portable-Win64.zip" msys64 source PSPRecompBuilder-V451.1.exe LEIA-ME.txt FRONTEND-MANIFEST.json
           if($LASTEXITCODE -ne 0){throw 'Archive failed'}
-          & 'C:\Program Files\7-Zip\7z.exe' t "$output\PSPRecomp-Offline-Tools-Win64.7z"
+          & 'C:\Program Files\7-Zip\7z.exe' t "$output\PSPRecompBuilder-V451.1-Full-Portable-Win64.zip"
           if($LASTEXITCODE -ne 0){throw 'Archive verification failed'}
           Pop-Location
-          Get-FileHash "$output\PSPRecomp-Offline-Tools-Win64.7z" -Algorithm SHA256 | Format-List
-      - name: Upload toolchain only (no original game files)
+          Get-FileHash "$output\PSPRecompBuilder-V451.1-Full-Portable-Win64.zip" -Algorithm SHA256 | Format-List
+      - name: Upload complete portable builder (no original game files)
         uses: actions/upload-artifact@v4
         with:
-          name: PSPRecomp-Offline-Tools-Win64
+          name: PSPRecompBuilder-V451.1-Full-Portable-Win64
           path: ${{ runner.temp }}/psprecomp-upload/*
           compression-level: 0
           retention-days: 14
