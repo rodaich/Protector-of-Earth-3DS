@@ -30,9 +30,10 @@ jobs:
         run: |
           set -euo pipefail
           key=BC26F752D25B92CE272E0F44F7FD5492264BB9D0
+          pacman-key --init
           pacman-key --recv-keys "$key" --keyserver hkps://keyserver.ubuntu.com
-          pacman-key --finger "$key"
-          pacman-key --lsign-key "$key"
+          test "$(gpg --homedir /etc/pacman.d/gnupg --batch --with-colons --fingerprint "$key" | sed -n 's/^fpr:::::::::\([^:]*\):.*/\1/p' | head -1)" = "$key"
+          gpg --homedir /etc/pacman.d/gnupg --batch --yes --quick-lsign-key "$key"
           printf '\n[dkp-libs]\nServer = https://pkg.devkitpro.org/packages\n[dkp-windows]\nServer = https://pkg.devkitpro.org/packages/windows/$arch/\n' >> /etc/pacman.conf
           pacman -Sy --needed --noconfirm 3ds-dev
           test -f /opt/devkitpro/cmake/3DS.cmake
