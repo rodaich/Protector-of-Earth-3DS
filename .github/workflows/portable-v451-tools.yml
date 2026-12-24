@@ -1,0 +1,84 @@
+name: Package offline Windows 3DS toolchain
+on:
+  push:
+    branches: [builder/portable-win64-v451-offline-tools]
+    paths: ['.github/workflows/portable-v451-tools.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - name: Fresh official MSYS2 and UCRT64 build tools
+        uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: UCRT64
+          update: true
+          cache: false
+          install: >-
+            git make cmake ninja curl tar xz patch diffutils
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-7zip
+      - name: Install signed official devkitPro 3DS packages
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          key=BC26F752D25B92CE272E0F44F7FD5492264BB9D0
+          pacman-key --recv-keys "$key" --keyserver hkps://keyserver.ubuntu.com
+          pacman-key --finger "$key"
+          pacman-key --lsign-key "$key"
+          printf '\n[dkp-libs]\nServer = https://pkg.devkitpro.org/packages\n[dkp-windows]\nServer = https://pkg.devkitpro.org/packages/windows/$arch/\n' >> /etc/pacman.conf
+          pacman -Sy --needed --noconfirm 3ds-dev
+          test -f /opt/devkitpro/cmake/3DS.cmake
+          /opt/devkitpro/devkitARM/bin/arm-none-eabi-gcc --version
+          test -f /opt/devkitpro/libctru/include/3ds.h
+      - name: Add offline FFmpeg sources and makerom
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          mkdir -p /psprecomp-offline
+          curl --fail --location --retry 3 https://ffmpeg.org/releases/ffmpeg-7.1.2.tar.xz -o /psprecomp-offline/ffmpeg-7.1.2.tar.xz
+          curl --fail --location --retry 3 https://github.com/3DSGuy/Project_CTR/releases/download/makerom-v0.18.4/makerom-v0.18.4-win_x86_64.zip -o /psprecomp-offline/makerom.zip
+          printf '%s  %s\n' d743507dc66d4c6f8efcce05ff8f5f47163a60e54e0e0c57fa12ec2f54acdf2f /psprecomp-offline/makerom.zip | sha256sum -c
+          pacman -Q > /psprecomp-offline/package-versions.txt
+          sha256sum /psprecomp-offline/*.xz /psprecomp-offline/*.zip > /psprecomp-offline/download-sha256.txt
+      - name: Move and test the bundled root
+        shell: pwsh
+        env:
+          MSYS_SOURCE: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $stage=Join-Path $env:RUNNER_TEMP 'psprecomp-portable'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          $target=Join-Path $stage 'msys64'
+          & robocopy $env:MSYS_SOURCE $target /E /R:2 /W:1 /XD home gnupg cache log tmp var\cache /XF '*.log' /NFL /NDL /NJH /NJS
+          if($LASTEXITCODE -ge 8){throw "Toolchain copy failed: $LASTEXITCODE"}
+          $env:MSYSTEM='UCRT64'
+          $env:MSYS2_PATH_TYPE='strict'
+          & "$target\usr\bin\bash.exe" --login -c 'set -e; export DEVKITPRO=/opt/devkitpro; export DEVKITARM=$DEVKITPRO/devkitARM; export PATH=/ucrt64/bin:/usr/bin:$DEVKITARM/bin:$DEVKITPRO/tools/bin:$PATH; gcc --version; g++ --version; python --version; cmake --version; ninja --version; 7z i >/dev/null; arm-none-eabi-gcc --version; test -f $DEVKITPRO/cmake/3DS.cmake; printf "int main(void){return 0;}\n" >/tmp/pspr-test.c; arm-none-eabi-gcc -march=armv6k -mfloat-abi=hard -c /tmp/pspr-test.c -o /tmp/pspr-test.o; test -s /tmp/pspr-test.o; rm /tmp/pspr-test.c /tmp/pspr-test.o'
+          if($LASTEXITCODE -ne 0){throw 'Relocation smoke test failed'}
+          # No runner home, credentials, local signing keys, or package download caches.
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "$target\home","$target\etc\pacman.d\gnupg","$target\var\cache","$target\var\log","$target\tmp"
+          New-Item -ItemType Directory -Force "$target\tmp" | Out-Null
+          $output=Join-Path $env:RUNNER_TEMP 'psprecomp-upload'
+          New-Item -ItemType Directory -Force $output | Out-Null
+          Push-Location $stage
+          & 'C:\Program Files\7-Zip\7z.exe' a -t7z -mx=5 "$output\PSPRecomp-Offline-Tools-Win64.7z" msys64
+          if($LASTEXITCODE -ne 0){throw 'Archive failed'}
+          & 'C:\Program Files\7-Zip\7z.exe' t "$output\PSPRecomp-Offline-Tools-Win64.7z"
+          if($LASTEXITCODE -ne 0){throw 'Archive verification failed'}
+          Pop-Location
+          Get-FileHash "$output\PSPRecomp-Offline-Tools-Win64.7z" -Algorithm SHA256 | Format-List
+      - name: Upload toolchain only (no original game files)
+        uses: actions/upload-artifact@v4
+        with:
+          name: PSPRecomp-Offline-Tools-Win64
+          path: ${{ runner.temp }}/psprecomp-upload/*
+          compression-level: 0
+          retention-days: 14
