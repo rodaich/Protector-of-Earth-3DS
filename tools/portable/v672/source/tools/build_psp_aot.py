@@ -740,6 +740,7 @@ def main():
     output_variant = ("p" + hashlib.sha256(variant.encode("utf-8")).hexdigest()[:12]) if args.v523_native else variant
     output_version = "V581-NATIVE" if args.v539_native else ("V523-NATIVE" if args.v523_native else version)
     if args.exact_textures: output_version="V608-NATIVE"
+    if args.native_avc_fast: output_version="V672-NATIVE"
     output = work / (output_name(title,output_version,output_variant,commit) if args.result_file or args.revision>=42 else ("psp-aot-" + profile + ".3dsx"))
     shutil.copy2(executable, output)
     cia_output=None
@@ -750,7 +751,14 @@ def main():
             raise ValueError("No valid CIA produced")
         cia_output=output.with_suffix(".cia")
         shutil.copy2(packaged,cia_output)
-        run(sys.executable,ROOT/"tools/validate_ben10_cia.py","--cia",cia_output,"--expected-program-id","000400000B10B200")
+        # Capture only the structural validator's diagnostic (no ISO/guest data).
+        check_cia=[sys.executable,str(ROOT/"tools/validate_ben10_cia.py"),"--cia",str(cia_output),"--expected-program-id","000400000B10B200"]
+        checked=subprocess.run(check_cia,capture_output=True,text=True,stdin=subprocess.DEVNULL)
+        if checked.returncode:
+            detail=(checked.stderr.strip() or checked.stdout.strip() or "no validator detail").splitlines()[-1][:240]
+            print("CIA validator failure: "+detail,flush=True)
+            raise ValueError("CIA structural validation failed: "+detail)
+        print(checked.stdout,flush=True)
     manifest = {"diagnostic_only":args.v88_ge_window or args.v95_ge_hazard or args.v97_chain_profile,"v101_index_cache":args.v101_index_cache,"v103_direct_triangles":args.v103_direct_triangles,"v105_direct_profile":args.v105_direct_profile,"v96_compare64":args.v96_compare64,"v95_ge_hazard":args.v95_ge_hazard,"v97_chain_profile":args.v97_chain_profile,"v94_quiet_gpu_timing":args.v94_quiet_gpu_timing,"v93_group_fpu":args.v93_group_fpu,"v91_group_words":args.v91_group_words,"v91_min_words":[group_min_store,group_min_load] if args.v91_group_words else None,"v90_material_batch":args.v90_material_batch,"v88_ge_window":args.v88_ge_window,"v86_copy_loop":args.v86_copy_loop,"v87_clut_token":args.v87_clut_token,"v85_small_units":args.v85_small_units,"aot_unit_bytes":unit_span,"v84_pack_indices":args.v84_pack_indices,"v83_ge_state":args.v83_ge_state,"v82_aot_schedule":args.v82_aot_schedule,"v81_extended_heap":args.v81_extended_heap,"v78_ge_plain":args.v78_ge_plain,"v77_ge_matrix":args.v77_ge_matrix,"v76_uniform_groups":args.v76_uniform_groups,"v75_dma_overlap":args.v75_dma_overlap,"geometry_epoch":args.v68_geometry_epochs,"v73_hot_profile":args.v73_hot_profile,"v72_native_pacing":args.v72_native_pacing,"v71_texture_compare":args.v71_texture_compare,"v70_vram_account":args.v70_vram_account,"native_resolution":args.native_resolution,"core2_async_queue":args.v67_async_queue,"vfpu_matrix_ct":args.v66_matrix_ct,"core2_parallel_pack":args.v64_parallel_pack,"quick_build":args.quick_build,"game_title":title,"build_version":version,"source_commit":commit,"v42_fast":args.v42_fast,"v44_effects":args.v44_effects,"boot_path": name, "boot_sha256": digest, "load_base": BASE,
                 "aot_translation_units": len(units), "aot_codegen": codegen_audit, "graphics": "software" if args.software_ge else "PICA200",
                 "ge_worker_requested": args.ge_worker, "iso_cache": args.iso_cache,

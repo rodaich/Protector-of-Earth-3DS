@@ -138,17 +138,17 @@ jobs:
               $armLines=$lines[$armIndex..($lines.Count-1)]
               foreach($line in ($armLines | Select-Object -Last 80)){
                 $trim=($line -replace '\x1b\[[0-9;]*m','').Trim()
-                if($trim -match '(?i)CMake Error|CMake Warning|CMakeLists\.txt|cmake:|CMakeCache|CMake configuration|cmake version|MSYS CMake|Ninja|not find|not found|No such file|cannot|could not|invalid|failed|error:|exception|Traceback|\.cmake|\.exe' -and $trim -notmatch 'ctx\.|aot_|recomp_unit_|0x[0-9A-Fa-f]{6,}|generated_unit_\d+\.cpp:[0-9]+:'){
+                if($trim -match '(?i)CIA validator failure:|CIA structural validation failed:|CMake Error|CMake Warning|CMakeLists\.txt|cmake:|CMakeCache|CMake configuration|cmake version|MSYS CMake|Ninja|not find|not found|No such file|cannot|could not|invalid|failed|error:|exception|Traceback|\.cmake|\.exe' -and $trim -notmatch 'ctx\.|aot_|recomp_unit_|0x[0-9A-Fa-f]{6,}|generated_unit_\d+\.cpp:[0-9]+:'){
                   $safe=$trim -replace 'Command .* returned non-zero exit status.*','Subprocess failed'
                   if($safe.Length -gt 400){$safe=$safe.Substring(0,400)}
                   Write-Host ('ARM diagnostic: '+$safe)
                 }
               }
             }
-            $markers=$lines | Where-Object { $_ -match '^(Portable offline|FFmpeg cache|ARM11:|Host tools|CMake Error|[A-Za-z]+Error:|ninja:|Traceback|fatal error:|Build mode|Error|Usage:)' }
+            $markers=$lines | Where-Object { $_ -match '^(CIA validator failure:|Build failed:|Portable offline|FFmpeg cache|ARM11:|Host tools|CMake Error|[A-Za-z.]+Error:|ninja:|Traceback|fatal error:|Build mode|Error|Usage:)' }
             foreach($line in ($markers | Select-Object -Last 25)) {
               # Strip any generated program source/long argument list. Only text errors are reported; never dump the log.
-              if($line -match '^(CMake Error|ninja:|[A-Za-z]+Error:|fatal error:|Error|Usage:)') {
+              if($line -match '^(CIA validator failure:|Build failed:|CMake Error|ninja:|[A-Za-z.]+Error:|fatal error:|Error|Usage:)') {
                 $safe=$line -replace '(0x[0-9A-Fa-f]{6,})','[address]' -replace '(generated_unit_\d+\.cpp:[0-9]+:[0-9]+.*)','[generated source diagnostic]' -replace '(Command .* returned non-zero exit status.*)','Subprocess failed'
                 if($safe.Length -gt 350){$safe=$safe.Substring(0,350)}
                 Write-Host $safe
