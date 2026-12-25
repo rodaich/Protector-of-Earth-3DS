@@ -1,0 +1,292 @@
+name: Validate V642 portable lossless compact audio cache
+on:
+  push:
+    branches: [builder/portable-win64-v451-offline-tools]
+    paths: ['.github/workflows/portable-v642-compact-audio-smoke.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  smoke-original:
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download previously checked portable artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: PSPRecompBuilder-V451.2-Full-Portable-Win64
+          run-id: 51666736471
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pspr-input
+      - name: Extract to short path and prepare owner-provided local test input
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=Join-Path ([IO.Path]::GetPathRoot($env:RUNNER_TEMP)) 'pspr'
+          New-Item -ItemType Directory -Force $root | Out-Null
+          $archive=Join-Path $env:RUNNER_TEMP 'pspr-input\PSPRecompBuilder-V451.2-Full-Portable-Win64.zip'
+          & 'C:\Program Files\7-Zip\7z.exe' x $archive "-o$root" -y -bso0 -bsp0
+          if($LASTEXITCODE -ne 0){throw 'Portable extraction failed'}
+          $patch=Join-Path $env:GITHUB_WORKSPACE 'tools/portable/v503/source'
+          foreach($f in (Get-ChildItem -LiteralPath $patch -Recurse -File)){
+            $rel=[IO.Path]::GetRelativePath($patch,$f.FullName)
+            $dest=Join-Path (Join-Path $root 'source') $rel
+            New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+            Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
+          }
+          $stablePatch=Join-Path $env:GITHUB_WORKSPACE 'tools/portable/v518/source'
+          foreach($f in (Get-ChildItem -LiteralPath $stablePatch -Recurse -File)){
+            $rel=[IO.Path]::GetRelativePath($stablePatch,$f.FullName)
+            $dest=Join-Path (Join-Path $root 'source') $rel
+            New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+            Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
+          }
+          $candidatePatch=Join-Path $env:GITHUB_WORKSPACE 'tools/portable/v539/source'
+          foreach($f in (Get-ChildItem -LiteralPath $candidatePatch -Recurse -File)){
+            $rel=[IO.Path]::GetRelativePath($candidatePatch,$f.FullName)
+            $dest=Join-Path (Join-Path $root 'source') $rel
+            New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+            Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
+          }
+          $atracPatch=Join-Path $env:GITHUB_WORKSPACE 'tools/portable/v567/source'
+          foreach($f in (Get-ChildItem -LiteralPath $atracPatch -Recurse -File)){
+            $rel=[IO.Path]::GetRelativePath($atracPatch,$f.FullName)
+            $dest=Join-Path (Join-Path $root 'source') $rel
+            New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+            Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
+          }
+          $cachePatch=Join-Path $env:GITHUB_WORKSPACE 'tools/portable/v581/source'
+          foreach($f in (Get-ChildItem -LiteralPath $cachePatch -Recurse -File)){
+            $rel=[IO.Path]::GetRelativePath($cachePatch,$f.FullName)
+            $dest=Join-Path (Join-Path $root 'source') $rel
+            New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+            Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
+          }
+          $exactPatch=Join-Path $env:GITHUB_WORKSPACE 'tools/portable/v608/source'
+          foreach($f in (Get-ChildItem -LiteralPath $exactPatch -Recurse -File)){
+            $rel=[IO.Path]::GetRelativePath($exactPatch,$f.FullName)
+            $dest=Join-Path (Join-Path $root 'source') $rel
+            New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+            Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
+          }
+          foreach($patchName in @('v614','v642')){
+            $extraPatch=Join-Path $env:GITHUB_WORKSPACE ("tools/portable/"+$patchName+"/source")
+            foreach($f in (Get-ChildItem -LiteralPath $extraPatch -Recurse -File)){
+              $rel=[IO.Path]::GetRelativePath($extraPatch,$f.FullName)
+              $dest=Join-Path (Join-Path $root 'source') $rel
+              New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+              Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
+            }
+          }
+          $csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          $exe=Join-Path $root 'PSPRecompBuilder-V451.1.exe'
+          & $csc /nologo /target:winexe /platform:x64 /optimize+ "/out:$exe" /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll (Join-Path (Join-Path $root 'source') 'tools/windows-builder/Program.cs')
+          if($LASTEXITCODE -ne 0){throw 'V567 Windows frontend compilation failed'}
+          $ui=Start-Process -FilePath $exe -ArgumentList '--check-v642-ui' -PassThru
+          if(!$ui.WaitForExit(30000)){Stop-Process -Id $ui.Id -Force -ErrorAction SilentlyContinue;throw 'V539 UI validation timed out'}
+          $ui.Refresh()
+          if($ui.ExitCode -ne 0){throw "V567 default GUI profile failed: $($ui.ExitCode)"}
+          Write-Host 'V567 Windows frontend and default GUI preset validated'
+          $input=Join-Path $root 'input'
+          New-Item -ItemType Directory -Force $input | Out-Null
+          # Read only the owner-provided, already authorized test files, no
+          # game data or generated build files are uploaded as artifacts.
+          $index=Invoke-RestMethod 'https://api.github.com/repos/rodaich/beniso/contents/'
+          $rows=@($index | Where-Object {$_.name -match '^ULUS10307\.7z\.\d{3}$'} | Sort-Object name)
+          if($rows.Count -ne 18){throw 'Owner-provided input incomplete'}
+          foreach($row in $rows) {
+            $file=Join-Path $input $row.name
+            for($attempt=1;$attempt -le 4;$attempt++) { try { Invoke-WebRequest -Uri $row.download_url -OutFile $file -ErrorAction Stop; break } catch { if($attempt -eq 4){throw}; Start-Sleep -Seconds (2*$attempt) } }
+            if((Get-Item $file).Length -ne $row.size){throw 'Input chunk length mismatch'}
+          }
+          & 'C:\Program Files\7-Zip\7z.exe' x "$input\ULUS10307.7z.001" "-o$input" -y -bso0 -bsp0
+          if($LASTEXITCODE -ne 0){throw 'Input extraction failed'}
+          $iso=Join-Path $input 'ULUS10307.iso'
+          if((Get-FileHash $iso -Algorithm SHA256).Hash.ToLower() -ne '033f0a4c98134191b7e531b123292039ea5ea7d4320783a1d544072ccf3b6567'){throw 'Original input hash mismatch'}
+          "PSPR_ROOT=$root" >> $env:GITHUB_ENV
+          "PSPR_ISO=$iso" >> $env:GITHUB_ENV
+          Write-Host 'Authorized input integrity verified; no assets will be published.'
+      - name: Recompile original using only portable Windows runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $env:MSYSTEM='UCRT64';$env:MSYS2_PATH_TYPE='strict';$env:CHERE_INVOKING='1';$env:PSPRECOMP_OFFLINE='1'
+          $root=$env:PSPR_ROOT
+          $shell=Join-Path $root 'msys64\usr\bin\bash.exe'
+          $dkp=Join-Path $root 'msys64\opt\devkitpro'
+          $src=Join-Path $root 'source'
+          $out=Join-Path $root 'out'
+          $receipt=Join-Path $root 'receipt.txt'
+          $log=Join-Path $root 'private-build.log'
+          # Do not print original game code, assets, or generated bodies in the public job log.
+          & $shell --login -c 'cd "$(cygpath -u "$1")"; g++ -std=c++17 -Wall -Wextra -Werror -O2 tests/test_atrac_stream.cpp -o /tmp/v567-atrac-test.exe && /tmp/v567-atrac-test.exe' -- $src
+          if($LASTEXITCODE -ne 0){throw 'V567 ATRAC sentinel regression failed'}
+          & $shell --login -c 'cd "$(cygpath -u "$1")"; shift; bash tools/build_new3ds_windows.sh "$@"' -- $src $dkp $env:PSPR_ISO --jobs 6 --revision 55 --native-resolution --v129-snapshot-overlap --v196-native-profile v190 --v198-pcm-bulk --v539-native --new3ds-cia --sd-layout --atrac-cache-mib 256 --compact-audio --build-mode auto --out $out --result-file $receipt *> $log
+          $code=$LASTEXITCODE
+          if($code -ne 0) {
+            $lines=Get-Content $log
+            $armIndex=-1
+            for($i=0;$i -lt $lines.Count;$i++){if($lines[$i] -match 'ARM11: using MSYS CMake'){$armIndex=$i}}
+            if($armIndex -ge 0){
+              $armLines=$lines[$armIndex..($lines.Count-1)]
+              foreach($line in ($armLines | Select-Object -Last 80)){
+                $trim=($line -replace '\x1b\[[0-9;]*m','').Trim()
+                if($trim -match '(?i)CMake Error|CMake Warning|CMakeLists\.txt|cmake:|CMakeCache|CMake configuration|cmake version|MSYS CMake|Ninja|not find|not found|No such file|cannot|could not|invalid|failed|error:|exception|Traceback|\.cmake|\.exe' -and $trim -notmatch 'ctx\.|aot_|recomp_unit_|0x[0-9A-Fa-f]{6,}|generated_unit_\d+\.cpp:[0-9]+:'){
+                  $safe=$trim -replace 'Command .* returned non-zero exit status.*','Subprocess failed'
+                  if($safe.Length -gt 400){$safe=$safe.Substring(0,400)}
+                  Write-Host ('ARM diagnostic: '+$safe)
+                }
+              }
+            }
+            $markers=$lines | Where-Object { $_ -match '^(Portable offline|FFmpeg cache|ARM11:|Host tools|CMake Error|[A-Za-z]+Error:|ninja:|Traceback|fatal error:|Build mode|Error|Usage:)' }
+            foreach($line in ($markers | Select-Object -Last 25)) {
+              # Strip any generated program source/long argument list. Only text errors are reported; never dump the log.
+              if($line -match '^(CMake Error|ninja:|[A-Za-z]+Error:|fatal error:|Error|Usage:)') {
+                $safe=$line -replace '(0x[0-9A-Fa-f]{6,})','[address]' -replace '(generated_unit_\d+\.cpp:[0-9]+:[0-9]+.*)','[generated source diagnostic]' -replace '(Command .* returned non-zero exit status.*)','Subprocess failed'
+                if($safe.Length -gt 350){$safe=$safe.Substring(0,350)}
+                Write-Host $safe
+              }else{Write-Host $line}
+            }
+            throw "Portable original build failed with code $code; raw log not published"
+          }
+          if(!(Test-Path $receipt)){throw 'Missing build receipt'}
+          $three=Get-Content $receipt -Raw
+          $three=$three.Trim()
+          $cia=[IO.Path]::ChangeExtension($three,'.cia')
+          $manifest=[IO.Path]::ChangeExtension($three,'.json')
+          $sdReceipt=[IO.Path]::ChangeExtension($three,'.sd-layout.txt')
+          if(!(Test-Path $three) -or !(Test-Path $cia) -or !(Test-Path $manifest) -or !(Test-Path $sdReceipt)){throw 'Missing final outputs'}
+          $m=Get-Content $manifest -Raw | ConvertFrom-Json
+          $sdRoot=Join-Path (Split-Path -Parent $three) (Get-Content $sdReceipt -Raw).Trim()
+          $layout=Get-Content (Join-Path $sdRoot 'SD-manifest.json') -Raw | ConvertFrom-Json
+          $count=@($layout.files.PSObject.Properties | Where-Object {$_.Name.StartsWith('3ds/psp-iso/resources/')}).Count
+          Write-Host "Actual Windows outputs: resources=$count flags=$(@($m.sd_profile_flags).Count) version=$($m.build_version)"
+          if($m.v581_atrac_cache){Write-Host "Certified cache: tracks=$($m.v581_atrac_cache.tracks) bytes=$($m.v581_atrac_cache.bytes)"}
+          Get-Content $log | Where-Object {$_ -match '^(Local ATRAC host target|Local ATRAC converter|Optional ATRAC cache|Cache refused:|eligible unique tracks)'} | Select-Object -Last 20 | ForEach-Object {Write-Host $_}
+          if($count -ne 488 -or @($m.sd_profile_flags).Count -ne 31 -or !$m.v451_native -or !$m.v465_native -or !$m.v474_native -or !$m.v503_native -or !$m.v523_native -or !$m.v539_native -or $m.build_version -ne 'V465-V509-V642-COMPACT-APZ'){throw 'SD/flags/version validation failed'}
+          foreach($flag in @('v474-shared-stack.flag','v473-audio-compact.flag','v480-audio-pool.flag','v481-audio-retime.flag','v495-raw-vertex.flag','v497-raw-resident.flag')){
+            $path=Join-Path $sdRoot "3ds/psp-iso/$flag"
+            if(!(Test-Path $path) -or (Get-Content $path -Raw) -ne 'P'){throw "Missing/incorrect $flag"}
+          }
+          if($m.v581_atrac_cache.tracks -ne 21 -or $m.v581_atrac_cache.bytes -ne 268351708 -or !$m.v581_atrac_cache.local_only){throw 'Certified local cache validation failed'}
+          if(!$m.v642_apz -or $m.v642_apz.tracks -ne 21 -or $m.v642_apz.original_bytes -ne 268351708 -or $m.v642_apz.compressed_bytes -ge $m.v642_apz.original_bytes -or !$m.v642_apz.local_only){throw 'Compact certified cache validation failed'}
+          $cacheFiles=@($layout.files.PSObject.Properties | Where-Object {$_.Name.StartsWith('3ds/psp-iso/atrac-cache/') -and $_.Name.EndsWith('.apz')})
+          $rawFiles=@($layout.files.PSObject.Properties | Where-Object {$_.Name.StartsWith('3ds/psp-iso/atrac-cache/') -and $_.Name.EndsWith('.apc')})
+          if($cacheFiles.Count -ne 21 -or $rawFiles.Count -ne 0 -or (Get-Content (Join-Path $sdRoot '3ds/psp-iso/v578-atrac-fast.flag') -Raw) -ne 'P' -or (Get-Content (Join-Path $sdRoot '3ds/psp-iso/v639-apz.flag') -Raw) -ne 'P'){throw 'Compact cache SD layout mismatch'}
+          Write-Host "APZ exact source cache: tracks=$($m.v642_apz.tracks) original=$($m.v642_apz.original_bytes) compressed=$($m.v642_apz.compressed_bytes)"
+          $coreFlag=Join-Path $sdRoot '3ds/psp-iso/v450-core3-copy.flag'
+          if(!(Test-Path $coreFlag) -or (Get-Content $coreFlag -Raw) -ne 'D'){throw 'Adaptive core3 flag mismatch'}
+          if((Get-Content (Join-Path $sdRoot '3ds/psp-iso/v517-single-array.flag') -Raw) -ne 'A' -or (Get-Content (Join-Path $sdRoot '3ds/psp-iso/v522-index-compact.flag') -Raw) -ne 'F'){throw 'V539 exact experimental GPU flags mismatch'}
+          if((Get-Content (Join-Path $sdRoot '3ds/psp-iso/v539-strip-bridge.flag') -Raw) -ne 'P'){throw 'V539 strip bridge flag mismatch'}
+          if($m.aot_compile_flags -ne '-O3 -fgcse -fno-schedule-insns -fno-schedule-insns2'){throw 'AOT compiler preset mismatch'}
+          $armLine=(Get-Content $log | Where-Object {$_ -match '^Short ARM11 build directory:'} | Select-Object -Last 1)
+          if(!$armLine){throw 'Missing ARM cache path'}
+          $cache=Join-Path (($armLine -replace '^Short ARM11 build directory:\s*','').Trim()) 'CMakeCache.txt'
+          if(!(Test-Path $cache) -or !(Select-String -LiteralPath $cache -Pattern '^BEN10_AOT_OPT:[^=]+=-O3 -fgcse -fno-schedule-insns -fno-schedule-insns2$' -Quiet)){throw 'Actual CMake AOT flags mismatch'}
+          if(!(Select-String -LiteralPath $cache -Pattern '^PSP_V474_WAD_PROBE:BOOL=ON$' -Quiet)){throw 'V503 WAD probe not installed'}
+          foreach($opt in @('PSP_V482_ADAPTIVE_CORE3','PSP_V495_RAW_VERTEX','PSP_V496_RAW_SCALE','PSP_V497_RAW_RESIDENT','PSP_V502_AUDITED_FORMATS','PSP_V81_EXTENDED_HEAP')){
+            if(!(Select-String -LiteralPath $cache -Pattern ('^'+$opt+':BOOL=ON$') -Quiet)){throw "Missing native option $opt"}
+          }
+          $hash=(Get-FileHash $three -Algorithm SHA256).Hash.ToLower()
+          Write-Host "WINDOWS_V642_ORIGINAL_PORTABLE_PASS 3DSX bytes=$((Get-Item $three).Length) SHA256=$hash CIA bytes=$((Get-Item $cia).Length) resources=$count flags=$(@($m.sd_profile_flags).Count)"
+          # Actual original build success; package source-only update without proprietary game files.
+          # V539: bound artifact filenames independently of the full optimization variant.
+      - name: Package small offline builder update, no original content
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=$env:PSPR_ROOT
+          $dist=Join-Path $env:RUNNER_TEMP 'pspr-v503-patch'
+          $patch=Join-Path $env:GITHUB_WORKSPACE 'tools/portable/v503/source'
+          foreach($f in (Get-ChildItem -LiteralPath $patch -Recurse -File)){
+            $rel=[IO.Path]::GetRelativePath($patch,$f.FullName)
+            $dest=Join-Path (Join-Path $dist 'source') $rel
+            New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+            Copy-Item -LiteralPath $f.FullName -Destination $dest
+          }
+          $stablePatch=Join-Path $env:GITHUB_WORKSPACE 'tools/portable/v518/source'
+          foreach($f in (Get-ChildItem -LiteralPath $stablePatch -Recurse -File)){
+            $rel=[IO.Path]::GetRelativePath($stablePatch,$f.FullName)
+            $dest=Join-Path (Join-Path $dist 'source') $rel
+            New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+            Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
+          }
+          $candidatePatch=Join-Path $env:GITHUB_WORKSPACE 'tools/portable/v539/source'
+          foreach($f in (Get-ChildItem -LiteralPath $candidatePatch -Recurse -File)){
+            $rel=[IO.Path]::GetRelativePath($candidatePatch,$f.FullName)
+            $dest=Join-Path (Join-Path $dist 'source') $rel
+            New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+            Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
+          }
+          $atracPatch=Join-Path $env:GITHUB_WORKSPACE 'tools/portable/v567/source'
+          foreach($f in (Get-ChildItem -LiteralPath $atracPatch -Recurse -File)){
+            $rel=[IO.Path]::GetRelativePath($atracPatch,$f.FullName)
+            $dest=Join-Path (Join-Path $dist 'source') $rel
+            New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+            Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
+          }
+          $cachePatch=Join-Path $env:GITHUB_WORKSPACE 'tools/portable/v581/source'
+          foreach($f in (Get-ChildItem -LiteralPath $cachePatch -Recurse -File)){
+            $rel=[IO.Path]::GetRelativePath($cachePatch,$f.FullName)
+            $dest=Join-Path (Join-Path $dist 'source') $rel
+            New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+            Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
+          }
+          $exactPatch=Join-Path $env:GITHUB_WORKSPACE 'tools/portable/v608/source'
+          foreach($f in (Get-ChildItem -LiteralPath $exactPatch -Recurse -File)){
+            $rel=[IO.Path]::GetRelativePath($exactPatch,$f.FullName)
+            $dest=Join-Path (Join-Path $dist 'source') $rel
+            New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+            Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
+          }
+          foreach($patchName in @('v614','v642')){
+            $extraPatch=Join-Path $env:GITHUB_WORKSPACE ("tools/portable/"+$patchName+"/source")
+            foreach($f in (Get-ChildItem -LiteralPath $extraPatch -Recurse -File)){
+              $rel=[IO.Path]::GetRelativePath($extraPatch,$f.FullName)
+              $dest=Join-Path (Join-Path $dist 'source') $rel
+              New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+              Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
+            }
+          }
+          Copy-Item (Join-Path $root 'PSPRecompBuilder-V451.1.exe') (Join-Path $dist 'PSPRecompBuilder-V451.1.exe')
+          $m=Get-Content (Join-Path $root 'FRONTEND-MANIFEST.json') -Raw | ConvertFrom-Json -AsHashtable
+          foreach($f in Get-ChildItem $dist -Recurse -File){
+            $rel=[IO.Path]::GetRelativePath($dist,$f.FullName).Replace('\','/')
+            $m.files[$rel]=(Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
+          }
+          $m.version='642';$m.windows_incremental_aot_identical=$false;$m.experimental_profile=$true;$m.physical_30fps_proven=$false;$m.windows_complete_build_pending=$false;$m.windows_original_build_validated=$true
+          $m.windows_frontend_default_profile_validated=$true
+          $m | ConvertTo-Json -Depth 8 | Set-Content -Encoding UTF8 (Join-Path $dist 'FRONTEND-MANIFEST.json')
+          @'
+          PSP Recomp Builder V642 - atualização compacta para V451.1/V451.2 Full Portable Win64.
+          Extraia sobre o builder existente, preservando msys64, ISO, outputs, saves e recursos.
+          Abra PSPRecompBuilder-V451.1.exe, selecione V642 áudio ampliado compacto sem perdas e use Automático/completo.
+          A saída SD contém caches .apz preparados do seu ISO local. Para economizar espaço, substitua apenas a pasta atrac-cache antiga depois de confirmar a nova saída; preserve todo o resto.
+          Validado no Windows com ISO original: 3DSX, CIA, 488 recursos, 21 caches compactos locais e 31 flags, sem Docker/WSL.
+          O cache original não é distribuído. A resolução é nativa. A compilação não comprova FPS físico.
+          '@ | Set-Content -Encoding UTF8 (Join-Path $dist 'LEIA-ME-V642.txt')
+          $output=Join-Path $env:RUNNER_TEMP 'pspr-v503-output'
+          New-Item -ItemType Directory -Force $output | Out-Null
+          Push-Location $dist
+          & 'C:\Program Files\7-Zip\7z.exe' a -tzip -mx=5 "$output\PSPRecompBuilder-V642-Atualizacao-Portable-Win64.zip" source PSPRecompBuilder-V451.1.exe LEIA-ME-V642.txt FRONTEND-MANIFEST.json
+          if($LASTEXITCODE -ne 0){throw 'Package failed'}
+          & 'C:\Program Files\7-Zip\7z.exe' t "$output\PSPRecompBuilder-V642-Atualizacao-Portable-Win64.zip"
+          if($LASTEXITCODE -ne 0){throw 'Archive test failed'}
+          Pop-Location
+          Get-FileHash "$output\PSPRecompBuilder-V642-Atualizacao-Portable-Win64.zip" -Algorithm SHA256 | Format-List
+      - name: Publish V642 update only
+        uses: actions/upload-artifact@v4
+        with:
+          name: PSPRecompBuilder-V642-Atualizacao-Portable-Win64
+          path: ${{ runner.temp }}/pspr-v503-output/*
+          compression-level: 0
+          retention-days: 14
+      - name: Clean private working data
+        if: always()
+        shell: pwsh
+        run: |
+          if($env:PSPR_ROOT -and (Test-Path $env:PSPR_ROOT)){Remove-Item -LiteralPath $env:PSPR_ROOT -Recurse -Force}
