@@ -1,0 +1,113 @@
+name: Diagnose V587 local ATRAC converter on portable Windows
+on:
+  push:
+    branches: [builder/portable-win64-v451-offline-tools]
+    paths: ['.github/workflows/portable-v587-cache-smoke.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  smoke-original:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download previously checked portable artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: PSPRecompBuilder-V451.2-Full-Portable-Win64
+          run-id: 51666736471
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pspr-input
+      - name: Extract to short path and prepare owner-provided local test input
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=Join-Path ([IO.Path]::GetPathRoot($env:RUNNER_TEMP)) 'pspr'
+          New-Item -ItemType Directory -Force $root | Out-Null
+          $archive=Join-Path $env:RUNNER_TEMP 'pspr-input\PSPRecompBuilder-V451.2-Full-Portable-Win64.zip'
+          & 'C:\Program Files\7-Zip\7z.exe' x $archive "-o$root" -y -bso0 -bsp0
+          if($LASTEXITCODE -ne 0){throw 'Portable extraction failed'}
+          $patch=Join-Path $env:GITHUB_WORKSPACE 'tools/portable/v503/source'
+          foreach($f in (Get-ChildItem -LiteralPath $patch -Recurse -File)){
+            $rel=[IO.Path]::GetRelativePath($patch,$f.FullName)
+            $dest=Join-Path (Join-Path $root 'source') $rel
+            New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+            Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
+          }
+          $stablePatch=Join-Path $env:GITHUB_WORKSPACE 'tools/portable/v518/source'
+          foreach($f in (Get-ChildItem -LiteralPath $stablePatch -Recurse -File)){
+            $rel=[IO.Path]::GetRelativePath($stablePatch,$f.FullName)
+            $dest=Join-Path (Join-Path $root 'source') $rel
+            New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+            Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
+          }
+          $candidatePatch=Join-Path $env:GITHUB_WORKSPACE 'tools/portable/v539/source'
+          foreach($f in (Get-ChildItem -LiteralPath $candidatePatch -Recurse -File)){
+            $rel=[IO.Path]::GetRelativePath($candidatePatch,$f.FullName)
+            $dest=Join-Path (Join-Path $root 'source') $rel
+            New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+            Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
+          }
+          $atracPatch=Join-Path $env:GITHUB_WORKSPACE 'tools/portable/v567/source'
+          foreach($f in (Get-ChildItem -LiteralPath $atracPatch -Recurse -File)){
+            $rel=[IO.Path]::GetRelativePath($atracPatch,$f.FullName)
+            $dest=Join-Path (Join-Path $root 'source') $rel
+            New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+            Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
+          }
+          $cachePatch=Join-Path $env:GITHUB_WORKSPACE 'tools/portable/v581/source'
+          foreach($f in (Get-ChildItem -LiteralPath $cachePatch -Recurse -File)){
+            $rel=[IO.Path]::GetRelativePath($cachePatch,$f.FullName)
+            $dest=Join-Path (Join-Path $root 'source') $rel
+            New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+            Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
+          }
+          $csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          $exe=Join-Path $root 'PSPRecompBuilder-V451.1.exe'
+          & $csc /nologo /target:winexe /platform:x64 /optimize+ "/out:$exe" /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll (Join-Path (Join-Path $root 'source') 'tools/windows-builder/Program.cs')
+          if($LASTEXITCODE -ne 0){throw 'V567 Windows frontend compilation failed'}
+          $ui=Start-Process -FilePath $exe -ArgumentList '--check-v539-ui' -PassThru
+          if(!$ui.WaitForExit(30000)){Stop-Process -Id $ui.Id -Force -ErrorAction SilentlyContinue;throw 'V539 UI validation timed out'}
+          $ui.Refresh()
+          if($ui.ExitCode -ne 0){throw "V567 default GUI profile failed: $($ui.ExitCode)"}
+          Write-Host 'V567 Windows frontend and default GUI preset validated'
+          $input=Join-Path $root 'input'
+          New-Item -ItemType Directory -Force $input | Out-Null
+          # Read only the owner-provided, already authorized test files, no
+          # game data or generated build files are uploaded as artifacts.
+          $index=Invoke-RestMethod 'https://api.github.com/repos/rodaich/beniso/contents/'
+          $rows=@($index | Where-Object {$_.name -match '^ULUS10307\.7z\.\d{3}$'} | Sort-Object name)
+          if($rows.Count -ne 18){throw 'Owner-provided input incomplete'}
+          foreach($row in $rows) {
+            $file=Join-Path $input $row.name
+            Invoke-WebRequest -Uri $row.download_url -OutFile $file
+            if((Get-Item $file).Length -ne $row.size){throw 'Input chunk length mismatch'}
+          }
+          & 'C:\Program Files\7-Zip\7z.exe' x "$input\ULUS10307.7z.001" "-o$input" -y -bso0 -bsp0
+          if($LASTEXITCODE -ne 0){throw 'Input extraction failed'}
+          $iso=Join-Path $input 'ULUS10307.iso'
+          if((Get-FileHash $iso -Algorithm SHA256).Hash.ToLower() -ne '033f0a4c98134191b7e531b123292039ea5ea7d4320783a1d544072ccf3b6567'){throw 'Original input hash mismatch'}
+          "PSPR_ROOT=$root" >> $env:GITHUB_ENV
+          "PSPR_ISO=$iso" >> $env:GITHUB_ENV
+          Write-Host 'Authorized input integrity verified; no assets will be published.'
+      - name: Validate owner-local converter without ARM recompilation
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $env:MSYSTEM='UCRT64';$env:MSYS2_PATH_TYPE='strict';$env:CHERE_INVOKING='1';$env:PSPRECOMP_OFFLINE='1'
+          $root=$env:PSPR_ROOT
+          $shell=Join-Path $root 'msys64\usr\bin\bash.exe'
+          $src=Join-Path $root 'source'
+          $test=Join-Path $env:GITHUB_WORKSPACE 'tools/portable/v587/test_cache_windows_v587.sh'
+          $work=Join-Path $root 'cache-smoke'
+          & $shell --login -c 'cd "$(cygpath -u "$1")"; bash "$(cygpath -u "$2")" "$3" "$4"' -- $src $test $env:PSPR_ISO $work
+          if($LASTEXITCODE -ne 0){throw "Local converter smoke failed: $LASTEXITCODE"}
+      - name: Clean private working data
+        if: always()
+        shell: pwsh
+        run: |
+          if($env:PSPR_ROOT -and (Test-Path $env:PSPR_ROOT)){Remove-Item -LiteralPath $env:PSPR_ROOT -Recurse -Force}
