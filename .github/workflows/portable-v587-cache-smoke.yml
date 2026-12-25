@@ -1,4 +1,4 @@
-name: Validate V588 Windows ATRAC converter with BCrypt linkage
+name: Validate V590 Windows ATRAC converter with canonical public math tables
 on:
   push:
     branches: [builder/portable-win64-v451-offline-tools]
