@@ -743,6 +743,7 @@ def main():
     if args.native_avc_fast: output_version="V672-NATIVE"
     output = work / (output_name(title,output_version,output_variant,commit) if args.result_file or args.revision>=42 else ("psp-aot-" + profile + ".3dsx"))
     shutil.copy2(executable, output)
+    print("PSPR_DIAG stage=3dsx_copied",flush=True)
     cia_output=None
     if args.new3ds_cia:
         run_arm("--build", arm, "--target", "psp_iso_launcher_cia", "--parallel", args.jobs)
@@ -752,6 +753,7 @@ def main():
         cia_output=output.with_suffix(".cia")
         shutil.copy2(packaged,cia_output)
         # Capture only the structural validator's diagnostic (no ISO/guest data).
+        print("PSPR_DIAG stage=cia_packaged",flush=True)
         check_cia=[sys.executable,str(ROOT/"tools/validate_ben10_cia.py"),"--cia",str(cia_output),"--expected-program-id","000400000B10B200"]
         checked=subprocess.run(check_cia,capture_output=True,text=True,stdin=subprocess.DEVNULL)
         if checked.returncode:
@@ -759,6 +761,7 @@ def main():
             print("CIA validator failure: "+detail,flush=True)
             raise ValueError("CIA structural validation failed: "+detail)
         print(checked.stdout,flush=True)
+        print("PSPR_DIAG stage=cia_validated",flush=True)
     manifest = {"diagnostic_only":args.v88_ge_window or args.v95_ge_hazard or args.v97_chain_profile,"v101_index_cache":args.v101_index_cache,"v103_direct_triangles":args.v103_direct_triangles,"v105_direct_profile":args.v105_direct_profile,"v96_compare64":args.v96_compare64,"v95_ge_hazard":args.v95_ge_hazard,"v97_chain_profile":args.v97_chain_profile,"v94_quiet_gpu_timing":args.v94_quiet_gpu_timing,"v93_group_fpu":args.v93_group_fpu,"v91_group_words":args.v91_group_words,"v91_min_words":[group_min_store,group_min_load] if args.v91_group_words else None,"v90_material_batch":args.v90_material_batch,"v88_ge_window":args.v88_ge_window,"v86_copy_loop":args.v86_copy_loop,"v87_clut_token":args.v87_clut_token,"v85_small_units":args.v85_small_units,"aot_unit_bytes":unit_span,"v84_pack_indices":args.v84_pack_indices,"v83_ge_state":args.v83_ge_state,"v82_aot_schedule":args.v82_aot_schedule,"v81_extended_heap":args.v81_extended_heap,"v78_ge_plain":args.v78_ge_plain,"v77_ge_matrix":args.v77_ge_matrix,"v76_uniform_groups":args.v76_uniform_groups,"v75_dma_overlap":args.v75_dma_overlap,"geometry_epoch":args.v68_geometry_epochs,"v73_hot_profile":args.v73_hot_profile,"v72_native_pacing":args.v72_native_pacing,"v71_texture_compare":args.v71_texture_compare,"v70_vram_account":args.v70_vram_account,"native_resolution":args.native_resolution,"core2_async_queue":args.v67_async_queue,"vfpu_matrix_ct":args.v66_matrix_ct,"core2_parallel_pack":args.v64_parallel_pack,"quick_build":args.quick_build,"game_title":title,"build_version":version,"source_commit":commit,"v42_fast":args.v42_fast,"v44_effects":args.v44_effects,"boot_path": name, "boot_sha256": digest, "load_base": BASE,
                 "aot_translation_units": len(units), "aot_codegen": codegen_audit, "graphics": "software" if args.software_ge else "PICA200",
                 "ge_worker_requested": args.ge_worker, "iso_cache": args.iso_cache,
@@ -776,6 +779,7 @@ def main():
     if args.v313_native:
         manifest["ge_feature_census_default"]=False;manifest["v313_native"]=True
         manifest["physical_30fps_proven"]=False
+    print("PSPR_DIAG stage=manifest_created",flush=True)
     sd_flags=[]
     if args.native_avc_fast:
         sd_flags.append("v670-avc-native-row.flag")
@@ -879,6 +883,7 @@ def main():
             print("Exact original local texture bank:",receipt["entries"],"entries",receipt["bytes"],"bytes",flush=True)
         except (OSError,ValueError,AssertionError,KeyError) as exc:
             print("Optional texture bank unavailable; original decoder retained:",type(exc).__name__,flush=True)
+    print("PSPR_DIAG stage=flags_prepared",flush=True)
     if sd_flags:
         flag_dir=work/(output.stem+"-sd-flags")
         flag_dir.mkdir(exist_ok=True)
@@ -908,6 +913,7 @@ def main():
         print("Private New 3DS CIA created:",cia_output)
     if args.sd_layout:
         from psp_sd_layout_v200 import assemble
+        print("PSPR_DIAG stage=sd_assembly_start",flush=True)
         sd=assemble(work,output,cia_output,resource,loose,sd_flags,work/"native-textures.bin" if native_textures else None,work/"native-geometry.bin" if native_geometry else None,update=args.build_mode=="3dsx-only")
         manifest["sd_layout"]=sd.name;manifest["sd_update_only"]=args.build_mode=="3dsx-only"
         write_changed(output.with_suffix(".sd-layout.txt"),sd.name+"\n")
@@ -929,7 +935,10 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+    except Exception as exc:
+        frames=traceback.extract_tb(exc.__traceback__)
+        safe_frames=",".join(Path(f.filename).name+":"+str(f.lineno) for f in frames[-5:])
+        print("PSPR_DIAG failure_type="+type(exc).__name__+" locations="+safe_frames,flush=True)
         traceback.print_exc()
         print("Build failed:", exc, file=sys.stderr)
         sys.exit(1)

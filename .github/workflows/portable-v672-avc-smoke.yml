@@ -132,6 +132,9 @@ jobs:
           $code=$LASTEXITCODE
           if($code -ne 0) {
             $lines=Get-Content $log
+            # Only explicit non-content stage breadcrumbs and exception type/line numbers.
+            foreach($line in $lines){if($line -match 'PSPR_DIAG (?:stage=[A-Za-z0-9_]+|failure_type=[A-Za-z0-9_]+ locations=[A-Za-z0-9_.:,-]+)'){Write-Host $Matches[0]}}
+
             $armIndex=-1
             for($i=0;$i -lt $lines.Count;$i++){if($lines[$i] -match 'ARM11: using MSYS CMake'){$armIndex=$i}}
             if($armIndex -ge 0){
@@ -145,7 +148,7 @@ jobs:
                 }
               }
             }
-            $markers=$lines | Where-Object { $_ -match '^(CIA validator failure:|Build failed:|Portable offline|FFmpeg cache|ARM11:|Host tools|CMake Error|[A-Za-z.]+Error:|ninja:|Traceback|fatal error:|Build mode|Error|Usage:)' }
+            $markers=$lines | ForEach-Object { $_.ToString().Trim() } | Where-Object { $_ -match '^(CIA validator failure:|Build failed:|Portable offline|FFmpeg cache|ARM11:|Host tools|CMake Error|[A-Za-z.]+Error:|ninja:|Traceback|fatal error:|Build mode|Error|Usage:)' }
             foreach($line in ($markers | Select-Object -Last 25)) {
               # Strip any generated program source/long argument list. Only text errors are reported; never dump the log.
               if($line -match '^(CIA validator failure:|Build failed:|CMake Error|ninja:|[A-Za-z.]+Error:|fatal error:|Error|Usage:)') {
