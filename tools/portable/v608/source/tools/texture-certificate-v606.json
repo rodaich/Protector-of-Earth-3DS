@@ -1,0 +1,3753 @@
+{
+  "schema": 1,
+  "exact_source_and_live_decoded_rgba": true,
+  "textures": [
+    {
+      "key": [
+        1523848589117479981,
+        5,
+        3,
+        1,
+        256,
+        512,
+        256,
+        65283,
+        4691162018310195163
+      ],
+      "raw_sha256": "078554e26962d8e31fb1802aab97fbaf026f55c8de5e63aebd66c07b76b6f1e0",
+      "raw_bytes": 131072,
+      "palette_sha256": "cbc677bc63ad711c15d75dad54cfc3d131dd3d2d9ce7a960ab25acf0a3d08657",
+      "palette_bytes": 1024,
+      "rgba_sha256": "37a74dde64fcb2ab30f946e38c9588ce45b48f1759436cfbbab3cccff4e2ded0",
+      "native_sha256": "bcb195e586d348dbf9cb926a50c64adbabb495af2c015ab971a870b8ffb77a3c",
+      "native_bytes": 524288,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_99.r4s",
+        "block": "file_info",
+        "offset": 635232,
+        "layout": "exact_raw",
+        "source_sha256": "078554e26962d8e31fb1802aab97fbaf026f55c8de5e63aebd66c07b76b6f1e0"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_99.r4s",
+        "block": "file_info",
+        "offset": 634192
+      }
+    },
+    {
+      "key": [
+        14901859614566198480,
+        5,
+        3,
+        1,
+        256,
+        512,
+        256,
+        65283,
+        4407090696518209912
+      ],
+      "raw_sha256": "558d51f9b5e75666bd9ada08bb48327aad7b96d6012394cac646519fa635f876",
+      "raw_bytes": 131072,
+      "palette_sha256": "80569aad0d7c54034c3c8f2558b10d56e2d23c2090d55d7c706050f168fd477d",
+      "palette_bytes": 1024,
+      "rgba_sha256": "ef1843e1492161b743d4ea06b6115493c7d034cb4f6c4752c728d322150cfc2f",
+      "native_sha256": "260049d9cebafe1d1157021205229fb36869047d00d1d507750ee4cc2bd351f3",
+      "native_bytes": 524288,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_99.r4s",
+        "block": "file_info",
+        "offset": 503072,
+        "layout": "exact_raw",
+        "source_sha256": "558d51f9b5e75666bd9ada08bb48327aad7b96d6012394cac646519fa635f876"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_99.r4s",
+        "block": "file_info",
+        "offset": 502032
+      }
+    },
+    {
+      "key": [
+        9294502558191911134,
+        5,
+        3,
+        1,
+        512,
+        512,
+        512,
+        65283,
+        16220192358034368200
+      ],
+      "raw_sha256": "e42ccc0a8b2d9a7853ae8e3922461b23441394b2020b7c0fc76f991a8fd8d8c2",
+      "raw_bytes": 262144,
+      "palette_sha256": "46fbfbab8cbd8b8795af7d9a0cdc27e1ddfc2f14ae17486885f66f6bd350a2e9",
+      "palette_bytes": 1024,
+      "rgba_sha256": "1fc331ad9a6eca1120e485099ebc0e9ee098acf8a47d3608294ed4773dfaf573",
+      "native_sha256": "01b1bed00e97917b2843c567dc7fe1282ebb0300074a00f6f7fb8484151c8948",
+      "native_bytes": 1048576,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1987968,
+        "layout": "exact_raw",
+        "source_sha256": "e42ccc0a8b2d9a7853ae8e3922461b23441394b2020b7c0fc76f991a8fd8d8c2"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1986928
+      }
+    },
+    {
+      "key": [
+        6074437414613475168,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        1808291162704452109
+      ],
+      "raw_sha256": "fdac8af1f84e8ab40becfc908f258688a0e99457f3693c33bfd83c8c8631be0b",
+      "raw_bytes": 4096,
+      "palette_sha256": "c935a09d6f6307e1daf811d77b22b9924b7533c0c64996b19fa417af35b1d843",
+      "palette_bytes": 1024,
+      "rgba_sha256": "8e1a8f04c1832386c72caa5289ea9d05e9cb546fd11aa434958c862298e72683",
+      "native_sha256": "bb590c01371d0eea77173a59945239fb3c950452fd8d7fc6c6f0247835565d1e",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1982784,
+        "layout": "exact_raw",
+        "source_sha256": "fdac8af1f84e8ab40becfc908f258688a0e99457f3693c33bfd83c8c8631be0b"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1981744
+      }
+    },
+    {
+      "key": [
+        732415716300225288,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        803611284821275576
+      ],
+      "raw_sha256": "98d71639e28652739ded85dff41ef3055a4b5166f6b3585c8ecacfb074a6d83f",
+      "raw_bytes": 4096,
+      "palette_sha256": "4acab63612eb16691f8b17b282f4e7332cad2152bc9ce4379660c366afe783bc",
+      "palette_bytes": 1024,
+      "rgba_sha256": "8ea51186cf02ba8eeaca3d1bdd5e57985b3fb92ffe2dc319057a967c9b5b5175",
+      "native_sha256": "0ff045da3bd6410dc14db1aaa3343b9e82d938d243d0f7715583618720a19526",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1977600,
+        "layout": "exact_raw",
+        "source_sha256": "98d71639e28652739ded85dff41ef3055a4b5166f6b3585c8ecacfb074a6d83f"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1976560
+      }
+    },
+    {
+      "key": [
+        17502649842395239274,
+        5,
+        3,
+        1,
+        512,
+        512,
+        512,
+        65283,
+        6920427528457043037
+      ],
+      "raw_sha256": "4f179a6c045e6991be357c4a858ae8219464e240529257de22a184a5e62317de",
+      "raw_bytes": 262144,
+      "palette_sha256": "1675ceef38bc3dfdf1a711164eb763878cf7176b6977e53d0d2cfbd49eaa1a17",
+      "palette_bytes": 1024,
+      "rgba_sha256": "46ff74097bb59b4c4ff5db93cc05acbca8df06dda62e5f9f94339d6083906771",
+      "native_sha256": "d6c1d89fbcf16658fec7ac64065cb35b0eca3156dd9fc86d66d9935d37546224",
+      "native_bytes": 1048576,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1714368,
+        "layout": "exact_raw",
+        "source_sha256": "4f179a6c045e6991be357c4a858ae8219464e240529257de22a184a5e62317de"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1713328
+      }
+    },
+    {
+      "key": [
+        8386041951289496550,
+        5,
+        3,
+        1,
+        512,
+        512,
+        512,
+        65283,
+        6162650645230886074
+      ],
+      "raw_sha256": "57243503cf6a77f664f94ac96a4d0683c4b8d5fcfd9a5c68e1ab81df22c945e1",
+      "raw_bytes": 262144,
+      "palette_sha256": "ab15d66d854b682a1725676c05a4d0af99b230ebe5e5aeb19968c26fba89a381",
+      "palette_bytes": 1024,
+      "rgba_sha256": "b944270bb0b0bdbc4e896c0e408754de0a3d8bf8300ec2c2259459ca3ab46f5c",
+      "native_sha256": "47b4243389119f33c5969fbeca673c7abebf9bfd43be76e2c75582520bcd28c3",
+      "native_bytes": 1048576,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1451136,
+        "layout": "exact_raw",
+        "source_sha256": "57243503cf6a77f664f94ac96a4d0683c4b8d5fcfd9a5c68e1ab81df22c945e1"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1450096
+      }
+    },
+    {
+      "key": [
+        12789628805183486842,
+        5,
+        3,
+        1,
+        256,
+        32,
+        256,
+        65283,
+        11938023605314523044
+      ],
+      "raw_sha256": "f216b137d5a4fd64f7d8a3500ec3a61025dbce76e88eddda9fba058994a6ef66",
+      "raw_bytes": 8192,
+      "palette_sha256": "2f526397892cae11d31ebe78b7068839d3612b4c3fcd61dd01d36429ba05e815",
+      "palette_bytes": 1024,
+      "rgba_sha256": "c369776fa17ff7f38ce5ab04e3daf4f13f913047d126f2368e7b27b4ae17a1e8",
+      "native_sha256": "7ebc276714bfe9d04b165929a3235a98a2d69794a2fbca03794eeb9d617d519a",
+      "native_bytes": 32768,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1441856,
+        "layout": "exact_raw",
+        "source_sha256": "f216b137d5a4fd64f7d8a3500ec3a61025dbce76e88eddda9fba058994a6ef66"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1440816
+      }
+    },
+    {
+      "key": [
+        1405269487885451844,
+        5,
+        3,
+        1,
+        256,
+        256,
+        256,
+        65283,
+        8766485789370577238
+      ],
+      "raw_sha256": "cc900fd9bd1f046973e539d09835bd811acb0bd7cd2f3f297cc1d43ef1763ec3",
+      "raw_bytes": 65536,
+      "palette_sha256": "20b23efc50662e48fe5331d4a702a746601140b8d28e0ff4bbbb459b9e180bd2",
+      "palette_bytes": 1024,
+      "rgba_sha256": "708f6a216a3afb32644128212c08686e48e7cd7415392385ddfc21de68025109",
+      "native_sha256": "f87019d10906f2185e0b64fefbd3eb645a746a63f0df48e2cb1d70147194254d",
+      "native_bytes": 262144,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1375232,
+        "layout": "exact_raw",
+        "source_sha256": "cc900fd9bd1f046973e539d09835bd811acb0bd7cd2f3f297cc1d43ef1763ec3"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1374192
+      }
+    },
+    {
+      "key": [
+        12233282089283795684,
+        4,
+        3,
+        1,
+        256,
+        256,
+        256,
+        65283,
+        16885284455976325576
+      ],
+      "raw_sha256": "7450c966854fe48199cdeebbf18fa5dc7be4cdef3d1747581f979293235366e6",
+      "raw_bytes": 32768,
+      "palette_sha256": "f25eeeaae916086a9500d3b1881fa87649f9c5d8553b65836e7adbaac15cb1f6",
+      "palette_bytes": 64,
+      "rgba_sha256": "0794b86f8242e245ebcfaee734e3244a8c90fa4325d050acfc4df95cb6bb30d9",
+      "native_sha256": "daa6ad93da2f77e1f94ed36d4da95a83615f9129a5971aefd8885a3ceb615329",
+      "native_bytes": 262144,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1341376,
+        "layout": "exact_raw",
+        "source_sha256": "7450c966854fe48199cdeebbf18fa5dc7be4cdef3d1747581f979293235366e6"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1341296
+      }
+    },
+    {
+      "key": [
+        8285762637176105709,
+        5,
+        3,
+        1,
+        64,
+        256,
+        64,
+        65283,
+        8685743765700838153
+      ],
+      "raw_sha256": "52fe0a7271842a76621ce7d670fdd6b373236e3fb336b0c3754a4c1810664237",
+      "raw_bytes": 16384,
+      "palette_sha256": "f832224c92c2adccd966e87990c6427cc6fb24a36fc5ab63517acd00939cf4ed",
+      "palette_bytes": 1024,
+      "rgba_sha256": "89661822b488c3605591c42ab3c52cc5587106f2c0a37ba446110a33074e4654",
+      "native_sha256": "86c02978e4583f2d337b8790527061b16531988d2d13066ceed3f235625c1aaa",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1324864,
+        "layout": "exact_raw",
+        "source_sha256": "52fe0a7271842a76621ce7d670fdd6b373236e3fb336b0c3754a4c1810664237"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1323824
+      }
+    },
+    {
+      "key": [
+        10858148339178736650,
+        5,
+        3,
+        1,
+        256,
+        256,
+        256,
+        65283,
+        5068385680666443605
+      ],
+      "raw_sha256": "c5730f494e15f7e4fffd2cddceedf43fe7d31f5fb06d84a8a4e3dff60eb3d06c",
+      "raw_bytes": 65536,
+      "palette_sha256": "865a3dd429725be4dbb7549eff03a34ea6e72f7ef63ca95d5c08d156a1c7c130",
+      "palette_bytes": 1024,
+      "rgba_sha256": "8e699f73dc94ffb77ba3864151d2a722d852f66c09e175658be0c4707959cd83",
+      "native_sha256": "9af039dcaadd0a77a9e636b50a7d9a616581ff0d37a019ceed00946c0c1c3879",
+      "native_bytes": 262144,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1258240,
+        "layout": "exact_raw",
+        "source_sha256": "c5730f494e15f7e4fffd2cddceedf43fe7d31f5fb06d84a8a4e3dff60eb3d06c"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1257200
+      }
+    },
+    {
+      "key": [
+        72041246921445937,
+        4,
+        3,
+        1,
+        256,
+        256,
+        256,
+        65283,
+        4135402463417629505
+      ],
+      "raw_sha256": "d0fd7000f8f3e7f70ce23a7ae079f33aa2652be11b264774a834a3eb70f8cc00",
+      "raw_bytes": 32768,
+      "palette_sha256": "5be0dec8c64b86950f585fe1901e1b644fcfd3a9f0b07793d6ce3ad4e396b13b",
+      "palette_bytes": 64,
+      "rgba_sha256": "76ba22c5fc90e7424aac0df7a919d150af03e75d6dcb16e6b9da58f6203211ab",
+      "native_sha256": "ec89a39af0d5dbd96bdcd1eeeeaa5fe043d75f843e221c7e89e70724e0a54dcd",
+      "native_bytes": 262144,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1224384,
+        "layout": "exact_raw",
+        "source_sha256": "d0fd7000f8f3e7f70ce23a7ae079f33aa2652be11b264774a834a3eb70f8cc00"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1224304
+      }
+    },
+    {
+      "key": [
+        6676455247317710404,
+        4,
+        3,
+        1,
+        64,
+        256,
+        64,
+        65283,
+        10908908347789398799
+      ],
+      "raw_sha256": "b76f25a5b13f7e8266e011145bdf12c9dbaec05d64159e4cfa1c81c663b6e697",
+      "raw_bytes": 8192,
+      "palette_sha256": "1c05ad78f0cb3ccc5c5dd4157f949a3bc0fdf0690689182a62495d717746a974",
+      "palette_bytes": 64,
+      "rgba_sha256": "3891c7539ab50419980b1fd3b422c8f84fff09a69b9901d1f8d4023362da20f7",
+      "native_sha256": "6f6cb940997d275f3bea652da87e0516f5d102165e45132b9a65d2f1c657bb7d",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1216064,
+        "layout": "exact_raw",
+        "source_sha256": "b76f25a5b13f7e8266e011145bdf12c9dbaec05d64159e4cfa1c81c663b6e697"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1215984
+      }
+    },
+    {
+      "key": [
+        8404390247885842365,
+        5,
+        3,
+        1,
+        256,
+        256,
+        256,
+        65283,
+        414125765144973703
+      ],
+      "raw_sha256": "e99778f3cf8088d0da9c1786aee31f3f95ecaee9a3583d5e6cb0372ceab1ad4a",
+      "raw_bytes": 65536,
+      "palette_sha256": "d38e8de8be664358988af56e641a4543cbd44b24cbddeeccae877bfacb63b234",
+      "palette_bytes": 1024,
+      "rgba_sha256": "f45278ed235700c081a96acf3993442cad3f7c98c320a24dc3917be94e133355",
+      "native_sha256": "d4893b29f5bf2ca9e18561ab960bbe8aeed43f4caaeb3c63434a21940966c57e",
+      "native_bytes": 262144,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1150400,
+        "layout": "exact_raw",
+        "source_sha256": "e99778f3cf8088d0da9c1786aee31f3f95ecaee9a3583d5e6cb0372ceab1ad4a"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1149360
+      }
+    },
+    {
+      "key": [
+        8816015115855254309,
+        5,
+        3,
+        1,
+        256,
+        256,
+        256,
+        65283,
+        13028003569860049567
+      ],
+      "raw_sha256": "0c493dc76f61403c38238537b839cb7f13ff66c45c14ee1bdcd559b67869dbd5",
+      "raw_bytes": 65536,
+      "palette_sha256": "a85d2aaffbfd060edb34be18060d5eb4f4b908dcc0e2f4ef2a0cde47a5d828d7",
+      "palette_bytes": 1024,
+      "rgba_sha256": "a030fd17452dce0e3dd990759a69a31127cc55e69a2336de963a865d3c6bd79d",
+      "native_sha256": "ab0e7ae21274a6dca2fd33b2285381c7cd2f132214b7de4328f6104249424016",
+      "native_bytes": 262144,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1083776,
+        "layout": "exact_raw",
+        "source_sha256": "0c493dc76f61403c38238537b839cb7f13ff66c45c14ee1bdcd559b67869dbd5"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1082736
+      }
+    },
+    {
+      "key": [
+        16224327425614378398,
+        5,
+        3,
+        1,
+        256,
+        256,
+        256,
+        65283,
+        12489184813958573706
+      ],
+      "raw_sha256": "0231f6cf409f0b4fed7540d2d80ea3fd63dc702ecab18b39c76e3a3bc7f31e68",
+      "raw_bytes": 65536,
+      "palette_sha256": "8a529b391cf3efc60a779a9c9761d094f4370b40de9e6801ef07698e5885aa5d",
+      "palette_bytes": 1024,
+      "rgba_sha256": "009d6a6b3c8d0ce9296a03c82248e8baac30be1ab3fb082bf4fbe1a66ff7d8b4",
+      "native_sha256": "a1796d84666bb7fa3f2d29b58ed184d8de8de169b2e223dcdf31914ee92f5157",
+      "native_bytes": 262144,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1017152,
+        "layout": "exact_raw",
+        "source_sha256": "0231f6cf409f0b4fed7540d2d80ea3fd63dc702ecab18b39c76e3a3bc7f31e68"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 1016112
+      }
+    },
+    {
+      "key": [
+        494517322484483185,
+        5,
+        3,
+        1,
+        256,
+        256,
+        256,
+        65283,
+        10173956056507152516
+      ],
+      "raw_sha256": "a87771ee5be68271f6f1d9ba09b80dd4d886369b6cc7025d64eff04d6aebf424",
+      "raw_bytes": 65536,
+      "palette_sha256": "b9b3447109e16549565abbed7e1f8c70763a0a4284c3ddbe223b6e5675b2dead",
+      "palette_bytes": 1024,
+      "rgba_sha256": "5616800ecfaeb96f315ac6d62d93998e4edfe3b33c935bc1125df8cd7e6784b0",
+      "native_sha256": "bb5b4ee15bb3bcda8e5240738f9dc9dbe88b2c421a06d4e03701ea66b3d19c72",
+      "native_bytes": 262144,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 950528,
+        "layout": "exact_raw",
+        "source_sha256": "a87771ee5be68271f6f1d9ba09b80dd4d886369b6cc7025d64eff04d6aebf424"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 949488
+      }
+    },
+    {
+      "key": [
+        789140693979142292,
+        5,
+        3,
+        1,
+        256,
+        256,
+        256,
+        65283,
+        11124619062438259925
+      ],
+      "raw_sha256": "2db24f49ac99256c1d77c3359677dfddaf39b5d2115dafe9a12e385648d4e021",
+      "raw_bytes": 65536,
+      "palette_sha256": "188bb62dcc826d89df6452cdf891914300fc33432fcf41abe3893ea1bee34940",
+      "palette_bytes": 1024,
+      "rgba_sha256": "ee7206a00c3f05d05064c787001209d7fb2e8e28fce03af4c7b0b60c5a152a3e",
+      "native_sha256": "9744b3609537efe09f835fdcb0ce2f2a537725083f16701696465fa5e033ad7f",
+      "native_bytes": 262144,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 883904,
+        "layout": "exact_raw",
+        "source_sha256": "2db24f49ac99256c1d77c3359677dfddaf39b5d2115dafe9a12e385648d4e021"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 882864
+      }
+    },
+    {
+      "key": [
+        7983962284865089304,
+        5,
+        3,
+        1,
+        256,
+        256,
+        256,
+        65283,
+        3937746299667913503
+      ],
+      "raw_sha256": "67d2d04046a387ea7b6cebfd440ffb86e5ba8d49f84ceb64da2e6e4f00f0bea9",
+      "raw_bytes": 65536,
+      "palette_sha256": "b462c964807a6534fa40f574f1198a8fc8f495ba95423725832440ac5286fb05",
+      "palette_bytes": 1024,
+      "rgba_sha256": "db4371a4d129538d337bf7106b47dfea3169356da92178d1bd33ee2c1ece3f6f",
+      "native_sha256": "0a52015867ca98e222d9598161bdf09cb2a91813b6e279eca2c03b8cc4019721",
+      "native_bytes": 262144,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 817280,
+        "layout": "exact_raw",
+        "source_sha256": "67d2d04046a387ea7b6cebfd440ffb86e5ba8d49f84ceb64da2e6e4f00f0bea9"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 816240
+      }
+    },
+    {
+      "key": [
+        1508865808346307507,
+        4,
+        3,
+        1,
+        256,
+        256,
+        256,
+        65283,
+        946335964821850341
+      ],
+      "raw_sha256": "3bde0a60a24f29f3cf1622efc5ccc0cc2b55a668b017b2d4ebfdf5e65b0ae564",
+      "raw_bytes": 32768,
+      "palette_sha256": "6ba6270c0125e2fc36e9436f47f0b806937cb971232c73ae90c18f4198e384fc",
+      "palette_bytes": 64,
+      "rgba_sha256": "683ec867c7d71b7f77c41062c5de0dab65c481f7e929278825e1e23dba8c3090",
+      "native_sha256": "b61c55e1e7453ffeeda8e2ce4d44f7c8ba19acc8f8587e49c3319573bc399306",
+      "native_bytes": 262144,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 783424,
+        "layout": "exact_raw",
+        "source_sha256": "3bde0a60a24f29f3cf1622efc5ccc0cc2b55a668b017b2d4ebfdf5e65b0ae564"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 783344
+      }
+    },
+    {
+      "key": [
+        16117522527285900583,
+        4,
+        3,
+        1,
+        32,
+        32,
+        32,
+        65283,
+        3171099200393503853
+      ],
+      "raw_sha256": "260c85a0dd2bddf2570bfb1beec9b8d79260c784ea43e000c662773698e39535",
+      "raw_bytes": 512,
+      "palette_sha256": "477fd6436e0bf664eccc2cc9fdc71f273eff730e01657ac004dcf8cd3eb8580b",
+      "palette_bytes": 64,
+      "rgba_sha256": "bee4dbaff6ef55ec335a1a1e3587e84d7496ef61427b0cfd96227bb1438e8cd1",
+      "native_sha256": "00ddcae5857f567da3d3742a84c90f802ecbb83235d37ba806c8774548939f31",
+      "native_bytes": 4096,
+      "source": {
+        "path": "PSP_GAME/USRDIR/05_07.r4s",
+        "block": "file_info",
+        "offset": 417312,
+        "layout": "exact_raw",
+        "source_sha256": "260c85a0dd2bddf2570bfb1beec9b8d79260c784ea43e000c662773698e39535"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/05_07.r4s",
+        "block": "file_info",
+        "offset": 417232
+      }
+    },
+    {
+      "key": [
+        6485914435438721253,
+        4,
+        3,
+        1,
+        8,
+        8,
+        32,
+        65283,
+        13507532878054210036
+      ],
+      "raw_sha256": "5b517952cbe9c4c147bc3f3434f9d82409e76d09ea58905aefe7fb5415912d9a",
+      "raw_bytes": 116,
+      "palette_sha256": "fd972dff73580d3bd978f52d229447906044880583088074dbbf96f6b399652c",
+      "palette_bytes": 64,
+      "rgba_sha256": "2c893cd47b6757133987906e00c55e6dcce3c567b9df9e7f91ffecd3604cc6a6",
+      "native_sha256": "a9faedf005419034af9a0adfb822237e183bb5e6315f586c2abfa999e13125fa",
+      "native_bytes": 256,
+      "source": {
+        "path": "PSP_GAME/USRDIR/21_08.r4m",
+        "block": "file_info",
+        "offset": 905781,
+        "layout": "exact_raw",
+        "source_sha256": "5b517952cbe9c4c147bc3f3434f9d82409e76d09ea58905aefe7fb5415912d9a"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/21_08.r4m",
+        "block": "file_info",
+        "offset": 905712
+      }
+    },
+    {
+      "key": [
+        13186258087418986546,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        16474671611119314454
+      ],
+      "raw_sha256": "24385c5e2e083db16f93197a14bfcbf4a1f67db13f63b81b8d6b9e0e0c5ce332",
+      "raw_bytes": 4096,
+      "palette_sha256": "b9255c600640603e3972e4663e87b487463dc17d45bf0b7720b4d96efda36b3e",
+      "palette_bytes": 1024,
+      "rgba_sha256": "25575d77b5331883b7482e9e98c6c6014a229c761906aecb6ef5073101ffe8af",
+      "native_sha256": "0d133258adbe2118b507ff1f5736386ab2a5a3fff0630f243069ce98ce18d160",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/05_07.r4s",
+        "block": "file_info",
+        "offset": 412832,
+        "layout": "exact_raw",
+        "source_sha256": "24385c5e2e083db16f93197a14bfcbf4a1f67db13f63b81b8d6b9e0e0c5ce332"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/05_07.r4s",
+        "block": "file_info",
+        "offset": 411792
+      }
+    },
+    {
+      "key": [
+        15366829242709426238,
+        5,
+        3,
+        1,
+        256,
+        512,
+        256,
+        65283,
+        3093800797466920091
+      ],
+      "raw_sha256": "a20c97df173bb78ed5f0cb61f4ab9ebd3af32117776d6ffd9fa01d754865bf5a",
+      "raw_bytes": 131072,
+      "palette_sha256": "f62e9d71bfdab58d21a3638753c0f93e664991760bce3fc6b94dcbcc64ea0dea",
+      "palette_bytes": 1024,
+      "rgba_sha256": "f8e334b746a655add004e1eddd5ea2c0efbb2a75b0556f194e47324ccead2e8b",
+      "native_sha256": "3fd1b7a63e24b0b11c90ab8409eb5d05e6390b0daf35fdf745d63533f9d63e69",
+      "native_bytes": 524288,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 646144,
+        "layout": "exact_raw",
+        "source_sha256": "a20c97df173bb78ed5f0cb61f4ab9ebd3af32117776d6ffd9fa01d754865bf5a"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_91.r4s",
+        "block": "file_info",
+        "offset": 645104
+      }
+    },
+    {
+      "key": [
+        16325870537913207993,
+        4,
+        3,
+        1,
+        32,
+        128,
+        32,
+        65283,
+        8441468445903402620
+      ],
+      "raw_sha256": "ba62405e2001f415fc1530543a3bc8efb1d1acee687e0679f68296716405b0b2",
+      "raw_bytes": 2048,
+      "palette_sha256": "cf2e14f16d6171ca62f07d6da4e6d7d26eb2b77820870332b40a7d5ced28d8ed",
+      "palette_bytes": 64,
+      "rgba_sha256": "33158e828be02d965feb6f31e5464e2a0e03571f37557d190d812ae227052244",
+      "native_sha256": "7286d59fdf7e06972c757bf6f125fd8fa1be187c3db405735a26c092f4fe1e62",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 1944320,
+        "layout": "exact_raw",
+        "source_sha256": "ba62405e2001f415fc1530543a3bc8efb1d1acee687e0679f68296716405b0b2"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 1944240
+      }
+    },
+    {
+      "key": [
+        8231381627905229659,
+        4,
+        3,
+        1,
+        32,
+        128,
+        32,
+        65283,
+        13990720408428300775
+      ],
+      "raw_sha256": "c58e83fca8b3aff4b9874777be7d96f4e72cc256ef81f78c44421a640a57e3f6",
+      "raw_bytes": 2048,
+      "palette_sha256": "95c47dbbf7f4558e51320989a7c7ea525abb4877aece7a037bbc4968601dfcbe",
+      "palette_bytes": 64,
+      "rgba_sha256": "ea0f59a74ac36c336f10ff4a2844ee5751269471dc106f11f74fba3cf1988d16",
+      "native_sha256": "3b4ae37878eecd8cd36198371cac54a4d88ae196071e220d46948626c3c0c5bd",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_04.r4s",
+        "block": "file_info",
+        "offset": 2943840,
+        "layout": "exact_raw",
+        "source_sha256": "c58e83fca8b3aff4b9874777be7d96f4e72cc256ef81f78c44421a640a57e3f6"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_04.r4s",
+        "block": "file_info",
+        "offset": 2943760
+      }
+    },
+    {
+      "key": [
+        266030507685328442,
+        5,
+        3,
+        1,
+        32,
+        128,
+        32,
+        65283,
+        16186553863398723453
+      ],
+      "raw_sha256": "2a50fe864bd2e6e5a7162d7523043fd2f25e81c7ea3ec46f6a7fa372ec0a5b8e",
+      "raw_bytes": 4096,
+      "palette_sha256": "4ce23940348d7665126277618f39785faa243a4d09759fad08c9491ad7c58993",
+      "palette_bytes": 1024,
+      "rgba_sha256": "0c6f7a1a3d28c1ec6b38945cd0e34c13db380d1377c93f169fa545c4c6bc591f",
+      "native_sha256": "45f1dc193fbbc394b8e3553faae14125fa399ed64f45171e86414de961dd473c",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_04.r4s",
+        "block": "file_info",
+        "offset": 2939616,
+        "layout": "exact_raw",
+        "source_sha256": "2a50fe864bd2e6e5a7162d7523043fd2f25e81c7ea3ec46f6a7fa372ec0a5b8e"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_04.r4s",
+        "block": "file_info",
+        "offset": 2938576
+      }
+    },
+    {
+      "key": [
+        17230612579173814124,
+        4,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        9922733423644618159
+      ],
+      "raw_sha256": "1c47e725fc8dd28585c80fb91b8392a43c100f2fc8adfd8987246fc277ca1fc9",
+      "raw_bytes": 2048,
+      "palette_sha256": "00fcfa77aa37e01f4c95e079700b6a60db021de8a83bdd26b91f8017bc85dac8",
+      "palette_bytes": 64,
+      "rgba_sha256": "3f66a6372769f3bbe6b706330f290bda09248774a6e6d816e27a93fdb8594278",
+      "native_sha256": "cac3af19fdd124341da3702b9e140f2d54673ce368b8d996b2c0aacd37236c6b",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 655872,
+        "layout": "exact_raw",
+        "source_sha256": "1c47e725fc8dd28585c80fb91b8392a43c100f2fc8adfd8987246fc277ca1fc9"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 655792
+      }
+    },
+    {
+      "key": [
+        12950649597668461807,
+        5,
+        3,
+        1,
+        256,
+        256,
+        256,
+        65283,
+        3713188841896465286
+      ],
+      "raw_sha256": "eb94f36c0b69f3fd708d38a4dc49154dffb2c76694b997307a51cd834cfdbe0c",
+      "raw_bytes": 65536,
+      "palette_sha256": "71703b5cf06955efb1e2c7c5e891ad23afc46c3f31ab091088787f29307dc050",
+      "palette_bytes": 1024,
+      "rgba_sha256": "4d2ed694b94bab29dbfeef6a08ef0aaca2b9c31cce3d104a8bc6f4063c4afde0",
+      "native_sha256": "b996651233a2e4bb2948950a918f8b614096429aa0c8afed8edaefa7990adeb2",
+      "native_bytes": 262144,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 500928,
+        "layout": "exact_raw",
+        "source_sha256": "eb94f36c0b69f3fd708d38a4dc49154dffb2c76694b997307a51cd834cfdbe0c"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 499888
+      }
+    },
+    {
+      "key": [
+        280079713492401652,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        9805957472167386089
+      ],
+      "raw_sha256": "494c5a76c81254673269bb994fe5e952d6667d20adadd534e35196c78f7a3013",
+      "raw_bytes": 4096,
+      "palette_sha256": "0026e28b42689e98ae02eb88c8f8797948b0ad58c76ad4e84b44ff41f0a29671",
+      "palette_bytes": 1024,
+      "rgba_sha256": "fcc8438a83ab8c7530713b6261393fddeee40911ab655d9146f6ff29b567eea5",
+      "native_sha256": "1d3842a3f403df784388e5219d524838c0d99a7ed0755ea8f590f02ac5bcbc49",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 651648,
+        "layout": "exact_raw",
+        "source_sha256": "494c5a76c81254673269bb994fe5e952d6667d20adadd534e35196c78f7a3013"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 650608
+      }
+    },
+    {
+      "key": [
+        9028190385619577026,
+        4,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        15796379803227778035
+      ],
+      "raw_sha256": "eb331cac667fa910f91c21895751f508d92f7f703bed87117a4ad2297ec845b1",
+      "raw_bytes": 8192,
+      "palette_sha256": "2b5b59f0b5666b5b8c7ac875595a06c463d3ea216e8b4eed6ae3b0e74b54f9f9",
+      "palette_bytes": 64,
+      "rgba_sha256": "4b29c2696d782f522a79e8ac7c2ced06baa4bf3edc212e8aeaf4778dd2bc795d",
+      "native_sha256": "269f914abe277ec3d267a7309e0607d99b0a9b8e5c0e9f84a379747f0879ebe8",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 658048,
+        "layout": "exact_raw",
+        "source_sha256": "eb331cac667fa910f91c21895751f508d92f7f703bed87117a4ad2297ec845b1"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 657968
+      }
+    },
+    {
+      "key": [
+        4049345724757168838,
+        5,
+        3,
+        1,
+        256,
+        256,
+        256,
+        65283,
+        11275511663053310347
+      ],
+      "raw_sha256": "9d717803a03b2caa93f1da8b02c81ea416dabad431b9d4ca191222a6f8a0fd33",
+      "raw_bytes": 65536,
+      "palette_sha256": "80bb0a68c3cb8745a622bc9848c85cb1ce0caac369a19507803f7f5ab2db63ee",
+      "palette_bytes": 1024,
+      "rgba_sha256": "e7ef02a2f7ac14ebb7e629bcf8037f28aaaa6abbdf3938b65371cff4e2504f9f",
+      "native_sha256": "aceeeb224796c689f783bcac0d9b96065b20a685d967a25ab92b2983b83809d4",
+      "native_bytes": 262144,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 809792,
+        "layout": "exact_raw",
+        "source_sha256": "9d717803a03b2caa93f1da8b02c81ea416dabad431b9d4ca191222a6f8a0fd33"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 808752
+      }
+    },
+    {
+      "key": [
+        5530701035347497197,
+        4,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        7955406987294621921
+      ],
+      "raw_sha256": "b3a125cc2f6d7c71bb76a9610fd08d86fe3c32ca680475d50f074d0e30e7b60d",
+      "raw_bytes": 8192,
+      "palette_sha256": "19f9556f3a3130cef0ac0fec093483b11bf25e1b95bc0402c4ea90ae3c92c6f3",
+      "palette_bytes": 64,
+      "rgba_sha256": "87df513c7e73d16b3dfe18103c48bbcf87f17fa206547422a9a69fc3852804a1",
+      "native_sha256": "b899f0c0050df07052a22c6531ae510703f36a618d296ab0a2704444e166332b",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 875456,
+        "layout": "exact_raw",
+        "source_sha256": "b3a125cc2f6d7c71bb76a9610fd08d86fe3c32ca680475d50f074d0e30e7b60d"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 875376
+      }
+    },
+    {
+      "key": [
+        7652510757114006254,
+        5,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        6667215268874040325
+      ],
+      "raw_sha256": "cacee0a1fda189d974b532d7d2cfa0ae1e23f2af42c7f392978baac67a40b509",
+      "raw_bytes": 16384,
+      "palette_sha256": "37973337c12c3e251e10233219d5828a4791e36c62ccedb788551a77c0f54718",
+      "palette_bytes": 1024,
+      "rgba_sha256": "18861b8b21fd2aa29763b490433ed9f1d5d57934edbfa4f4dbf0c29b78442bdd",
+      "native_sha256": "f70af519220e3239c169ff5c03fbcff56741dd09520d0db7e603173fcda8ae05",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 774848,
+        "layout": "exact_raw",
+        "source_sha256": "cacee0a1fda189d974b532d7d2cfa0ae1e23f2af42c7f392978baac67a40b509"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 773808
+      }
+    },
+    {
+      "key": [
+        2801743376500677637,
+        5,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        18360897938400566679
+      ],
+      "raw_sha256": "d27471263ee6b91b7ef62a6d589a95aa78d19462c0865d5339ab025c664a1f37",
+      "raw_bytes": 16384,
+      "palette_sha256": "9c2c16932d2b1c6fdc91e5057ac4f5b9608a5dfd9e872eaf240c2af24cb9caf9",
+      "palette_bytes": 1024,
+      "rgba_sha256": "46334e49cc988bbb76c59b589068917e5a927b16b244e9316e6bfabcf357660e",
+      "native_sha256": "a26e0669bc93c72444e5bbbf5389638709902a7ec745d1ee0957dc4d6f76ce9d",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 792320,
+        "layout": "exact_raw",
+        "source_sha256": "d27471263ee6b91b7ef62a6d589a95aa78d19462c0865d5339ab025c664a1f37"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 791280
+      }
+    },
+    {
+      "key": [
+        2238643787876356975,
+        5,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        6642614625197444340
+      ],
+      "raw_sha256": "776553eb22e9fc382b0e47120c58be263ff5cee6bc09030efbad77a4dfe98bfd",
+      "raw_bytes": 16384,
+      "palette_sha256": "b73839749f5b27074b4c02c3ff3f21ee8ca52c5fc3798c71f94c049444c6606d",
+      "palette_bytes": 1024,
+      "rgba_sha256": "c8a53a94588e009a601a2306c3528bbf4aa4d42a2245080af0b476fcfff11cd0",
+      "native_sha256": "122b2a275e2f9a6b83463ec854b32c601a145e9433315f4557160ef91e571fb3",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 738560,
+        "layout": "exact_raw",
+        "source_sha256": "776553eb22e9fc382b0e47120c58be263ff5cee6bc09030efbad77a4dfe98bfd"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 737520
+      }
+    },
+    {
+      "key": [
+        17602381948232243313,
+        4,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        5020094197793566122
+      ],
+      "raw_sha256": "abc6b3d86186bc5a2d70e16f13ad6eda8d2d60c805f32cffb7904be7f2b3f707",
+      "raw_bytes": 8192,
+      "palette_sha256": "697f42e245c3ffc6f444822328df76c353ec6d69bc033e7ea781b235b28fe41b",
+      "palette_bytes": 64,
+      "rgba_sha256": "f1b9a9026026e30d9cde3f9283b5ebae34b67a5677ae7313643dbc756fc30bf8",
+      "native_sha256": "96d958aed44ea7b3b61b67ea57fb644de65cc9dacb06e6ce6f81116ab894d11b",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 765568,
+        "layout": "exact_raw",
+        "source_sha256": "abc6b3d86186bc5a2d70e16f13ad6eda8d2d60c805f32cffb7904be7f2b3f707"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 765488
+      }
+    },
+    {
+      "key": [
+        4264490491260733772,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        13332333318954589631
+      ],
+      "raw_sha256": "3fbffba9c914826c991f64b1b25178235c8d45a5e702fec22a235850b9292ada",
+      "raw_bytes": 4096,
+      "palette_sha256": "9026c4af3233e74023845743bdcb1d5f331d2c3a09172cb08badcab1decd8d71",
+      "palette_bytes": 1024,
+      "rgba_sha256": "f75f3f64fce3453285b77164d3e6de2fec5b684812bd85ff5679f25c1460af7c",
+      "native_sha256": "eda46077825dfb5c1c5e3f2d625684ccf1c59bff1d003ecb5ae6a0071a1abbd8",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 701440,
+        "layout": "exact_raw",
+        "source_sha256": "3fbffba9c914826c991f64b1b25178235c8d45a5e702fec22a235850b9292ada"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 700400
+      }
+    },
+    {
+      "key": [
+        15826883061154317321,
+        4,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        18298664409536168419
+      ],
+      "raw_sha256": "c2948fd353277568d2bf0e4caea02c9e45594ffc285b6a12e4d3c52359dfeb60",
+      "raw_bytes": 2048,
+      "palette_sha256": "f6c71ccb88fca7bdbf14e5f753d70de90ce3e9c557a6d9efd1bad7baaef83132",
+      "palette_bytes": 64,
+      "rgba_sha256": "f7ecf8e202e52b8cefbac85fd7bacad911c74d36f807aa68730a0a12759cc011",
+      "native_sha256": "3c45f339769faeeeea20e6b56bc3402ccbca02e68c234783856c48754c7f6e21",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 497792,
+        "layout": "exact_raw",
+        "source_sha256": "c2948fd353277568d2bf0e4caea02c9e45594ffc285b6a12e4d3c52359dfeb60"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 497712
+      }
+    },
+    {
+      "key": [
+        2484145329568365316,
+        5,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        10603688328210136991
+      ],
+      "raw_sha256": "0b782b8f655eccd9c5983f1a6d17c9f8de565ba07129ce968a3ef8e7eef2a5ef",
+      "raw_bytes": 16384,
+      "palette_sha256": "65d0fad1b770ba359726db3f0cd589b0099b7817d9ace75f68d8a48017e01fdd",
+      "palette_bytes": 1024,
+      "rgba_sha256": "30cefb88a9a2b06b5ac3d112ebacc03dde33d5443160b7c90de92d56c04729d9",
+      "native_sha256": "aacb12545df42be2a1333ba54f852c2a7a23bcc4abda9f1995c7a3c28df3730f",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 715904,
+        "layout": "exact_raw",
+        "source_sha256": "0b782b8f655eccd9c5983f1a6d17c9f8de565ba07129ce968a3ef8e7eef2a5ef"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 714864
+      }
+    },
+    {
+      "key": [
+        7644382878408012190,
+        5,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        9792971717043949550
+      ],
+      "raw_sha256": "1202efe6dc0f95f50e27b29d5c3c3d0e3c85be6ef96edcde1ece482a68c2c80a",
+      "raw_bytes": 16384,
+      "palette_sha256": "1c7110e139c4a31377baac458dfe340c731fb5247371112bbf5603a14254c200",
+      "palette_bytes": 1024,
+      "rgba_sha256": "a670d67462d2e2ee7cd444b3879eca7b93b680a96747f52604d9656624b96e89",
+      "native_sha256": "1d41df5a1e7547e37efda5ec6aa474974991d5229cd46b0ee3473785023d4602",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 675648,
+        "layout": "exact_raw",
+        "source_sha256": "1202efe6dc0f95f50e27b29d5c3c3d0e3c85be6ef96edcde1ece482a68c2c80a"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 674608
+      }
+    },
+    {
+      "key": [
+        1265360972515020250,
+        4,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        14170883605935187469
+      ],
+      "raw_sha256": "61ce0ee498249d1a7754fe3e57375c0fcb1bbd1709b7e0a8c97062f0ae43d3b1",
+      "raw_bytes": 8192,
+      "palette_sha256": "6e0d45a4614663f5e6e125b312fc550f0a1d887a86b918186ef03a7bd6b21824",
+      "palette_bytes": 64,
+      "rgba_sha256": "cbd95e4a98c06addc49cf6b21ed2da89920a4ea5157bd271626e51884d846f29",
+      "native_sha256": "0eaab0dfd9f4aa5422f7b2598b626d7f723713d54fe1f8ebc3965994377a747b",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 692160,
+        "layout": "exact_raw",
+        "source_sha256": "61ce0ee498249d1a7754fe3e57375c0fcb1bbd1709b7e0a8c97062f0ae43d3b1"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 692080
+      }
+    },
+    {
+      "key": [
+        15125833897629350165,
+        5,
+        3,
+        1,
+        128,
+        64,
+        128,
+        65283,
+        2383261354489411587
+      ],
+      "raw_sha256": "be030d1d5d9b7fa16570cd69f8c50e2ce8d2fedf2edf5be5316d6d4693106999",
+      "raw_bytes": 8192,
+      "palette_sha256": "eb6e1f909ebd6f9bc63e0dd82e7ec99597f5bee1ea32a153d268d6eca766412f",
+      "palette_bytes": 1024,
+      "rgba_sha256": "d7a08b30b4c8e70585a108efa89dc030b8e00eecfd260914e61073dc7d85c7f4",
+      "native_sha256": "cff12d374d9cfa4bbe30346c143248b0269746b88d26e60d3039508b7581840f",
+      "native_bytes": 32768,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 706624,
+        "layout": "exact_raw",
+        "source_sha256": "be030d1d5d9b7fa16570cd69f8c50e2ce8d2fedf2edf5be5316d6d4693106999"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 705584
+      }
+    },
+    {
+      "key": [
+        16373376172145418651,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        4273989229818704011
+      ],
+      "raw_sha256": "1c4d68e69c975e087e577fa45439eaa1c5a63ff43b59f2f37a9ab8a8c58e2307",
+      "raw_bytes": 4096,
+      "palette_sha256": "dd38a4a9473c931a88e3b6c71a010cbc8bd49f73e559248cbdab6028e27ae7a1",
+      "palette_bytes": 1024,
+      "rgba_sha256": "af73a3eac85ad23a29e010de8c905a69521ac18405c309d79b212f7e784cb5e8",
+      "native_sha256": "c423547a86f91b515762db2d71557148e2266bdf0c1a71fb1b86404430373389",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 733376,
+        "layout": "exact_raw",
+        "source_sha256": "1c4d68e69c975e087e577fa45439eaa1c5a63ff43b59f2f37a9ab8a8c58e2307"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 732336
+      }
+    },
+    {
+      "key": [
+        3402592597481917787,
+        4,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        15273664478875663553
+      ],
+      "raw_sha256": "4be9e141af6fa5beabf1c9b2f03c257fefa3f5e94b52b539c4961c4cc844dd69",
+      "raw_bytes": 8192,
+      "palette_sha256": "6738be1c2d44f17dd33cff8d822c4b1f83ca9999cf77da52ff1eab23235c657d",
+      "palette_bytes": 64,
+      "rgba_sha256": "609d348dc1cdbfcd1f6c070aeb609a54ac8633ac0f0dc01408ade311b24303dc",
+      "native_sha256": "51840cb66f4dca9ba2db21b9d1b5624c2b24e64588bef0f7731d0227938ebd4f",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 757248,
+        "layout": "exact_raw",
+        "source_sha256": "4be9e141af6fa5beabf1c9b2f03c257fefa3f5e94b52b539c4961c4cc844dd69"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 757168
+      }
+    },
+    {
+      "key": [
+        234851400082491220,
+        4,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        3340836487981624131
+      ],
+      "raw_sha256": "8579fe0b1e32751fbb5fb37cb2f746a15aa8f0ae6d6a7c19e33bb06d4413a9e4",
+      "raw_bytes": 2048,
+      "palette_sha256": "8e53d605bf5bbedcc389f7f6737ab7d68300539f3e9f6bd2ccb126eeb1fc9cf3",
+      "palette_bytes": 64,
+      "rgba_sha256": "abae084a6b8a8d6827d139df5e352a77b187b48cec3ccd58162146e1d598d32e",
+      "native_sha256": "1ed5230f70400279d9c0d23436d047b56c09ef8778753020cf2a4bb8ab8eff1f",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 755072,
+        "layout": "exact_raw",
+        "source_sha256": "8579fe0b1e32751fbb5fb37cb2f746a15aa8f0ae6d6a7c19e33bb06d4413a9e4"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 754992
+      }
+    },
+    {
+      "key": [
+        544360675459059980,
+        4,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        6575075751512571999
+      ],
+      "raw_sha256": "8bf0d58932f5240879f90658ae83b4280f16a443238fc4208d1fba8bf4cd1351",
+      "raw_bytes": 8192,
+      "palette_sha256": "6a17f4245164b7974e75752c9f7639e790a43bb9fc3043778af2e897c5b1dc34",
+      "palette_bytes": 64,
+      "rgba_sha256": "bc96853c00e5981dfd3fd66abb9a00eeb2cbc84979003d07bf374b4078af62e8",
+      "native_sha256": "69cd21d0eebe17560ef26fe6b40bda9372b219fd239ea0974cb14958a99f3a95",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 666368,
+        "layout": "exact_raw",
+        "source_sha256": "8bf0d58932f5240879f90658ae83b4280f16a443238fc4208d1fba8bf4cd1351"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 666288
+      }
+    },
+    {
+      "key": [
+        7101725756357573913,
+        5,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        1704536863550371693
+      ],
+      "raw_sha256": "6aef24c81e705d7e9fc5af0acb9202fe7a677aaad76c5c31ecdee1afe887291d",
+      "raw_bytes": 16384,
+      "palette_sha256": "32bb4da96c0bb13191775133c9ee6bdb855122c8f529273ec3f7ca1009678d92",
+      "palette_bytes": 1024,
+      "rgba_sha256": "8482936f67073a150d58cdcb50f6f3f322b02b18aac4d28cd8fdf001f1cb0c72",
+      "native_sha256": "bec40e105a5ef02c1fae9b86401244152c3b03b1fabbb91addd96a2015a9e209",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 567552,
+        "layout": "exact_raw",
+        "source_sha256": "6aef24c81e705d7e9fc5af0acb9202fe7a677aaad76c5c31ecdee1afe887291d"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 566512
+      }
+    },
+    {
+      "key": [
+        10401523950467116827,
+        5,
+        3,
+        1,
+        256,
+        256,
+        256,
+        65283,
+        8838159652093495575
+      ],
+      "raw_sha256": "2436ee234adf843b922ef4bdd576148c5f0652b0168e58b9a574707ea4e0cf99",
+      "raw_bytes": 65536,
+      "palette_sha256": "08704963871c876e85507acc6dffe3df8ffbbe97735409d165e67f74ca230e9d",
+      "palette_bytes": 1024,
+      "rgba_sha256": "766876e1f59ad1bc874d77271e3c7bc79099c6cec501beaed6bab3d4b95a677c",
+      "native_sha256": "ff9266e70f7c8554b16334666b26bd08ee0cd512decb2a70b048558f9311e0e0",
+      "native_bytes": 262144,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 585024,
+        "layout": "exact_raw",
+        "source_sha256": "2436ee234adf843b922ef4bdd576148c5f0652b0168e58b9a574707ea4e0cf99"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4m",
+        "block": "file_info",
+        "offset": 583984
+      }
+    },
+    {
+      "key": [
+        15710782659593394065,
+        5,
+        3,
+        1,
+        256,
+        256,
+        256,
+        65283,
+        17442089259135455421
+      ],
+      "raw_sha256": "539f4fe919fa3604241df08f1854790f74202349e28b3ea261d66d5a776fb58b",
+      "raw_bytes": 65536,
+      "palette_sha256": "f8bd531fbc5055de9a5d4306a4877067523870941bc60b142e6a37a1a43dddf7",
+      "palette_bytes": 1024,
+      "rgba_sha256": "7ca8a257576da46c44433ad5dfddea68f9968eae85550f9e5a41270bb5d4a3be",
+      "native_sha256": "0403329709edcca03ffbe2daa5299f4c40724167f38ee537db2b2c850ee9a760",
+      "native_bytes": 262144,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 1960816,
+        "layout": "exact_raw",
+        "source_sha256": "539f4fe919fa3604241df08f1854790f74202349e28b3ea261d66d5a776fb58b"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 1959760
+      }
+    },
+    {
+      "key": [
+        11217510585056803653,
+        4,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        5269664026367688998
+      ],
+      "raw_sha256": "31d13409814768e82281ad369158961ef84b70960e5578bb3b12927bc71ac2ef",
+      "raw_bytes": 2048,
+      "palette_sha256": "d1a5e0433c0ebdf7327eb971f4c4b1009763c7e5d104047cd6496173459a84b9",
+      "palette_bytes": 64,
+      "rgba_sha256": "c1296bcc50a8c21273ae69a0d4684b7a40d89232a9a2904e64c2293c3707feb5",
+      "native_sha256": "0c686aee4b434eae7b6353ddbd0be711df78216d0336f453e9007b3a629f3c31",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2049952,
+        "layout": "exact_raw",
+        "source_sha256": "31d13409814768e82281ad369158961ef84b70960e5578bb3b12927bc71ac2ef"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2049872
+      }
+    },
+    {
+      "key": [
+        17385535488545404952,
+        4,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        539322912526248229
+      ],
+      "raw_sha256": "775206a7e0b9ff26eca0d28e18a9443d85595f1adb94325e1d8828dfc0af846e",
+      "raw_bytes": 2048,
+      "palette_sha256": "8a365dc2fbee5e849c4bbd4e9ab3f571cdc4c5b9c0a4e41df05d6e552cda4058",
+      "palette_bytes": 64,
+      "rgba_sha256": "c758d7c01d4addaf345e1ed606b5e3d67d580734dfc1d9df39d414cf40850945",
+      "native_sha256": "fb2360f0c10dbedcd8fa08b326108210b9157d8c1c6125b81e3cec40a5a1866e",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2046992,
+        "layout": "exact_raw",
+        "source_sha256": "775206a7e0b9ff26eca0d28e18a9443d85595f1adb94325e1d8828dfc0af846e"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2046896
+      }
+    },
+    {
+      "key": [
+        672656845185730995,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        11005850244474222063
+      ],
+      "raw_sha256": "6b060b87bc3b7e451234756f4cfd14549b2a7f820615a12f838c2d4e36e9ee0f",
+      "raw_bytes": 4096,
+      "palette_sha256": "4c5d46eee873d44147b948fa5acf9e6d5b3419b1ef65224c3f48b9578e704678",
+      "palette_bytes": 1024,
+      "rgba_sha256": "60542cbe7d33f84923b81ae4a0741a5e35a8f5878c568d7a5a776a78f95432f8",
+      "native_sha256": "de378d022aa72787bc0d1939f074f9e5acb18531435a8333363d8af067ca7fe3",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 1947456,
+        "layout": "exact_raw",
+        "source_sha256": "6b060b87bc3b7e451234756f4cfd14549b2a7f820615a12f838c2d4e36e9ee0f"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 1946416
+      }
+    },
+    {
+      "key": [
+        14051541582804865953,
+        5,
+        3,
+        1,
+        256,
+        128,
+        256,
+        65283,
+        1060955182980824999
+      ],
+      "raw_sha256": "7ed1a1f7671879480fbfee1c84cc94003ac08a91f6e526bd68a36eae5be03ed1",
+      "raw_bytes": 32768,
+      "palette_sha256": "65c01a693e4e71a57835a1f93268c4c17a1528c16facb5beb6787f9e5d1894c9",
+      "palette_bytes": 1024,
+      "rgba_sha256": "0762123dc8b35d41bd09af11847764f248046223f84b77a08ec063381a93f904",
+      "native_sha256": "36ad173e5f915f81e52d6d12733a42a0c405730b5ea0798be722f69ba4370d77",
+      "native_bytes": 131072,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2158240,
+        "layout": "exact_raw",
+        "source_sha256": "7ed1a1f7671879480fbfee1c84cc94003ac08a91f6e526bd68a36eae5be03ed1"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2157200
+      }
+    },
+    {
+      "key": [
+        12689054191076215726,
+        5,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        6562953155076289827
+      ],
+      "raw_sha256": "6a03b75317ebf4a82abe664b0dbb32e775617e4719a89075b7a1706fd6d13b11",
+      "raw_bytes": 16384,
+      "palette_sha256": "cff19240ba29b022a12e429686d22eb02b66afb2c2ceeae0e2bcb34f070a8da2",
+      "palette_bytes": 1024,
+      "rgba_sha256": "9bdeca03bc302ce598e2a4113afb049d843eab710ce090c5160ae3b3ee67d673",
+      "native_sha256": "8ffa097b7d6de6dec553daee35b3d09505f54b76c3f179fa8e11e92c98709a2f",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2140768,
+        "layout": "exact_raw",
+        "source_sha256": "6a03b75317ebf4a82abe664b0dbb32e775617e4719a89075b7a1706fd6d13b11"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2139728
+      }
+    },
+    {
+      "key": [
+        10309584501159332139,
+        5,
+        3,
+        1,
+        128,
+        32,
+        128,
+        65283,
+        11543462549858198649
+      ],
+      "raw_sha256": "d2c424f08de84281531d6054b9109ab76c5f430e94885f44d9c48c65fe88df7f",
+      "raw_bytes": 4096,
+      "palette_sha256": "4ab92aae11cb4b2a3dfaf39a1595ed0d7df763637e31f88d7127aefada3e615a",
+      "palette_bytes": 1024,
+      "rgba_sha256": "189247fc18222144a6376f70afb2ba7b5cd174543261cc2ca6e855874e859dc0",
+      "native_sha256": "896ebbd55cffdd00b0380f1174bf104aa34a5adc244c8f975b180ba54e1326e8",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5705504,
+        "layout": "exact_raw",
+        "source_sha256": "d2c424f08de84281531d6054b9109ab76c5f430e94885f44d9c48c65fe88df7f"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5704464
+      }
+    },
+    {
+      "key": [
+        8272044708146080266,
+        5,
+        3,
+        1,
+        128,
+        16,
+        128,
+        65283,
+        8637023459958116260
+      ],
+      "raw_sha256": "e93517232b99904b3b2b589cf82a4c4b9f709e89f69c06288d68ad9c6ab8d6e6",
+      "raw_bytes": 2048,
+      "palette_sha256": "20618d863eeabf37bc5e5f15fe784fb88541f06ed1e7c9e032315c99a392310c",
+      "palette_bytes": 1024,
+      "rgba_sha256": "c0854ccf0ddff92bf7dda60d7957aec54ada7f2e40bc843099d97e14db65cc66",
+      "native_sha256": "1752fe2fc7d920b34243307f2a90d477271ca3e4bb01f87513a4de7f4e0c2d1e",
+      "native_bytes": 8192,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5702368,
+        "layout": "exact_raw",
+        "source_sha256": "e93517232b99904b3b2b589cf82a4c4b9f709e89f69c06288d68ad9c6ab8d6e6"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5701328
+      }
+    },
+    {
+      "key": [
+        10047554396382497766,
+        4,
+        3,
+        1,
+        128,
+        16,
+        128,
+        65283,
+        12325220057264204148
+      ],
+      "raw_sha256": "c90a8f13572b4aec74d5ebcfff42111fe1dccddc4cb63c3d90c94b1c0dca91e3",
+      "raw_bytes": 1024,
+      "palette_sha256": "873e58bb74b8023a864c4d9093c6699903f47123a80b930bdce6e02b530c4348",
+      "palette_bytes": 64,
+      "rgba_sha256": "4915afb9001c26c3df05bcce25f6b8665a3e49e4f3e26e84a516ccba563cbff5",
+      "native_sha256": "90defc9bd5100568fd7d0f2ddf486edb55ec5ef16ca2ea94cbfa873183380a88",
+      "native_bytes": 8192,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5700256,
+        "layout": "exact_raw",
+        "source_sha256": "c90a8f13572b4aec74d5ebcfff42111fe1dccddc4cb63c3d90c94b1c0dca91e3"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5700176
+      }
+    },
+    {
+      "key": [
+        13882601001104322404,
+        4,
+        3,
+        1,
+        32,
+        32,
+        32,
+        65283,
+        16843688242497519631
+      ],
+      "raw_sha256": "a194f31f0ff6f776c9d2d702768e620b50c0c5c4e59f48405241edbcabf209d6",
+      "raw_bytes": 512,
+      "palette_sha256": "8c5d3e06418add4f49db2034daef9a5bf15eac4ed55001452a85c5dd8ad528b1",
+      "palette_bytes": 64,
+      "rgba_sha256": "4bc63372f1040a3a08803cd727acfc9a4623db3911158a52390e04b10ecf7f1b",
+      "native_sha256": "03c4461ee37936c44ef3ebb262c4068e2252b79548f58affcd09efaa6b9e7263",
+      "native_bytes": 4096,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5699616,
+        "layout": "exact_raw",
+        "source_sha256": "a194f31f0ff6f776c9d2d702768e620b50c0c5c4e59f48405241edbcabf209d6"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5699536
+      }
+    },
+    {
+      "key": [
+        9632313315593729354,
+        5,
+        3,
+        1,
+        16,
+        32,
+        16,
+        65283,
+        11909432740990772359
+      ],
+      "raw_sha256": "2eda5bbedcf9e2ce969322c483881cad3790bf1bbf226eeff21b09fb94ad4f8a",
+      "raw_bytes": 512,
+      "palette_sha256": "11522c2f2e09d9074281c1a390e5745aff311f99a3dfeb44722cf86a5186ec2d",
+      "palette_bytes": 1024,
+      "rgba_sha256": "de1f4ef49164e152c313a9b2a6e7403ba340e6d8ca9d32461370d0666ca53390",
+      "native_sha256": "61fd0804448f173d80b5678d68facfa1f1b3965de04a397dedbfde3d0d28fa18",
+      "native_bytes": 2048,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5698976,
+        "layout": "exact_raw",
+        "source_sha256": "2eda5bbedcf9e2ce969322c483881cad3790bf1bbf226eeff21b09fb94ad4f8a"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5697936
+      }
+    },
+    {
+      "key": [
+        15262951283349788724,
+        5,
+        3,
+        1,
+        32,
+        32,
+        32,
+        65283,
+        2460264758724880653
+      ],
+      "raw_sha256": "61ea2461ab164bb50fbd2425fecd261969970f36f338fa0df8635ae0d9e9bab9",
+      "raw_bytes": 1024,
+      "palette_sha256": "1b149b9b667174f90d254f9914dd32e1bdccd83e0028a89826d2e44a5a9b96b4",
+      "palette_bytes": 1024,
+      "rgba_sha256": "c7a2a1e52e47ccb502b94f348f5d3c2caa37d516b34edcf822c06a550d8fd1d8",
+      "native_sha256": "cabb370517743d33d807ac0378067a88d1bfc6103807d329e25f0e274d9bf1a1",
+      "native_bytes": 4096,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5696864,
+        "layout": "exact_raw",
+        "source_sha256": "61ea2461ab164bb50fbd2425fecd261969970f36f338fa0df8635ae0d9e9bab9"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5695824
+      }
+    },
+    {
+      "key": [
+        6303884292186737018,
+        5,
+        3,
+        1,
+        32,
+        32,
+        32,
+        65283,
+        2410946831755673142
+      ],
+      "raw_sha256": "b9ccd41cc348c3b16f725325ad66c26aba5de031a232efc5d2c495c6e2f83f42",
+      "raw_bytes": 1024,
+      "palette_sha256": "c73fb46c8ee70f0672e23507258b20bd84c5d8b63949f5aa26a10ae4a721b1b6",
+      "palette_bytes": 1024,
+      "rgba_sha256": "7b843274a2693771a2e8a09d98e7d6e1f89760838e71eb5e6a5808fcf0eb010e",
+      "native_sha256": "f9c1472a1e98509beb28c2590e98836bed80fdcfe1ae53d64b08195c5b11834f",
+      "native_bytes": 4096,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5694752,
+        "layout": "exact_raw",
+        "source_sha256": "b9ccd41cc348c3b16f725325ad66c26aba5de031a232efc5d2c495c6e2f83f42"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5687376
+      }
+    },
+    {
+      "key": [
+        6758518079693679602,
+        5,
+        3,
+        1,
+        32,
+        32,
+        32,
+        65283,
+        2410946831755673142
+      ],
+      "raw_sha256": "2e615deb87f02ab155823f62e1fa8de2637cb59d855b519ab0aa45a4e7bcce8c",
+      "raw_bytes": 1024,
+      "palette_sha256": "c73fb46c8ee70f0672e23507258b20bd84c5d8b63949f5aa26a10ae4a721b1b6",
+      "palette_bytes": 1024,
+      "rgba_sha256": "6d5ace7f3b57a9db2240896fa79e38c6cbd57bb773c2bb143f9b0dc99e358a68",
+      "native_sha256": "9f2cc2cc51576df8c4076419a1baef1832fa25436e643ac944a7629ee744efcc",
+      "native_bytes": 4096,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5692640,
+        "layout": "exact_raw",
+        "source_sha256": "2e615deb87f02ab155823f62e1fa8de2637cb59d855b519ab0aa45a4e7bcce8c"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5687376
+      }
+    },
+    {
+      "key": [
+        14382616197100018164,
+        5,
+        3,
+        1,
+        32,
+        32,
+        32,
+        65283,
+        2410946831755673142
+      ],
+      "raw_sha256": "500fce4a28a0219bf67b764cee1e1b9c5ce15da70eb68428d962feaa4d4e0983",
+      "raw_bytes": 1024,
+      "palette_sha256": "c73fb46c8ee70f0672e23507258b20bd84c5d8b63949f5aa26a10ae4a721b1b6",
+      "palette_bytes": 1024,
+      "rgba_sha256": "9269ce1cedb15b542cc19890c2454224e4df5ce8725d90f13b31a05f184b1b5f",
+      "native_sha256": "bfacfd19d841eeaae7a639ac0e9c6b922db4fd301d43815cb0321dd0889d4c68",
+      "native_bytes": 4096,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5690528,
+        "layout": "exact_raw",
+        "source_sha256": "500fce4a28a0219bf67b764cee1e1b9c5ce15da70eb68428d962feaa4d4e0983"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5687376
+      }
+    },
+    {
+      "key": [
+        5277331867194929052,
+        5,
+        3,
+        1,
+        32,
+        32,
+        32,
+        65283,
+        2410946831755673142
+      ],
+      "raw_sha256": "e9a69418de2045349c8144fd22a0267bc26322ff2b4579ad889773b00128c0a6",
+      "raw_bytes": 1024,
+      "palette_sha256": "c73fb46c8ee70f0672e23507258b20bd84c5d8b63949f5aa26a10ae4a721b1b6",
+      "palette_bytes": 1024,
+      "rgba_sha256": "de8a6cc4784ce268e382546f510c9e1f6c7cc6b29c72e95bc7093dbdb907b626",
+      "native_sha256": "627bb4946a5d1279557979eb46c752c27f2cbfc119787793ee1b97c3aaabefd8",
+      "native_bytes": 4096,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5688416,
+        "layout": "exact_raw",
+        "source_sha256": "e9a69418de2045349c8144fd22a0267bc26322ff2b4579ad889773b00128c0a6"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5687376
+      }
+    },
+    {
+      "key": [
+        16703975963816140670,
+        4,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        15243068596388882059
+      ],
+      "raw_sha256": "4233700731c1621c1d6bce465fd121dd32b111108ace9a5eeee15fce4bab5b93",
+      "raw_bytes": 2048,
+      "palette_sha256": "a71d6ba2d5655802eb5b9dcf9f2e9948b5fb835cfe15609c7ccaf53a97fecb70",
+      "palette_bytes": 64,
+      "rgba_sha256": "fa9dce5116cca646806d294403eb5e36c78f375d87bf236eb3f21b4b3b0d4a3e",
+      "native_sha256": "e0b820479befb40577f1a67f27629bedf619e1e0bf70baafc5d23078e5cae31d",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_02.r4s",
+        "block": "file_info",
+        "offset": 1898016,
+        "layout": "exact_raw",
+        "source_sha256": "4233700731c1621c1d6bce465fd121dd32b111108ace9a5eeee15fce4bab5b93"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_02.r4s",
+        "block": "file_info",
+        "offset": 1897936
+      }
+    },
+    {
+      "key": [
+        3827005069730609173,
+        4,
+        3,
+        1,
+        32,
+        32,
+        32,
+        65283,
+        11194732791675468196
+      ],
+      "raw_sha256": "2d7a46caa13db4becafa6265126af52a3d5baf6d4fff25e68a5c1a6b3c10e61a",
+      "raw_bytes": 512,
+      "palette_sha256": "4edf5d9c3640cc89a28ebc20c42e7f4a03ad9548dc47f6eb95079cf902cf518b",
+      "palette_bytes": 64,
+      "rgba_sha256": "d3cc4c8ab4f4b957698bf3f34caa943d38b544c27eff690bf47122e854e8de6d",
+      "native_sha256": "3a5890b390ed254546589fd34411a1f65918ca658b9a23d1b60849f6b01617bf",
+      "native_bytes": 4096,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5919328,
+        "layout": "exact_raw",
+        "source_sha256": "2d7a46caa13db4becafa6265126af52a3d5baf6d4fff25e68a5c1a6b3c10e61a"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5919248
+      }
+    },
+    {
+      "key": [
+        11276908135220037459,
+        4,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        6206289760627243508
+      ],
+      "raw_sha256": "b357e0f96dc03e58a4f604afbea06aae916acc11ebd63cc3f75cdf3c3d0d354b",
+      "raw_bytes": 2048,
+      "palette_sha256": "36a06712f23baacb1a963e39263d9060ed58be8d6d102bf40fd350c0405aad99",
+      "palette_bytes": 64,
+      "rgba_sha256": "ddc82109095ac7c33287c9c2dd0d2e083e12d3f19d1db3a851375a8235d3f981",
+      "native_sha256": "7e99ae60d327fee36d633457e15550406f2bd9f6d77a365163af184b384248c7",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5952160,
+        "layout": "exact_raw",
+        "source_sha256": "b357e0f96dc03e58a4f604afbea06aae916acc11ebd63cc3f75cdf3c3d0d354b"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5952080
+      }
+    },
+    {
+      "key": [
+        10910266541076026403,
+        5,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        6013281577177357108
+      ],
+      "raw_sha256": "02b972cf1529034d0f4898f4cf4f827288ffe674df45da6536349290d1ce0082",
+      "raw_bytes": 16384,
+      "palette_sha256": "883097a8d7b9e2bd1898bd7cdcac73c7d3ca6977511aed9f8a2f652af847e3e2",
+      "palette_bytes": 1024,
+      "rgba_sha256": "765362d780f1e22cf46bfa17f0f4518d63e43a6757b140c394e9cc94db6c73b5",
+      "native_sha256": "3b986c415ac68565cd817b32a4654155ba0d6cf2b2c3ef0e5b65254edfe1c3dc",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5668768,
+        "layout": "exact_raw",
+        "source_sha256": "02b972cf1529034d0f4898f4cf4f827288ffe674df45da6536349290d1ce0082"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5667728
+      }
+    },
+    {
+      "key": [
+        12073345487777358005,
+        5,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        16243813494855067059
+      ],
+      "raw_sha256": "937e68202a1a9ccae897d827503c27abd0e9a5334d95de6bf2a9baff10df622b",
+      "raw_bytes": 16384,
+      "palette_sha256": "8164742ca29c64cbd7d13b409a834c33221fe31e38eef8203f32215e07a2387d",
+      "palette_bytes": 1024,
+      "rgba_sha256": "48bea07289f6444778f3b2b3f0bc664bda92850a0de0e6cae23b644076bf447d",
+      "native_sha256": "82bebd0b59ea04530be32381544c585b7a607fdff6305e314999540511b2f5e3",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5651296,
+        "layout": "exact_raw",
+        "source_sha256": "937e68202a1a9ccae897d827503c27abd0e9a5334d95de6bf2a9baff10df622b"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5650256
+      }
+    },
+    {
+      "key": [
+        9925751510016446305,
+        5,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        16197528061758136555
+      ],
+      "raw_sha256": "8113ed3176cd9cb4baa1d109413799b4a3326320e974eb6bcac1bcf484a696fa",
+      "raw_bytes": 16384,
+      "palette_sha256": "f0c7111631359ac26b316d07626bb0456e7222238b5383c4d8a31912be8db294",
+      "palette_bytes": 1024,
+      "rgba_sha256": "01d0dd11b35db9195fb299af3d4fe6f9bbec429c1649afe9a5ec66f5b4effeab",
+      "native_sha256": "c0c2d92e9390f48f4fc8fad325f52bd6c32dd71ec30776a2c01a5fceb83eab9f",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5633824,
+        "layout": "exact_raw",
+        "source_sha256": "8113ed3176cd9cb4baa1d109413799b4a3326320e974eb6bcac1bcf484a696fa"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5632784
+      }
+    },
+    {
+      "key": [
+        18177740435094202363,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        12461167638909811342
+      ],
+      "raw_sha256": "e17ef9cba69e8f7ba8bcf7c95334970b28d69973dd390c5a83a0601792179827",
+      "raw_bytes": 4096,
+      "palette_sha256": "aeb4d21cde2682d961e8a627659aeb34e9eff06e4321904b00a92a2c61f5e4b0",
+      "palette_bytes": 1024,
+      "rgba_sha256": "6a5ead257c125db260af3f56d689d5283aed7e55af7f50997976ba024335db7f",
+      "native_sha256": "f807ab3cdc0940448ea3eb68c62ce1e093aba362f6b07371c6b16c5ef6e9cfa5",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2068640,
+        "layout": "exact_raw",
+        "source_sha256": "e17ef9cba69e8f7ba8bcf7c95334970b28d69973dd390c5a83a0601792179827"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2067600
+      }
+    },
+    {
+      "key": [
+        10296610026096766659,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        14157736440223558447
+      ],
+      "raw_sha256": "564d952a3b4340e6f081f1cd844889150c6348445edea58156892510e7a7cc03",
+      "raw_bytes": 4096,
+      "palette_sha256": "bc630966f4c9cc9392496a32a2182f1d3722eeec799a125afb04aab8ffd01c3a",
+      "palette_bytes": 1024,
+      "rgba_sha256": "e306248ff6c4cd18fb7742450f2ba659fb09d0caae178bffb321a231da5a88c7",
+      "native_sha256": "fd0a0a94ea922d984ef69ef97cfbbb7561b933647dcfdecb4351f3b999a64943",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/05_10.r4s",
+        "block": "file_info",
+        "offset": 3412608,
+        "layout": "exact_raw",
+        "source_sha256": "564d952a3b4340e6f081f1cd844889150c6348445edea58156892510e7a7cc03"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/05_10.r4s",
+        "block": "file_info",
+        "offset": 3411568
+      }
+    },
+    {
+      "key": [
+        12396815385149812739,
+        5,
+        3,
+        1,
+        32,
+        64,
+        32,
+        65283,
+        12306194891228269611
+      ],
+      "raw_sha256": "6e374bebeb3f5f640ad879dc4f1bebbccfe4ad88747e38b112e384f46868370a",
+      "raw_bytes": 2048,
+      "palette_sha256": "c1fb3e28f12b54f86cc51f4c7009fca81f4e91ee40ab7b57bf90afed689e7aed",
+      "palette_bytes": 1024,
+      "rgba_sha256": "cfe15f3182ac5f5517dfe14212f00d62229bf346c755b40acab5b92fd9e9c3d4",
+      "native_sha256": "367e3524b660a670c207659764abb899ea7ee5f59a1913caa22bd8a2d4ae96dd",
+      "native_bytes": 8192,
+      "source": {
+        "path": "PSP_GAME/USRDIR/05_10.r4s",
+        "block": "file_info",
+        "offset": 3409472,
+        "layout": "exact_raw",
+        "source_sha256": "6e374bebeb3f5f640ad879dc4f1bebbccfe4ad88747e38b112e384f46868370a"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/05_10.r4s",
+        "block": "file_info",
+        "offset": 3408432
+      }
+    },
+    {
+      "key": [
+        6264407098013227491,
+        4,
+        3,
+        1,
+        32,
+        32,
+        32,
+        65283,
+        17095734226874317300
+      ],
+      "raw_sha256": "9102d30a9a34458b3b6951ecab2bf162b3979b57fb1c276a863c8fe59e21475a",
+      "raw_bytes": 512,
+      "palette_sha256": "6983968e2c4d432b1bde129064b8f617f569df63ed7fef7b77671fd975221b18",
+      "palette_bytes": 64,
+      "rgba_sha256": "a0073f355a6838c4ffaa8eb1d2d146a92f3f18e80d41974836aa43df0505c606",
+      "native_sha256": "36df1f445f34ef79bb926157ebc84593e5b2e5849b26b28e259f4827468cae06",
+      "native_bytes": 4096,
+      "source": {
+        "path": "PSP_GAME/USRDIR/05_05.r4s",
+        "block": "file_info",
+        "offset": 4878496,
+        "layout": "exact_raw",
+        "source_sha256": "9102d30a9a34458b3b6951ecab2bf162b3979b57fb1c276a863c8fe59e21475a"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/05_05.r4s",
+        "block": "file_info",
+        "offset": 4878416
+      }
+    },
+    {
+      "key": [
+        10815678412456769016,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        14417930020402826761
+      ],
+      "raw_sha256": "60f3095509ff259c651d3583ceba41e59613b7ff9d53dbf1f31fba328fa9ba3c",
+      "raw_bytes": 4096,
+      "palette_sha256": "ae53325b52b20ce64605d8724cc2092b84cccabdded61ec383fb4c9a9b192ad1",
+      "palette_bytes": 1024,
+      "rgba_sha256": "f7888fabc1cf7c157a3e0f45da9db8e1ded510c73fe2c8626360e0cfc7b2a4a7",
+      "native_sha256": "0c16e50aaf6ac927964827b71e54af05cc344af4387b4ca755c7df0e539daa5c",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2368352,
+        "layout": "exact_raw",
+        "source_sha256": "60f3095509ff259c651d3583ceba41e59613b7ff9d53dbf1f31fba328fa9ba3c"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2367312
+      }
+    },
+    {
+      "key": [
+        4733038009467046324,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        9166012600374991824
+      ],
+      "raw_sha256": "323e69eb5a8418d22e6009e9161ff3056fdccb807571b4382bee277b46709a35",
+      "raw_bytes": 4096,
+      "palette_sha256": "e3f73d746c818f1b292a0b1cf6aa2965b0bc8971010f107946f9896cf338d01b",
+      "palette_bytes": 1024,
+      "rgba_sha256": "c45daddbc31ef1c071d716397e6f2d4c7c9a742847421cb07d757e66c5a25090",
+      "native_sha256": "0e1dbfcd9f46cb7b09bb1a2be4be0175d630ed1bbe9306b44e9a64b45d2336f0",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2058272,
+        "layout": "exact_raw",
+        "source_sha256": "323e69eb5a8418d22e6009e9161ff3056fdccb807571b4382bee277b46709a35"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2057232
+      }
+    },
+    {
+      "key": [
+        6479433000910654615,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        5908952708476436668
+      ],
+      "raw_sha256": "d0618a3a3de4740c3a1c325b0cb5fa9ebce028efa2ff7b9a6b8a2f33396a17d1",
+      "raw_bytes": 4096,
+      "palette_sha256": "4b07e6574a983489ad5bb75b52e64fd3268f428cea9080b434617c0dc3f05cb6",
+      "palette_bytes": 1024,
+      "rgba_sha256": "656b95e6b3614c81611365587e575f8ee8cd51d88b75818c2c476359238ca023",
+      "native_sha256": "3cbd9f6059da1f63a217201a9291d4edff19f9dca32559938778999d8e53b9aa",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/05_10.r4s",
+        "block": "file_info",
+        "offset": 3387648,
+        "layout": "exact_raw",
+        "source_sha256": "d0618a3a3de4740c3a1c325b0cb5fa9ebce028efa2ff7b9a6b8a2f33396a17d1"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/05_10.r4s",
+        "block": "file_info",
+        "offset": 3386608
+      }
+    },
+    {
+      "key": [
+        6392287238442422541,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        14008925050334105508
+      ],
+      "raw_sha256": "29337dd6bbaf8a3eff5014983d3c3087610e4e4240668f0a31206aa7ed781061",
+      "raw_bytes": 4096,
+      "palette_sha256": "6e9465550f11a8021aaedb3241ec91c0bc7c7338a297b67750384900ccadca70",
+      "palette_bytes": 1024,
+      "rgba_sha256": "b94e83c89b1b022938b956f172f3aecf68bd35c55360e8dabbff4b5cc8ef04a9",
+      "native_sha256": "99dd57d5c4c58ed77df631db8b841573e5b9f39537f5111d1678f0979fd41e79",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/05_10.r4s",
+        "block": "file_info",
+        "offset": 3382464,
+        "layout": "exact_raw",
+        "source_sha256": "29337dd6bbaf8a3eff5014983d3c3087610e4e4240668f0a31206aa7ed781061"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/05_10.r4s",
+        "block": "file_info",
+        "offset": 3381424
+      }
+    },
+    {
+      "key": [
+        3106369943121191602,
+        5,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        2500584981907512986
+      ],
+      "raw_sha256": "69f55dbd43a648eb51d0a2c390c77494636f27ed2915a6693564b5b9d58bd2e1",
+      "raw_bytes": 16384,
+      "palette_sha256": "d70fafc7f6ec8df64f22af8d1f74770d4cd52423b37bbf155caa8dcf36c1f147",
+      "palette_bytes": 1024,
+      "rgba_sha256": "39ee86fdc1b31d32b93b3285323bde87f06bb2b2eec549f8ca8cfa3fa9e5f11f",
+      "native_sha256": "8fc72fdfea26b6173f8701a73d7b8c5dbbbab30fcaf8486a95a8211106afb34b",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5920928,
+        "layout": "exact_raw",
+        "source_sha256": "69f55dbd43a648eb51d0a2c390c77494636f27ed2915a6693564b5b9d58bd2e1"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5919888
+      }
+    },
+    {
+      "key": [
+        5166938470369479968,
+        5,
+        3,
+        1,
+        256,
+        256,
+        256,
+        65283,
+        9054971944085129997
+      ],
+      "raw_sha256": "bf4fc1d26ded1df0ca6e297e14f104049cdd704ac9ed8cab991aabfb66ee7497",
+      "raw_bytes": 65536,
+      "palette_sha256": "1a43a825f4a2b1cf3fb261addf87f49bd48900f6425ddb3d7a587f88deba9de8",
+      "palette_bytes": 1024,
+      "rgba_sha256": "1aba24e38cebdf1f0923a4f175ee185ec26bb2524ab52df1083fd1acc39d652b",
+      "native_sha256": "a0bcaf3fbb317a1035e210f25f5f80b8a72d0c7ad12efcf1a3cd2c2f1c5da9d4",
+      "native_bytes": 262144,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 6049808,
+        "layout": "exact_raw",
+        "source_sha256": "bf4fc1d26ded1df0ca6e297e14f104049cdd704ac9ed8cab991aabfb66ee7497"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 6048752
+      }
+    },
+    {
+      "key": [
+        1620765827367700085,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        11565876784904650479
+      ],
+      "raw_sha256": "109954357a191017e380ae6c91480734985fba35c64b68409599cd569b72f755",
+      "raw_bytes": 4096,
+      "palette_sha256": "d525a231a795d65a0c055abd363b32dc338ed114259a1e87e5c76155990d8318",
+      "palette_bytes": 1024,
+      "rgba_sha256": "af441c1b6d0682e45b2eb0f6fb0c4b807d80d4a25f30737b2c9fe5a7531f0072",
+      "native_sha256": "d9775ba1502d775bf3e862115ae414c6c8637ca3ad1f7fff51d0478fda960ec9",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 1952640,
+        "layout": "exact_raw",
+        "source_sha256": "109954357a191017e380ae6c91480734985fba35c64b68409599cd569b72f755"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 1951600
+      }
+    },
+    {
+      "key": [
+        11940024911342647154,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        3621697701028409378
+      ],
+      "raw_sha256": "df6f91627996807fca6fc2a42a7908fd2a059fee14b6fef7f4f5c8772a0d6195",
+      "raw_bytes": 4096,
+      "palette_sha256": "5c3dea1336f3eff2969519d0ea355110716f42c6fbaac73c8141353d643c1fcd",
+      "palette_bytes": 1024,
+      "rgba_sha256": "3c9de820f171ce0f66a1452c938dfa1d1240aa4cacd1d1f13e12323c14ae4239",
+      "native_sha256": "79396c0341e717d4d3dddc925811a7aa28098a66e5ab01c8677fa8e49e437328",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/05_06.r4s",
+        "block": "file_info",
+        "offset": 7024368,
+        "layout": "exact_raw",
+        "source_sha256": "df6f91627996807fca6fc2a42a7908fd2a059fee14b6fef7f4f5c8772a0d6195"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/05_06.r4s",
+        "block": "file_info",
+        "offset": 7023312
+      }
+    },
+    {
+      "key": [
+        16820068411245835693,
+        4,
+        3,
+        1,
+        32,
+        32,
+        32,
+        65283,
+        8967453048567970726
+      ],
+      "raw_sha256": "d1a7af25211a572ea470f2fbe57dfd8b4ceb6812b9c5f39bcbdde830219afc06",
+      "raw_bytes": 512,
+      "palette_sha256": "c781db4ccfeb08de0afbc2de66a1aafee6f6bf38ae8784a388de7f23ef83d16a",
+      "palette_bytes": 64,
+      "rgba_sha256": "4e48c15ee5e4ae75b7702a3301040a0ff0572aaa8d5de4dbccd46c9a9b82f10f",
+      "native_sha256": "dcdb6bc0b3a25d2f7f836d0b8d9a2d550fa149a77b05b091d66d7c070571dff9",
+      "native_bytes": 4096,
+      "source": {
+        "path": "PSP_GAME/USRDIR/05_06.r4s",
+        "block": "file_info",
+        "offset": 7029904,
+        "layout": "exact_raw",
+        "source_sha256": "d1a7af25211a572ea470f2fbe57dfd8b4ceb6812b9c5f39bcbdde830219afc06"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/05_06.r4s",
+        "block": "file_info",
+        "offset": 7029808
+      }
+    },
+    {
+      "key": [
+        8047966106351063313,
+        5,
+        3,
+        1,
+        512,
+        32,
+        512,
+        65283,
+        6357643484795565947
+      ],
+      "raw_sha256": "aec99585648f35448b9cc76d8a70713ba27745c2c74704c42efc9b929367b67d",
+      "raw_bytes": 16384,
+      "palette_sha256": "f96b089f81d520ecd8778385a4d10db1e49011cc8a7476117572262eed5849ba",
+      "palette_bytes": 1024,
+      "rgba_sha256": "e60d331323733f4778f3cbe638262962f440d7ec5c2a069f3f38aea3c69663f3",
+      "native_sha256": "2db8bd37223d0f4067bc6fe6c5fa8d8300e99cadcc9270a7ab2f51d5ccdf1fce",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 1811520,
+        "layout": "exact_raw",
+        "source_sha256": "aec99585648f35448b9cc76d8a70713ba27745c2c74704c42efc9b929367b67d"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 1810480
+      }
+    },
+    {
+      "key": [
+        2739857424481821667,
+        5,
+        3,
+        1,
+        32,
+        512,
+        32,
+        65283,
+        8367543201658248343
+      ],
+      "raw_sha256": "16548d2887c46174a8255353a6fe7c9576125fd438d95dbec35c560b02766d62",
+      "raw_bytes": 16384,
+      "palette_sha256": "602c86c57f45e278dcd2a8a7e126bd890124d5258a70694c83d8a8d823da7647",
+      "palette_bytes": 1024,
+      "rgba_sha256": "49608534ad1fb77e9953a85560cf29032af307f856fca80f60ef7f69be2e3e14",
+      "native_sha256": "13e4972a6a48e0d4ae9eae6db7ae3b319b52a434a81381f3874a954d6a9c1e32",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 1794048,
+        "layout": "exact_raw",
+        "source_sha256": "16548d2887c46174a8255353a6fe7c9576125fd438d95dbec35c560b02766d62"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 1793008
+      }
+    },
+    {
+      "key": [
+        2006264363441089065,
+        5,
+        3,
+        1,
+        32,
+        512,
+        32,
+        65283,
+        15615229013905285854
+      ],
+      "raw_sha256": "084ee6ee8f5bb91cbe20c2cd8c1c2755fac432559f340bd0c93038b7e95d2b26",
+      "raw_bytes": 16384,
+      "palette_sha256": "e9a117c91624f949d9392668e5c0623b584fc7a9599604d01611fb56fe6ecd74",
+      "palette_bytes": 1024,
+      "rgba_sha256": "20c1d783d135885773469339bac4ccb224508d6c6674603bae85e10bfb9c7fc9",
+      "native_sha256": "c19b1ba367ccc7079d4708af2dd0efb7dfc27ce65ddc48e68041a6802f518d70",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 1776576,
+        "layout": "exact_raw",
+        "source_sha256": "084ee6ee8f5bb91cbe20c2cd8c1c2755fac432559f340bd0c93038b7e95d2b26"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 1775536
+      }
+    },
+    {
+      "key": [
+        163938556207290711,
+        5,
+        3,
+        1,
+        512,
+        64,
+        512,
+        65283,
+        1981508606640652048
+      ],
+      "raw_sha256": "bd9cd2c2ef246e1f7595c2c0efec0b0837447553e3951d21f78caddf1ae1af15",
+      "raw_bytes": 32768,
+      "palette_sha256": "be63cb4789ae0602e59bc41755d554e2bcdf212409ecc2032aa3942f2444dd1e",
+      "palette_bytes": 1024,
+      "rgba_sha256": "c426a8d6742174b096997bcbee8c57f02ac7abdfd0d668630788b5a71243b411",
+      "native_sha256": "f9bb41fcf82b43720458086117db046e4a6cdbe6cb6a051f60844e4543aba953",
+      "native_bytes": 131072,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 1742720,
+        "layout": "exact_raw",
+        "source_sha256": "bd9cd2c2ef246e1f7595c2c0efec0b0837447553e3951d21f78caddf1ae1af15"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 1741680
+      }
+    },
+    {
+      "key": [
+        8007613793895196855,
+        5,
+        3,
+        1,
+        128,
+        256,
+        128,
+        65283,
+        13387844898874383741
+      ],
+      "raw_sha256": "f5754b04a00c91e203aeb7aa0ffe3ffdaa097dbeece77915a1c896eddecd170b",
+      "raw_bytes": 32768,
+      "palette_sha256": "5f191b8c9e47c25f66131e6ebdfc94460dfb940ce154b5ace8eed38a151a8967",
+      "palette_bytes": 1024,
+      "rgba_sha256": "068991d1931b32e905258f846e396f41c53f3d4b52524ae47d79f61fcc60b355",
+      "native_sha256": "6f6bedccd544702fb8014197eb8a74cd96891e45025f85244c968d737be9ec24",
+      "native_bytes": 131072,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 1708864,
+        "layout": "exact_raw",
+        "source_sha256": "f5754b04a00c91e203aeb7aa0ffe3ffdaa097dbeece77915a1c896eddecd170b"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 1707824
+      }
+    },
+    {
+      "key": [
+        5126672628173668968,
+        5,
+        3,
+        1,
+        512,
+        128,
+        512,
+        65283,
+        11648649931888215545
+      ],
+      "raw_sha256": "1e7bfcc51eec725ecacaabe26d945b9c344054159ffa5df28e2fe0ba2db0a1fe",
+      "raw_bytes": 65536,
+      "palette_sha256": "9edfa0e24d1231766f902fb40b10759f018fcfe68fb1b61a649f92e8a291ed55",
+      "palette_bytes": 1024,
+      "rgba_sha256": "0e85192bd09dd45b71229e06e87403eeb35417c529723e33487252fb11ca72db",
+      "native_sha256": "79e8e3ba43f19e8faf6d0ce0aa95a7430ece456ecf5d71c2b092aacb57a429f5",
+      "native_bytes": 262144,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 1878656,
+        "layout": "exact_raw",
+        "source_sha256": "1e7bfcc51eec725ecacaabe26d945b9c344054159ffa5df28e2fe0ba2db0a1fe"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 1877616
+      }
+    },
+    {
+      "key": [
+        5855147059578835359,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        16702439685150606351
+      ],
+      "raw_sha256": "d87d024208cc19a3658415ecaf78802ede010d9445d6bd3362945336437af4af",
+      "raw_bytes": 4096,
+      "palette_sha256": "e74f696edaf82b8899d38a1cb5ed92853637b785096992541100cfbabbaa86db",
+      "palette_bytes": 1024,
+      "rgba_sha256": "4e6345dac69d5cb4966fd85e015106cad758b7ec50b114ea9434638c19ac74f8",
+      "native_sha256": "443a1332565ea42a784f7301e2932cec5158a219ef96b80aacc8f9418502f003",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 1873472,
+        "layout": "exact_raw",
+        "source_sha256": "d87d024208cc19a3658415ecaf78802ede010d9445d6bd3362945336437af4af"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 1872432
+      }
+    },
+    {
+      "key": [
+        3917721862434723857,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        12078081808669150781
+      ],
+      "raw_sha256": "ce87eb561f175b0cf37d385a5aad1be0c2f02b33228dc5c128668dd088fa5bcc",
+      "raw_bytes": 4096,
+      "palette_sha256": "5cc211b4e97f0a6c32d1ff60ad587dfb86c93bf7e86c4c4fbe517eda9cc84be1",
+      "palette_bytes": 1024,
+      "rgba_sha256": "0021358422288627dd879f4f4fc98977fc6a7dab5898982e8062cf0dac83ff8d",
+      "native_sha256": "17f1fdb8ea5519364ac51d767015491df491db91a9bcb59375cadaea218b40f4",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2192096,
+        "layout": "exact_raw",
+        "source_sha256": "ce87eb561f175b0cf37d385a5aad1be0c2f02b33228dc5c128668dd088fa5bcc"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2191056
+      }
+    },
+    {
+      "key": [
+        12947790588063804470,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        2681284197768958783
+      ],
+      "raw_sha256": "edb1520cf142a8943a06735567c7c6e5eba0e2583fb4a2b88d795e28b909b7a5",
+      "raw_bytes": 4096,
+      "palette_sha256": "786a1c9ef6befdbb33c1fdd01abda88c1ccec6dfe8fb7bbc173a1ef79feacbb9",
+      "palette_bytes": 1024,
+      "rgba_sha256": "0f111070ac42123971992ed4963578267b977530f03e36e75de33aef43431fed",
+      "native_sha256": "7e927fb8a9c2a513876a235933fbc156a48ee568c900e995b62f98bc5437827e",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2063456,
+        "layout": "exact_raw",
+        "source_sha256": "edb1520cf142a8943a06735567c7c6e5eba0e2583fb4a2b88d795e28b909b7a5"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2062416
+      }
+    },
+    {
+      "key": [
+        8013613169144176864,
+        5,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        5069630955517550792
+      ],
+      "raw_sha256": "b81b9149d99bfa3829c359d041de09fc817faa2341bddc6466643da50f5543f6",
+      "raw_bytes": 16384,
+      "palette_sha256": "7ecf563b1ba38a357354fe0c7f91049459d1b84b8cf75caaaeaff2400fb10ff9",
+      "palette_bytes": 1024,
+      "rgba_sha256": "556c78cbdd46ee585e02c15173c2bb5a87e8410b5e1ab4bcd5163df4c3b769bc",
+      "native_sha256": "737acb3fc01269ef285e76d5b70fbe20edee7e08519b6a7ab56f795e806ac3a7",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2350880,
+        "layout": "exact_raw",
+        "source_sha256": "b81b9149d99bfa3829c359d041de09fc817faa2341bddc6466643da50f5543f6"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2349840
+      }
+    },
+    {
+      "key": [
+        17438688836585193685,
+        4,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        16386134558680160579
+      ],
+      "raw_sha256": "9c392e86fe89da8aacc80edfdb26b0b6b12f086f978484729b441eab63cb9092",
+      "raw_bytes": 2048,
+      "palette_sha256": "38cc4cea94db6a53afd727531dcb83cb5cd5e2344d2e4de840a0f9b4abd5170e",
+      "palette_bytes": 64,
+      "rgba_sha256": "7ee4e4f88f7ffae1ae44ac6650c041d66cdce2ebdd748ef1f67dc57a55e95861",
+      "native_sha256": "03bddacbcf80015252f5fa9b1155906bd9653eaead83e267a871e7cfa3a48fe1",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2317376,
+        "layout": "exact_raw",
+        "source_sha256": "9c392e86fe89da8aacc80edfdb26b0b6b12f086f978484729b441eab63cb9092"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2317296
+      }
+    },
+    {
+      "key": [
+        9256336124831017832,
+        5,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        8017724856956167762
+      ],
+      "raw_sha256": "baf42315880bc28fc9eee936e5b0b0629ec5933d2a1e1ec0a9779d7ee74f7331",
+      "raw_bytes": 16384,
+      "palette_sha256": "3bfd4331229db846f85680eec76128fbca9b54cf4a63773ed3addcbc98e2cb03",
+      "palette_bytes": 1024,
+      "rgba_sha256": "a1030bb39d6649902a644b196f483c2f48b3b5683d88de34b268e13e99e612dc",
+      "native_sha256": "f5f2fe3b467df28917e396ec43ac09f95c2805ba96346667bdeea5188dec80fe",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/22_02.r4s",
+        "block": "file_info",
+        "offset": 2708672,
+        "layout": "exact_raw",
+        "source_sha256": "baf42315880bc28fc9eee936e5b0b0629ec5933d2a1e1ec0a9779d7ee74f7331"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/22_02.r4s",
+        "block": "file_info",
+        "offset": 2707632
+      }
+    },
+    {
+      "key": [
+        699767514547666277,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        12774198209100873506
+      ],
+      "raw_sha256": "96fa2796305b96c3c3a08b1e0befaaaa41c1c9ea1dce916bb410a3136c64bb6a",
+      "raw_bytes": 4096,
+      "palette_sha256": "5d746ef2aea83c6e2d0e05914640cfb4f982f0c27a92605fc78c762cb49cd4fe",
+      "palette_bytes": 1024,
+      "rgba_sha256": "ce1a7cc2f17738143c09b11069ad805a14a6f0e71ecf012ceffb1640e52122d3",
+      "native_sha256": "cd59cff3b827575606f5b2f5b0eebdb6646dd1d07d4079bf348c2ac7a56f223b",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/22_02.r4s",
+        "block": "file_info",
+        "offset": 2726144,
+        "layout": "exact_raw",
+        "source_sha256": "96fa2796305b96c3c3a08b1e0befaaaa41c1c9ea1dce916bb410a3136c64bb6a"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/22_02.r4s",
+        "block": "file_info",
+        "offset": 2725104
+      }
+    },
+    {
+      "key": [
+        360372838014868747,
+        5,
+        3,
+        1,
+        32,
+        32,
+        32,
+        65283,
+        11544975097804763075
+      ],
+      "raw_sha256": "e91bee29f9eca085f92294ccb1f9672f2d88cae6b0024ce4b499cfd4f0e8975e",
+      "raw_bytes": 1024,
+      "palette_sha256": "44e88707f08e56bcd8627ab5ae883c57b21ddd9ebb741a56386e8473c91a3df7",
+      "palette_bytes": 1024,
+      "rgba_sha256": "605e0694ae7d59000846cb544837fcbced4626c044316ab93f9266671768ffd1",
+      "native_sha256": "488d023783bb146b66d397a1c75ba304d13b3dcda819dbdf74bd4d955a0bec02",
+      "native_bytes": 4096,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_07.r4s",
+        "block": "file_info",
+        "offset": 4133344,
+        "layout": "exact_raw",
+        "source_sha256": "e91bee29f9eca085f92294ccb1f9672f2d88cae6b0024ce4b499cfd4f0e8975e"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_07.r4s",
+        "block": "file_info",
+        "offset": 4132304
+      }
+    },
+    {
+      "key": [
+        11420376943414833187,
+        4,
+        3,
+        1,
+        32,
+        32,
+        32,
+        65283,
+        13969856262159500618
+      ],
+      "raw_sha256": "92f20f74a1f9afc5466f994a1462052a2b5ac36ec5ed5777421d17ff032a0171",
+      "raw_bytes": 512,
+      "palette_sha256": "4d7313db2d7d211837f8fe7fc55c7d613c690e91da18686a89429ed2d1a9d0c8",
+      "palette_bytes": 64,
+      "rgba_sha256": "d7f68c2cb8ea5246b3faf80cb62d1a2578fb079deff1ad48ac36faaddfc3e542",
+      "native_sha256": "fc3043075a4e86c1047e413a3afdd8ede5d1a6b798bcf9ee45df3135d97bb12d",
+      "native_bytes": 4096,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2270608,
+        "layout": "exact_raw",
+        "source_sha256": "92f20f74a1f9afc5466f994a1462052a2b5ac36ec5ed5777421d17ff032a0171"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2270512
+      }
+    },
+    {
+      "key": [
+        6076690194500692963,
+        4,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        1633389838327170605
+      ],
+      "raw_sha256": "1ff8e230ba1447c4ac9a6f378715ec8f49ae8ad7c3a1e28dc13e4f76b1b09408",
+      "raw_bytes": 2048,
+      "palette_sha256": "09b3b230c788b8419c00e50a4eda411cb97a678f3cfbb1acc34b83c34b7124d1",
+      "palette_bytes": 64,
+      "rgba_sha256": "10e7b8f9b82747713d155de94316d4b96d9c80dd41d8a43ea26a4972ed0803b7",
+      "native_sha256": "ccf062f9db62453a520d6eb544a156c9618e81c2c80011927022bdf3444d804b",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2286912,
+        "layout": "exact_raw",
+        "source_sha256": "1ff8e230ba1447c4ac9a6f378715ec8f49ae8ad7c3a1e28dc13e4f76b1b09408"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2286832
+      }
+    },
+    {
+      "key": [
+        3870790984328486805,
+        4,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        10533849063819974644
+      ],
+      "raw_sha256": "a6381e6cc5601c3f1d38fcaa025c17856cf5eb3261f1970264cfcb024fbf379a",
+      "raw_bytes": 8192,
+      "palette_sha256": "6466b788c0a082daa0baae0ab249a1201af1885e1bcd23443517c0b0fe289e9a",
+      "palette_bytes": 64,
+      "rgba_sha256": "9d8c002722c542bd16b63f54ecec19602fe481fe4463baf3f83fd2486b93170e",
+      "native_sha256": "4bebea1849a821a583090355e23be292aee8b21826f6ee97c1f038e7b457dd30",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5713600,
+        "layout": "exact_raw",
+        "source_sha256": "a6381e6cc5601c3f1d38fcaa025c17856cf5eb3261f1970264cfcb024fbf379a"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5713520
+      }
+    },
+    {
+      "key": [
+        6733083284900984210,
+        5,
+        3,
+        1,
+        32,
+        32,
+        32,
+        65283,
+        15448484812801683219
+      ],
+      "raw_sha256": "aa0f72b300097f2bc00c9403ec08142255e2895b527093477943bffe8107024d",
+      "raw_bytes": 1024,
+      "palette_sha256": "6932160f33370d026558ab90ac6cbb55224f99b9f4745c9b45283d4b152901cd",
+      "palette_bytes": 1024,
+      "rgba_sha256": "cc25a794a829e92618118143ca14e64b17e4941230ad0fd971850533c7448c00",
+      "native_sha256": "9dede2ec22a3738c98d5f32639e396f3ce56ab4378a26b72131414d5f2e74133",
+      "native_bytes": 4096,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5918176,
+        "layout": "exact_raw",
+        "source_sha256": "aa0f72b300097f2bc00c9403ec08142255e2895b527093477943bffe8107024d"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5917136
+      }
+    },
+    {
+      "key": [
+        17946498506194942368,
+        5,
+        3,
+        1,
+        256,
+        256,
+        256,
+        65283,
+        16708510851703874736
+      ],
+      "raw_sha256": "151d958b4eb7ffbdfe32f987a505afbcd95f8af4459e620b9cb104e42e533ede",
+      "raw_bytes": 65536,
+      "palette_sha256": "e602231a3c4fea7fee935db303b881a551af5e7a7b4cd22c7eae21b9c5cd7fb5",
+      "palette_bytes": 1024,
+      "rgba_sha256": "1288b6dbba2e721ef7fa63508a402e58d4bec68afd087a88fd094395157cca96",
+      "native_sha256": "edd709be2dd1286d75afd55815085022e48cf3c6a741ff9e9ca1945dd59e1f9f",
+      "native_bytes": 262144,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5962672,
+        "layout": "exact_raw",
+        "source_sha256": "151d958b4eb7ffbdfe32f987a505afbcd95f8af4459e620b9cb104e42e533ede"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5961616
+      }
+    },
+    {
+      "key": [
+        7612370024692582709,
+        4,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        2109949333899730738
+      ],
+      "raw_sha256": "c4f4eeec495d4d8fa469cc8c460ef87cf89dd18014799f73d73270698249ccad",
+      "raw_bytes": 2048,
+      "palette_sha256": "d7166029b939b90bd73a1ec3edb932b7f531f52a891acb69e917ccfe6367b914",
+      "palette_bytes": 64,
+      "rgba_sha256": "48e18576e264c065cfa87becb0c05ee7bf051914633707f95e54cd55ad518e2e",
+      "native_sha256": "935ca953c4c1c0e7f12eb106d690177b11e66680a262d481ad55dccf1f5a53af",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/33_07.r4s",
+        "block": "file_info",
+        "offset": 2324480,
+        "layout": "exact_raw",
+        "source_sha256": "c4f4eeec495d4d8fa469cc8c460ef87cf89dd18014799f73d73270698249ccad"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/33_07.r4s",
+        "block": "file_info",
+        "offset": 2324400
+      }
+    },
+    {
+      "key": [
+        17359177543487937204,
+        5,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        7888679125432594105
+      ],
+      "raw_sha256": "574bd0f6c5c5339cbff916976b034a21a4a18b891c763025aade0742db1a19c4",
+      "raw_bytes": 16384,
+      "palette_sha256": "7ae53e645de98b9eec668208af204da36d4cbfb892b498f8491645dc6940c154",
+      "palette_bytes": 1024,
+      "rgba_sha256": "acfcb6216f0432dc3f628bef46f85dd3f04bd6bcdb14da6a561c498ea253c557",
+      "native_sha256": "8f307c587e1b61a40e9c0cfdfc013ffa159a140744890c36fcac89c485052d4d",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/33_07.r4s",
+        "block": "file_info",
+        "offset": 2307968,
+        "layout": "exact_raw",
+        "source_sha256": "574bd0f6c5c5339cbff916976b034a21a4a18b891c763025aade0742db1a19c4"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/33_07.r4s",
+        "block": "file_info",
+        "offset": 2306928
+      }
+    },
+    {
+      "key": [
+        14710081253191469488,
+        5,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        4867422626516327924
+      ],
+      "raw_sha256": "a518f52bb71a8a5b53c1e1689dc547d9147b9c441bb507afb2c7d098d69fa9b5",
+      "raw_bytes": 16384,
+      "palette_sha256": "830f96d76c3a93b40ad07897e0d95196051d887bf4fc7597bf5751d8252e3466",
+      "palette_bytes": 1024,
+      "rgba_sha256": "1e10e79ebec12e6f22621d56b0e56ba60c51a0b10400ec48e29b675c2592cd47",
+      "native_sha256": "014c64a5a2804eb71bdda38caf248870558521e1ae4402345e1169e625c091a0",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2291392,
+        "layout": "exact_raw",
+        "source_sha256": "a518f52bb71a8a5b53c1e1689dc547d9147b9c441bb507afb2c7d098d69fa9b5"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2290352
+      }
+    },
+    {
+      "key": [
+        11195637401359966906,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        1801994282268853878
+      ],
+      "raw_sha256": "cf3e1fb39694a3c6b1bbf415c4e2cf3420a5272c00975874eec7d6a0b83d05c1",
+      "raw_bytes": 4096,
+      "palette_sha256": "e5a24621c93ab110a95b999ebded0e9ea8ec8f206d4c3a2bfc255b8c4e3fd6ae",
+      "palette_bytes": 1024,
+      "rgba_sha256": "04254bc1538444525dcca3ca643836f81003a72ccec68926b638e9e5cfb6f0d3",
+      "native_sha256": "f81346f135f9331ba94cdf2ffd85c76fd60315c89606b444595a4227d0670778",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2320512,
+        "layout": "exact_raw",
+        "source_sha256": "cf3e1fb39694a3c6b1bbf415c4e2cf3420a5272c00975874eec7d6a0b83d05c1"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2319472
+      }
+    },
+    {
+      "key": [
+        9244857080340730036,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        9453089301294371332
+      ],
+      "raw_sha256": "8c0325d4c06d6ed14adea2fcb8a8674dd5bc939523158e9ce20a4c7cc11d5b81",
+      "raw_bytes": 4096,
+      "palette_sha256": "c7308841c3e01a383d7a3237a581dc5931fd7dc323dd5e2e2ecd799d1eeacb76",
+      "palette_bytes": 1024,
+      "rgba_sha256": "d7890063ac110030893b29f48ad7f4374bd078711a72d3a7f5fe24f228b9ca7c",
+      "native_sha256": "e7013328c2e31ef6e87b1bf7772724a2f8d6739d6458d622282584de9576b56e",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2313152,
+        "layout": "exact_raw",
+        "source_sha256": "8c0325d4c06d6ed14adea2fcb8a8674dd5bc939523158e9ce20a4c7cc11d5b81"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2312112
+      }
+    },
+    {
+      "key": [
+        15298934244388095073,
+        5,
+        3,
+        1,
+        32,
+        32,
+        32,
+        65283,
+        1100533286705372317
+      ],
+      "raw_sha256": "7a2f6edbe74cd27bdb56f3ca784f95041a1178c4b805666d21961fb560613787",
+      "raw_bytes": 1024,
+      "palette_sha256": "b5699c7f883ac47e3bbc73f7eb7a095c2c35ae07274e0623ba3f3cdefca948fe",
+      "palette_bytes": 1024,
+      "rgba_sha256": "6e5e1a8a6957d78040458567ea2f80ab4570ce4dcac2ccf0d098d58d822e817f",
+      "native_sha256": "b64cfeba05eba1175f457e8de5370bdb4a59eec0cdc224c94741e7bb5c788da3",
+      "native_bytes": 4096,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2311040,
+        "layout": "exact_raw",
+        "source_sha256": "7a2f6edbe74cd27bdb56f3ca784f95041a1178c4b805666d21961fb560613787"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2310000
+      }
+    },
+    {
+      "key": [
+        12657880621187652802,
+        5,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        12838739980516727813
+      ],
+      "raw_sha256": "6d707afd632c903c2e34d27807e3b3948027f83d5fb168c5ac96a710f41acaae",
+      "raw_bytes": 16384,
+      "palette_sha256": "1af7f1436019e2f0a13f9486bcad565c71c3d182470186311c3a860db521862e",
+      "palette_bytes": 1024,
+      "rgba_sha256": "5110bfeb045c4eea03948468cd5cb665871cbca050eb5046c5a88c702794e8bc",
+      "native_sha256": "64e22cd4ef1f9369bee9a320476150e81a34c8a079c924974276682ccca8d121",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2325696,
+        "layout": "exact_raw",
+        "source_sha256": "6d707afd632c903c2e34d27807e3b3948027f83d5fb168c5ac96a710f41acaae"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2324656
+      }
+    },
+    {
+      "key": [
+        17107617043489022866,
+        5,
+        3,
+        1,
+        32,
+        32,
+        32,
+        65283,
+        12831369770263522134
+      ],
+      "raw_sha256": "d98b5f40f456d3d8b6dfa1488079d6eda1da822db2b5eeca8af49b9f4a0981f8",
+      "raw_bytes": 1024,
+      "palette_sha256": "51147faa516a71d3fd809a9ac5db8c22c54149c0bbdecbc33a2e32d8cf216856",
+      "palette_bytes": 1024,
+      "rgba_sha256": "26457e090482a378a94eb0b8e5d88907431726ab5ed6f4d8ee3c7eb506ddb0d5",
+      "native_sha256": "3f304b6a9e290e85e5ed012be9a8b7193334503cafb22e09ab080e8528b215b7",
+      "native_bytes": 4096,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_03.r4s",
+        "block": "file_info",
+        "offset": 1558800,
+        "layout": "exact_raw",
+        "source_sha256": "d98b5f40f456d3d8b6dfa1488079d6eda1da822db2b5eeca8af49b9f4a0981f8"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_03.r4s",
+        "block": "file_info",
+        "offset": 1557744
+      }
+    },
+    {
+      "key": [
+        11497167890951196433,
+        5,
+        3,
+        1,
+        32,
+        32,
+        32,
+        65283,
+        736408851671701067
+      ],
+      "raw_sha256": "6d2da1e093322f81f66408d1d9792f59bb8c76aa45756e08814add4e1aa0461b",
+      "raw_bytes": 1024,
+      "palette_sha256": "d7165bd3a60adfa34afc6e8eae88ac05c054b38320cc56228be959cfbff0e3eb",
+      "palette_bytes": 1024,
+      "rgba_sha256": "fbc78e25db649872d6c1aa7303502155615082d5e33e9761f362c83067232572",
+      "native_sha256": "66fc88fa07151e520e4e6f1c920d2d19ada5a6add7f87e4bf07f3eff40918ec3",
+      "native_bytes": 4096,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_03.r4s",
+        "block": "file_info",
+        "offset": 1640480,
+        "layout": "exact_raw",
+        "source_sha256": "6d2da1e093322f81f66408d1d9792f59bb8c76aa45756e08814add4e1aa0461b"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_03.r4s",
+        "block": "file_info",
+        "offset": 1639440
+      }
+    },
+    {
+      "key": [
+        9610350744847754936,
+        4,
+        3,
+        1,
+        128,
+        128,
+        128,
+        65283,
+        615271992242500903
+      ],
+      "raw_sha256": "946625ae32208fa7553114bc2078f09f25b2f78ee3f01b258483df075440a73d",
+      "raw_bytes": 8192,
+      "palette_sha256": "623d962d9a4ce187072ecc18b729a8ecf557e644a9b32b6672bd3b562c29806a",
+      "palette_bytes": 64,
+      "rgba_sha256": "5a5b9105ea8e9103a500db635decd2b01e780e331904f3cb43e2489bffe1ac56",
+      "native_sha256": "d6ef8e24291105a69781801209e721c50ed263afde76c7c6bf1ca48d00f7f21b",
+      "native_bytes": 65536,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2276016,
+        "layout": "exact_raw",
+        "source_sha256": "946625ae32208fa7553114bc2078f09f25b2f78ee3f01b258483df075440a73d"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2275920
+      }
+    },
+    {
+      "key": [
+        7569344354928785265,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        15533255900013051061
+      ],
+      "raw_sha256": "21c330aa944963d41b2c9cb88479176c3388f47906a2ff89996d37c8febe5dfd",
+      "raw_bytes": 4096,
+      "palette_sha256": "92ea8234d1f2b503a768d3d8c770f6da5a129fbda08e4f4c3e417503c2ea22d2",
+      "palette_bytes": 1024,
+      "rgba_sha256": "350b401268d6747b8875dfcf59ae097703a990341bbad886405646414ca04a2a",
+      "native_sha256": "8af1f799fffa984918adead043ed4abaeabb253c5a4c5178d8706ccf0c2ee90f",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5618272,
+        "layout": "exact_raw",
+        "source_sha256": "21c330aa944963d41b2c9cb88479176c3388f47906a2ff89996d37c8febe5dfd"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 5617232
+      }
+    },
+    {
+      "key": [
+        12291459061039346691,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        11764285344587693404
+      ],
+      "raw_sha256": "d013d48cf78ceb772ca233e049ace1544408cd593dbc66ed0c85f13dad35254c",
+      "raw_bytes": 4096,
+      "palette_sha256": "b78110cfcbd3bb5ef1b4da0b384ff0777bdf1adcf983b074794415a2b39aca14",
+      "palette_bytes": 1024,
+      "rgba_sha256": "8755a23968e579da915281a9a0f39eeadf5220891d7f7e5b21f4a16592dbffe7",
+      "native_sha256": "83d3334d6383d7a0b395c8146c606c2752901ad42c42c8c4c1f5a888c33eee0f",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2053088,
+        "layout": "exact_raw",
+        "source_sha256": "d013d48cf78ceb772ca233e049ace1544408cd593dbc66ed0c85f13dad35254c"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/11_01.r4s",
+        "block": "file_info",
+        "offset": 2052048
+      }
+    },
+    {
+      "key": [
+        13027509204624361110,
+        5,
+        3,
+        1,
+        64,
+        64,
+        64,
+        65283,
+        79775020264653296
+      ],
+      "raw_sha256": "33c27166f356e11e4247c89692f707bce72b1efda5cc22257cce0fcbe05e9421",
+      "raw_bytes": 4096,
+      "palette_sha256": "d77d53733db3344a61b8e8eb6f1bbdf16570c170c8222a4934ad7d5818aa37dc",
+      "palette_bytes": 1024,
+      "rgba_sha256": "f72c5668dd3d219f79221a8ce1ecd90852e226006e277669a5bea7bcbf44b251",
+      "native_sha256": "15bb5dcd78ddc857bff895d4abd23a7db2cb12ad286d60429581731ee10f2ccf",
+      "native_bytes": 16384,
+      "source": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 4225344,
+        "layout": "exact_raw",
+        "source_sha256": "33c27166f356e11e4247c89692f707bce72b1efda5cc22257cce0fcbe05e9421"
+      },
+      "palette": {
+        "path": "PSP_GAME/USRDIR/99_93.r4s",
+        "block": "file_info",
+        "offset": 4224304
+      }
+    }
+  ],
+  "refused": {
+    "source_unresolved": 1
+  }
+}
