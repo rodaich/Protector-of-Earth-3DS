@@ -148,10 +148,11 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           $root=$env:PSPR_ROOT;$arm=$env:PSPR_ARM_DIR;$src=Join-Path $root 'source';$dkp=Join-Path $root 'msys64\opt\devkitpro'
-          $cmake=Join-Path $root 'msys64\ucrt64\bin\cmake.exe'
-          if(!(Test-Path $cmake) -or !(Test-Path (Join-Path $arm 'CMakeCache.txt'))){throw 'Missing portable CMake or native build cache'}
-          $env:DEVKITPRO=$dkp.Replace('\','/');$env:DEVKITARM=(Join-Path $dkp 'devkitARM').Replace('\','/')
-          $env:PATH="$(Join-Path $root 'msys64\ucrt64\bin');$(Join-Path $root 'msys64\usr\bin');$(Join-Path $dkp 'devkitARM\bin');$(Join-Path $dkp 'tools\bin');$env:PATH"
+          $shell=Join-Path $root 'msys64\usr\bin\bash.exe'
+          $out=Join-Path $root 'out';$receipt=Join-Path $root 'receipt.txt'
+          $env:MSYSTEM='UCRT64';$env:MSYS2_PATH_TYPE='strict';$env:CHERE_INVOKING='1';$env:PSPRECOMP_OFFLINE='1'
+          $configMarker=Join-Path $arm 'pspr-config.json'
+          if(!(Test-Path $shell) -or !(Test-Path (Join-Path $arm 'CMakeCache.txt')) -or !(Test-Path $configMarker)){throw 'Missing portable shell or native build cache'}
           function Snapshot($files){
             $rows=@{}
             foreach($f in $files){$rows[$f.FullName]=@{hash=(Get-FileHash $f.FullName -Algorithm SHA256).Hash;ticks=$f.LastWriteTimeUtc.Ticks}}
@@ -167,14 +168,29 @@ jobs:
           if($objects.Count -ne 13){throw 'Expected 13 compiled transformed AOT objects'}
           $g0=Snapshot $generated;$o0=Snapshot $objects
           $log2=Join-Path $root 'private-incremental.log'
+          $firstThree=(Get-Content $receipt -Raw).Trim()
+          $firstHash=(Get-FileHash $firstThree -Algorithm SHA256).Hash
+          # Force only the configure receipt invalid: retain CMake cache,
+          # generated source, all compiled objects, SDK and original resources.
+          # Invoke the same portable Windows builder and exact arguments as
+          # the first run, including DEVKITPRO/DEVKITARM environment setup.
+          Remove-Item -LiteralPath $configMarker -Force
           $timer=[Diagnostics.Stopwatch]::StartNew()
-          & $cmake -S (Join-Path $src 'platform\3ds-ben10') -B $arm *> $log2
-          if($LASTEXITCODE -ne 0){throw 'Portable native reconfigure failed; private log not published'}
+          & $shell --login -c 'cd "$(cygpath -u "$1")"; shift; bash tools/build_new3ds_windows.sh "$@"' -- $src $dkp $env:PSPR_ISO --jobs 6 --revision 55 --native-resolution --v129-snapshot-overlap --v196-native-profile v190 --v198-pcm-bulk --v503-native --new3ds-cia --sd-layout --build-mode auto --out $out --result-file $receipt *> $log2
+          if($LASTEXITCODE -ne 0){
+            $safeLines=Get-Content $log2 | Where-Object {$_ -match '^(CMake Error|CMake Warning|ninja: error:|[A-Za-z]+Error:|fatal error:|Error|Usage:|Portable offline|FFmpeg cache)'}
+            foreach($line in ($safeLines | Select-Object -Last 15)){
+              $safe=$line -replace '(0x[0-9A-Fa-f]{6,})','[address]' -replace '(generated_unit_\d+\.cpp:[0-9]+:[0-9]+.*)','[generated source diagnostic]' -replace '(Command .* returned non-zero exit status.*)','Subprocess failed'
+              if($safe.Length -gt 350){$safe=$safe.Substring(0,350)};Write-Host $safe
+            }
+            throw 'Portable native incremental reconfigure/build failed; private log not published'
+          }
+          $timer.Stop()
+          if(!(Test-Path $configMarker)){throw 'Reconfigure receipt was not recreated'}
+          $secondThree=(Get-Content $receipt -Raw).Trim()
+          if(!(Test-Path $secondThree) -or (Get-FileHash $secondThree -Algorithm SHA256).Hash -ne $firstHash){throw 'Incremental 3DSX differs from original build'}
           $g1=Snapshot @(Get-ChildItem -LiteralPath (Join-Path $arm 'v408'),(Join-Path $arm 'v445') -File -Filter 'generated_unit_*.cpp')
           CheckSame $g0 $g1 'Generated native output'
-          & $cmake --build $arm --target psp_iso_launcher_3dsx --parallel 6 *>> $log2
-          if($LASTEXITCODE -ne 0){throw 'Portable native incremental build failed; private log not published'}
-          $timer.Stop()
           $o1=Snapshot @(Get-ChildItem -LiteralPath $arm -Recurse -File | Where-Object {$_.Name -match '^generated_unit_[0-9]+\.(o|obj)$' -and $_.FullName -match '[\\/]v(408|445)[\\/]'})
           CheckSame $o0 $o1 'Compiled native object'
           Write-Host "WINDOWS_V518_INCREMENTAL_PASS generated=$($g1.Count) aot_objects=$($o1.Count) identical_sha_and_mtime=true seconds=$([Math]::Round($timer.Elapsed.TotalSeconds,2))"
