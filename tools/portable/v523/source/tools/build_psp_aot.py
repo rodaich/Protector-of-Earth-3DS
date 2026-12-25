@@ -721,7 +721,11 @@ def main():
     if args.v523_native: variant+="-arrays523"
     if args.v162_wide_units: variant+="-wide162"
     if args.quick_build: variant+="-quick"
-    output = work / (output_name(title,version,variant,commit) if args.result_file or args.revision>=42 else ("psp-aot-" + profile + ".3dsx"))
+    # Keep the full variant in manifest/cache metadata; Windows output basenames
+    # must not grow with every internal optimization and exceed MAX_PATH.
+    output_variant = ("p" + hashlib.sha256(variant.encode("utf-8")).hexdigest()[:12]) if args.v523_native else variant
+    output_version = "V523-NATIVE" if args.v523_native else version
+    output = work / (output_name(title,output_version,output_variant,commit) if args.result_file or args.revision>=42 else ("psp-aot-" + profile + ".3dsx"))
     shutil.copy2(executable, output)
     cia_output=None
     if args.new3ds_cia:
