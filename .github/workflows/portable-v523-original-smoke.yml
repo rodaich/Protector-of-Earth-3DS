@@ -152,6 +152,7 @@ jobs:
           $hash=(Get-FileHash $three -Algorithm SHA256).Hash.ToLower()
           Write-Host "WINDOWS_V523_ORIGINAL_PORTABLE_PASS 3DSX bytes=$((Get-Item $three).Length) SHA256=$hash CIA bytes=$((Get-Item $cia).Length) resources=$count flags=$(@($m.sd_profile_flags).Count)"
           # Actual original build success; package source-only update without proprietary game files.
+          # V523.2: bound artifact filenames independently of the full optimization variant.
       - name: Package small offline builder update, no original content
         shell: pwsh
         run: |
