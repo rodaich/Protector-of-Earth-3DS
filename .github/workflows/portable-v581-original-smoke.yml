@@ -148,6 +148,9 @@ jobs:
           $sdRoot=Join-Path (Split-Path -Parent $three) (Get-Content $sdReceipt -Raw).Trim()
           $layout=Get-Content (Join-Path $sdRoot 'SD-manifest.json') -Raw | ConvertFrom-Json
           $count=@($layout.files.PSObject.Properties | Where-Object {$_.Name.StartsWith('3ds/psp-iso/resources/')}).Count
+          Write-Host "Actual Windows outputs: resources=$count flags=$(@($m.sd_profile_flags).Count) version=$($m.build_version)"
+          if($m.v581_atrac_cache){Write-Host "Certified cache: tracks=$($m.v581_atrac_cache.tracks) bytes=$($m.v581_atrac_cache.bytes)"}
+          Get-Content $log | Where-Object {$_ -match '^(Local ATRAC host target|Local ATRAC converter|Optional ATRAC cache|Cache refused:|eligible unique tracks)'} | Select-Object -Last 20 | ForEach-Object {Write-Host $_}
           if($count -ne 488 -or @($m.sd_profile_flags).Count -ne 30 -or !$m.v451_native -or !$m.v465_native -or !$m.v474_native -or !$m.v503_native -or !$m.v523_native -or !$m.v539_native -or $m.build_version -ne 'V465-V509-V581-ATPCM'){throw 'SD/flags/version validation failed'}
           foreach($flag in @('v474-shared-stack.flag','v473-audio-compact.flag','v480-audio-pool.flag','v481-audio-retime.flag','v495-raw-vertex.flag','v497-raw-resident.flag')){
             $path=Join-Path $sdRoot "3ds/psp-iso/$flag"
