@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "decoder": "ffmpeg-7.1.2-scalar-atrac3p",
+  "full_tracks_only": true,
+  "tracks": [
+    {
+      "key": "5da0f75f366832c4",
+      "frames": 135,
+      "bytes": 1158836,
+      "source_sha256": "6980870522f0ecf55329d4932a0184f8337f48a5c9f2b8ee33c5295d7a305a40",
+      "cache_sha256": "4da93d230e9e85fe06f7a7d2f0008fbf5ddbc3b612dac31f5448c228dcdc635c"
+    },
+    {
+      "key": "cd9df8e18496ab57",
+      "frames": 391,
+      "bytes": 3355384,
+      "source_sha256": "8a72af5f587e785e63e31b953d36dafb3de300006203f5aade9117de2f8d005b",
+      "cache_sha256": "a78c9090781aad77ce18c5a6ad772e0eb5d1117a0174fef25963bd3b7bfc60bb"
+    },
+    {
+      "key": "d4c06c37f66f0772",
+      "frames": 2150,
+      "bytes": 18447604,
+      "source_sha256": "cf404d4d4d9fffc0013f7bf0ba455e617bb21b3f1ab4478b437d7626ba7cbeeb",
+      "cache_sha256": "ed652d410397306d3a9eb7bd07406f8d59b79d403a7ba1316d58a40d2bcbb6de"
+    },
+    {
+      "key": "51ae77485ac61bc8",
+      "frames": 566,
+      "bytes": 4856884,
+      "source_sha256": "d3933ca6cae3c61341b15e24d2e292b02a17e9b5bbb9914688427f3c9041d99d",
+      "cache_sha256": "9078075678cdc1699e8e6e83535cd4862aa1a19db3a9c1a4f220573febee8100"
+    }
+  ]
+}
