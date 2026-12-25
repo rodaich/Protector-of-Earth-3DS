@@ -28,9 +28,16 @@ struct StreamWindow {
         if(pos<base||pos>loaded)base=loaded=pos;
         cursor=pos; return true;
     }
-    int remaining_frames(uint32_t block) const {
+    // PSP ATRAC API uses negative sentinels to say no further stream refill
+    // is required. This is independent of the final-frame finish flag.
+    int remaining_frames(uint32_t block, bool has_loop=false, int loop_count=0) const {
         if(!block)return 0;
-        return loaded==total && base==0 ? -1 : static_cast<int>(available()/block);
+        if(loaded==total){
+            if(base==0 && total<=capacity)return -1; // entire file in memory
+            if(!has_loop)return -2; // non-looped stream, final bytes present
+            if(loop_count==0)return -3; // finite loop exhausted, final bytes present
+        }
+        return static_cast<int>(available()/block);
     }
 };
 inline uint32_t psmf_atrac_payload(const uint8_t *p,size_t size) {

@@ -187,7 +187,7 @@ inline void register_psp_atrac_hle(psprecomp::Runtime &runtime){
     query(0x36FAABFBu,[](Track &t){return t.window.available()>=t.block?t.samples:0;});
     query(0x31668BAAu,[](Track &t){return t.channels;});
     query(0xB3B5D042u,[](Track &t){return t.channels;});
-    query(0x9AE849A7u,[](Track &t){return uint32_t(t.window.remaining_frames(t.block));});
+    query(0x9AE849A7u,[](Track &t){return uint32_t(t.window.remaining_frames(t.block,t.loop_start!=uint32_t(-1),t.loops));});
     query(0xA554A158u,[](Track &t){return t.bitrate/1000;});
     query(0xE23E3A35u,[](Track &t){return t.window.cursor/t.block*t.samples;});
     runtime.register_hle("sceAtrac3plus",0xECA32A99u,[track](auto &,auto &ctx){ctx.set_gpr(2,track(ctx.gpr[4])?0:bad_id);});
@@ -266,7 +266,7 @@ inline void register_psp_atrac_hle(psprecomp::Runtime &runtime){
             ctx.set_gpr(2,bad_data);return;
         }
         const bool end=t->window.finished(t->block);
-        if(!store(m,ctx.gpr[6],n)||!store(m,ctx.gpr[7],end)||!store(m,remain,end?0:uint32_t(t->window.remaining_frames(t->block)))){
+        if(!store(m,ctx.gpr[6],n)||!store(m,ctx.gpr[7],end)||!store(m,remain,uint32_t(t->window.remaining_frames(t->block,t->loop_start!=uint32_t(-1),t->loops)))){
             ctx.set_gpr(2,bad_data);return;
         }
         ctx.set_gpr(2,0);
