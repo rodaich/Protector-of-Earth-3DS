@@ -54,9 +54,11 @@ jobs:
           }
           $csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
           $exe=Join-Path $root 'PSPRecompBuilder-V451.1.exe'
-          & $csc /nologo /target:winexe /platform:x64 /optimize+ "/out:$exe" /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll (Join-Path $patch 'tools/windows-builder/Program.cs')
+          & $csc /nologo /target:winexe /platform:x64 /optimize+ "/out:$exe" /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll (Join-Path (Join-Path $root 'source') 'tools/windows-builder/Program.cs')
           if($LASTEXITCODE -ne 0){throw 'V523 Windows frontend compilation failed'}
-          $ui=Start-Process -FilePath $exe -ArgumentList '--check-v523-ui' -Wait -PassThru
+          $ui=Start-Process -FilePath $exe -ArgumentList '--check-v523-ui' -PassThru
+          if(!$ui.WaitForExit(30000)){Stop-Process -Id $ui.Id -Force -ErrorAction SilentlyContinue;throw 'V523 UI validation timed out'}
+          $ui.Refresh()
           if($ui.ExitCode -ne 0){throw "V523 default GUI profile failed: $($ui.ExitCode)"}
           Write-Host 'V523 Windows frontend and default GUI preset validated'
           $input=Join-Path $root 'input'
