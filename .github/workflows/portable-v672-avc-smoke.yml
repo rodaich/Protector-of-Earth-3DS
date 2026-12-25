@@ -127,6 +127,9 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'V567 ATRAC sentinel regression failed'}
           & $shell --login -c 'cd "$(cygpath -u "$1")"; g++ -std=c++17 -O3 -Iruntime/ben10 tests/test_avc_native_rows_v670.cpp -o /tmp/v670-avc-test.exe && /tmp/v670-avc-test.exe' -- $src
           if($LASTEXITCODE -ne 0){throw 'V670 AVC exact-row regression failed'}
+          $builderText=Get-Content (Join-Path $src 'tools/build_psp_aot.py') -Raw
+          if($builderText.IndexOf('assert len(sd_flags)==29') -lt 0 -or $builderText.IndexOf('sd_flags.append("v670-avc-native-row.flag")') -le $builderText.IndexOf('assert len(sd_flags)==29') -or $builderText.IndexOf('sd_flags.append("v670-avc-native-row.flag")') -ge $builderText.IndexOf('flag_dir=work/')){throw 'Optional AVC flag ordering regression'}
+
 
           & $shell --login -c 'cd "$(cygpath -u "$1")"; shift; bash tools/build_new3ds_windows.sh "$@"' -- $src $dkp $env:PSPR_ISO --jobs 6 --revision 55 --native-resolution --v129-snapshot-overlap --v196-native-profile v190 --v198-pcm-bulk --v539-native --new3ds-cia --sd-layout --atrac-cache-mib 256 --compact-audio --native-avc-fast --build-mode auto --out $out --result-file $receipt *> $log
           $code=$LASTEXITCODE

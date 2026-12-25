@@ -781,9 +781,6 @@ def main():
         manifest["physical_30fps_proven"]=False
     print("PSPR_DIAG stage=manifest_created",flush=True)
     sd_flags=[]
-    if args.native_avc_fast:
-        sd_flags.append("v670-avc-native-row.flag")
-        manifest["v670_avc_native_row"]=True
     if args.v129_snapshot_overlap:
         sd_flags += ["ge-worker-enable.flag","v117-snapshot-replay.flag","v119-snapshot-worker.flag","v129-pump-overlap.flag"]
         if args.v171_vm_census: sd_flags += ["v171-vm-census.flag"]
@@ -883,6 +880,11 @@ def main():
             print("Exact original local texture bank:",receipt["entries"],"entries",receipt["bytes"],"bytes",flush=True)
         except (OSError,ValueError,AssertionError,KeyError) as exc:
             print("Optional texture bank unavailable; original decoder retained:",type(exc).__name__,flush=True)
+    # Optional V670 flag is appended only after the historic V451–V539
+    # exact flag-count assertions and after local asset/cache planning.
+    if args.native_avc_fast:
+        sd_flags.append("v670-avc-native-row.flag")
+        manifest["v670_avc_native_row"]=True
     print("PSPR_DIAG stage=flags_prepared",flush=True)
     if sd_flags:
         flag_dir=work/(output.stem+"-sd-flags")
