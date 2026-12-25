@@ -1,4 +1,4 @@
-name: Diagnose V587 local ATRAC converter on portable Windows
+name: Validate V588 Windows ATRAC converter with BCrypt linkage
 on:
   push:
     branches: [builder/portable-win64-v451-offline-tools]

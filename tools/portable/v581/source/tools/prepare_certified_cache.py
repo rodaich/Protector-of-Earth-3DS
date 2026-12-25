@@ -43,7 +43,7 @@ def prepare(resources,inventory,converter,out,cert):
         try:
             subprocess.run([str(converter.resolve()),str(file),str(r['riff']),str(tmp)],check=True,stdout=subprocess.DEVNULL)
             if tmp.stat().st_size!=t['bytes'] or digest(tmp)!=t['cache_sha256']:
-                print('Cache refused: local converter output differs from exact ARM-audited version',k);continue
+                print('Cache refused: local converter output differs from exact ARM-audited version',k,'bytes',tmp.stat().st_size,'sha256',digest(tmp));continue
             os.replace(tmp,final);rows.append({'key':k,'verified':True,'reused':False,'bytes':t['bytes'],'sha256':t['cache_sha256']})
         except (OSError,subprocess.CalledProcessError) as e:
             print('Optional ATRAC cache unavailable:',k,type(e).__name__)
