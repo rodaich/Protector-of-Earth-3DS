@@ -1,0 +1,57 @@
+name: Preserve verified portable recovery base and V672 update
+on:
+  push:
+    branches: [builder/portable-win64-v451-offline-tools]
+    paths: ['.github/workflows/portable-verified-recovery-copy.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recover-clean-builder:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Download exact tested portable toolchain base
+        uses: actions/download-artifact@v4
+        with:
+          name: PSPRecompBuilder-V451.2-Full-Portable-Win64
+          run-id: 51666736471
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/portable-base
+      - name: Download exact tested portable overlay
+        uses: actions/download-artifact@v4
+        with:
+          name: PSPRecompBuilder-V672-Atualizacao-Portable-Win64
+          run-id: 51863797851
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/portable-overlay
+      - name: Check exact inner SHA256 and archive integrity
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $base=Join-Path $env:RUNNER_TEMP 'portable-base\PSPRecompBuilder-V451.2-Full-Portable-Win64.zip'
+          $overlay=Join-Path $env:RUNNER_TEMP 'portable-overlay\PSPRecompBuilder-V672-Atualizacao-Portable-Win64.zip'
+          if((Get-FileHash $base -Algorithm SHA256).Hash.ToLower() -ne 'b7d2c39509075e70159e02689e03db1229534bd9e54b8b50e45a0cf1fd61e12d'){throw 'Base SHA256 mismatch'}
+          if((Get-FileHash $overlay -Algorithm SHA256).Hash.ToLower() -ne '076ea291090ae2bd6502b8c075df44b2721b6ec852f4076611123469eb48c0c3'){throw 'Overlay SHA256 mismatch'}
+          foreach($file in @($base,$overlay)){
+            & 'C:\Program Files\7-Zip\7z.exe' t $file -bso0 -bsp0
+            if($LASTEXITCODE -ne 0){throw 'Recovery ZIP integrity check failed'}
+          }
+          Write-Host 'PORTABLE_RECOVERY_EXACT_PASS: base and overlay unchanged, no game data added'
+      - name: Preserve verified portable base
+        uses: actions/upload-artifact@v4
+        with:
+          name: PSPRecompBuilder-V451.2-Full-Portable-Win64
+          path: ${{ runner.temp }}/portable-base/PSPRecompBuilder-V451.2-Full-Portable-Win64.zip
+          compression-level: 0
+          retention-days: 90
+          if-no-files-found: error
+      - name: Preserve verified V672 update
+        uses: actions/upload-artifact@v4
+        with:
+          name: PSPRecompBuilder-V672-Atualizacao-Portable-Win64
+          path: ${{ runner.temp }}/portable-overlay/PSPRecompBuilder-V672-Atualizacao-Portable-Win64.zip
+          compression-level: 0
+          retention-days: 90
+          if-no-files-found: error
