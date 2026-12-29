@@ -12,6 +12,9 @@ if 'psp_cia_heap_v1021.hpp' in s: raise SystemExit('V1021 already applied')
 s=replace(s,'#ifdef PSP_V81_EXTENDED_HEAP\n#include "psp_heap_v81.hpp"','#include "psp_cia_heap_v1021.hpp"\n#ifdef PSP_V81_EXTENDED_HEAP\n#include "psp_heap_v81.hpp"')
 s=replace(s,'extern char *fake_heap_start;\nextern char *fake_heap_end;','''extern char *fake_heap_start;
 extern char *fake_heap_end;
+// The generic executable (3DSX) is always untagged. The CIA packager
+// sets the sole writable marker in a disposable ELF copy before makerom.
+__attribute__((used)) volatile u32 psp_cia_launch_policy_v1021=0x1021CA10u;
 static bool v1021_installed=false;
 static u32 v1021_layout=0,v1021_available=0,v1021_region_size=0,v1021_region_free=0;
 static s64 v1021_commit_max=0,v1021_commit_used=0;
@@ -30,7 +33,7 @@ a='''    u32 available = 40u * MiB; // conservative fallback if querying fails
     }
 '''
 b='''    u32 available = 40u * MiB; // retain original conservative fallback for 3DSX
-    v1021_installed=!envIsHomebrew();
+    v1021_installed=(psp_cia_launch_policy_v1021==0x1021CA11u);
     v1021_layout=osGetApplicationMemType();
     v1021_commit_rc=svcGetResourceLimit(&limit,CUR_PROCESS_HANDLE);
     if (R_SUCCEEDED(v1021_commit_rc)) {
@@ -142,9 +145,18 @@ p.write_text(s)
 # Older experimental developer-mode test packaging must not be mislabeled
 # a V1021 production CIA, so this gate is scoped to the reviewed 124MB RSF.
 p=root/'tools/package_ben10_cia.py';s=p.read_text()
-s=replace(s,'from pathlib import Path','from pathlib import Path\nfrom validate_cia_launch import verify as verify_cia_launch')
+s=replace(s,'from pathlib import Path','from pathlib import Path\nfrom validate_cia_launch import verify as verify_cia_launch\nfrom tag_cia_elf import tag_file as tag_cia_elf')
+s=replace(s,'        staged=Path(tmp)/"application.cia"','''        staged=Path(tmp)/"application.cia"
+        package_elf=args.elf.resolve()
+        if args.new3ds_only and args.rsf.name=="Ben10-New3DS.rsf":
+            package_elf=Path(tmp)/"cia-only.elf"
+            tag_cia_elf(args.elf,package_elf)
+''')
+s=replace(s,'"-elf",str(args.elf.resolve())','"-elf",str(package_elf.resolve())')
 s=replace(s,'        staged.replace(args.output)','''        if args.new3ds_only and args.rsf.name=="Ben10-New3DS.rsf":
             print("V1021 CIA launch metadata:",verify_cia_launch(staged.read_bytes()))
         staged.replace(args.output)''')
 p.write_text(s)
 shutil.copyfile(here/'validate_cia_launch.py',root/'tools/validate_cia_launch.py')
+
+shutil.copyfile(here/'tag_cia_elf.py',root/'tools/tag_cia_elf.py')
