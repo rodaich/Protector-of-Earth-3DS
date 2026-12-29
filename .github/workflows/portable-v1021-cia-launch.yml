@@ -303,7 +303,7 @@ jobs:
               Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
             }
           }
-          foreach($rel in @('CMakeLists.txt','platform/3ds-ben10/CMakeLists.txt','platform/3ds-ben10/main.cpp','platform/3ds-ben10/rsf/Ben10-New3DS.rsf','runtime/ben10/psp_cia_heap_v1021.hpp','tools/package_ben10_cia.py','tools/validate_cia_launch.py','tools/build_psp_aot.py','tools/windows-builder/Program.cs','cmake/v1016_supplement.cmake','tools/v1016_patch_gap_seed.py','tools/v1016_supplement.py','third_party/P3P3DS/recomp/PSPRecomp/src/program_analysis.cpp')){
+          foreach($rel in @('CMakeLists.txt','platform/3ds-ben10/CMakeLists.txt','platform/3ds-ben10/main.cpp','platform/3ds-ben10/rsf/Ben10-New3DS.rsf','runtime/ben10/psp_cia_heap_v1021.hpp','tools/package_ben10_cia.py','tools/validate_cia_launch.py','tools/tag_cia_elf.py','tools/build_psp_aot.py','tools/windows-builder/Program.cs','cmake/v1016_supplement.cmake','tools/v1016_patch_gap_seed.py','tools/v1016_supplement.py','third_party/P3P3DS/recomp/PSPRecomp/src/program_analysis.cpp')){
             $dest=Join-Path (Join-Path $dist 'source') $rel
             New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
             Copy-Item -LiteralPath (Join-Path (Join-Path $root 'source') $rel) -Destination $dest -Force
@@ -314,15 +314,15 @@ jobs:
             $rel=[IO.Path]::GetRelativePath($dist,$f.FullName).Replace('\','/')
             $m.files[$rel]=(Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
           }
-          $m.version='1021';$m.cia_launch_memory_candidate=$true;$m.cia_retail_mode_mb=124;$m.cia_stack_bytes=1048576;$m.physical_cia_launch_validated=$false;$m.full_code_candidate=$true;$m.full_code_added_entries=8;$m.ordered_audio_candidate=$true;$m.packed_audio_candidate=$true;$m.audio_cadence_candidate=$true;$m.touch_hud_candidate=$true;$m.abi_consistency_candidate=$true;$m.cache_read_ahead_candidate=$true;$m.avc_native_row_validated=$true;$m.windows_incremental_aot_identical=$false;$m.experimental_profile=$true;$m.physical_30fps_proven=$false;$m.windows_complete_build_pending=$false;$m.windows_original_build_validated=$true
+          $m.version='1021.1';$m.cia_launch_memory_candidate=$true;$m.cia_retail_mode_mb=124;$m.cia_stack_bytes=1048576;$m.physical_cia_launch_validated=$false;$m.full_code_candidate=$true;$m.full_code_added_entries=8;$m.ordered_audio_candidate=$true;$m.packed_audio_candidate=$true;$m.audio_cadence_candidate=$true;$m.touch_hud_candidate=$true;$m.abi_consistency_candidate=$true;$m.cache_read_ahead_candidate=$true;$m.avc_native_row_validated=$true;$m.windows_incremental_aot_identical=$false;$m.experimental_profile=$true;$m.physical_30fps_proven=$false;$m.windows_complete_build_pending=$false;$m.windows_original_build_validated=$true
           $m.windows_frontend_default_profile_validated=$true
           $m | ConvertTo-Json -Depth 8 | Set-Content -Encoding UTF8 (Join-Path $dist 'FRONTEND-MANIFEST.json')
           @'
-          PSP Recomp Builder V1021 - atualização compacta para V451.1/V451.2 Full Portable Win64.
+          PSP Recomp Builder V1021.1 - atualização compacta para V451.1/V451.2 Full Portable Win64.
           Extraia sobre o builder portátil existente, preservando msys64, ISO, outputs, saves e recursos.
           Abra PSPRecompBuilder-V451.1.exe. V828 continua sendo o perfil padrão estável; V1016 código completo mantém 8 entradas adicionais.
           V1021 corrige a discrepância de pilha do CIA e prioriza a memória geral na inicialização instalada, com diagnóstico de memória.
-          A configuração do 3DSX continua igual. CIA modo retail New3DS 124MB, 804MHz/L2, pilha 1MiB.
+          A configuração do 3DSX continua igual: somente a cópia do ELF usada para o CIA recebe o marcador de inicialização. CIA modo retail New3DS 124MB, 804MHz/L2, pilha 1MiB.
           Recompile com CIA e SD. Se o erro persistir, envie sdmc:/3ds/psp-iso/boot-report.txt (stages v1021-cia-memory e boot-error).
           A validação Windows verifica o cabeçalho CIA; o teste físico precisa ser confirmado no console.
           Nenhum conteúdo original é distribuído.
@@ -330,16 +330,16 @@ jobs:
           $output=Join-Path $env:RUNNER_TEMP 'pspr-v503-output'
           New-Item -ItemType Directory -Force $output | Out-Null
           Push-Location $dist
-          & 'C:\Program Files\7-Zip\7z.exe' a -tzip -mx=5 "$output\PSPRecompBuilder-V1021-CIA-Launch-Atualizacao-Portable-Win64.zip" source PSPRecompBuilder-V451.1.exe LEIA-ME-V1021.txt FRONTEND-MANIFEST.json
+          & 'C:\Program Files\7-Zip\7z.exe' a -tzip -mx=5 "$output\PSPRecompBuilder-V1021.1-CIA-Launch-Atualizacao-Portable-Win64.zip" source PSPRecompBuilder-V451.1.exe LEIA-ME-V1021.txt FRONTEND-MANIFEST.json
           if($LASTEXITCODE -ne 0){throw 'Package failed'}
-          & 'C:\Program Files\7-Zip\7z.exe' t "$output\PSPRecompBuilder-V1021-CIA-Launch-Atualizacao-Portable-Win64.zip"
+          & 'C:\Program Files\7-Zip\7z.exe' t "$output\PSPRecompBuilder-V1021.1-CIA-Launch-Atualizacao-Portable-Win64.zip"
           if($LASTEXITCODE -ne 0){throw 'Archive test failed'}
           Pop-Location
-          Get-FileHash "$output\PSPRecompBuilder-V1021-CIA-Launch-Atualizacao-Portable-Win64.zip" -Algorithm SHA256 | Format-List
+          Get-FileHash "$output\PSPRecompBuilder-V1021.1-CIA-Launch-Atualizacao-Portable-Win64.zip" -Algorithm SHA256 | Format-List
       - name: Publish validated V1021 update only
         uses: actions/upload-artifact@v4
         with:
-          name: PSPRecompBuilder-V1021-CIA-Launch-Atualizacao-Portable-Win64
+          name: PSPRecompBuilder-V1021.1-CIA-Launch-Atualizacao-Portable-Win64
           path: ${{ runner.temp }}/pspr-v503-output/*
           compression-level: 0
           retention-days: 90
