@@ -1,0 +1,6 @@
+# Source-only scene-group banks (experimental)
+Generate these banks on the owner's PC after per-resource descriptor discovery and resident bank preparation. group_resident.py authenticates each original source-derived input shard against its local index and verifies bounds and payload hashes. It deduplicates exact geometry and prioritizes primary chunks in the bounded one-MiB bank and the existing GPU arena. Priority is a synthetic ranking, not measured draw counts. Original live bytes and vertex topology remain the runtime authority; no game resources are included here.
+
+Local owner-input audit: 27 generated scene groups, 473 unique eligible entries, 305 selected within the per-group limits, every one of the 126 primary candidates retained on disk. Host bank/arena validation passed for every group; 134 entries placed in the 256-KiB native prefix across groups. Actual emulator validation of source-open worker and merged snapshot is pending; no FPS gain claimed.
+
+The independent two-mesh source-only bank (V1141) has already completed the original 14,400-VBlank replay, matched 7,638 resident draws, and matched all 10 upper-screen and 10 lower-screen hashes, PCM, GE, cache and HUD state.
