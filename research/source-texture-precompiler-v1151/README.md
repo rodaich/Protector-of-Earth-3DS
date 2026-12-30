@@ -1,0 +1,6 @@
+# Independent original-source texture precompiler
+The scanner reads original owner-local BIGB file-info and relocation records. Texture descriptor offsets identify a CLUT4/CLUT8 palette and a mip level table; the first two words in that table give actual source pixel offset and buffer stride. The scanner derives the original GE content and palette hashes using the same public compatibility-runtime routines and preserves original PSP swizzle, low-first CLUT4 nibble order, and exact mode. Unsupported descriptors are refused; original runtime decoding remains the fallback.
+
+The builder reconstructs RGBA and native PICA200 tile order without live captures, and can write four P3TXEX01 banks compatible with the existing source texture shard reader. Optional reference is a host audit only, not an input to reconstruct pixel data.
+
+Actual local original-file audit: 352 files, 10,977 eligible descriptors, 2,070 unique texture identities. 27 other layouts refused; zero parse errors. All 117 previously audited original runtime identities rediscovered. Source-only generation of the 117 audited textures produced the same 15,538,572-byte exact bank, SHA-256 identical to the earlier verified owner-local bank. No original texture payloads or game files are included in this repository. Full-game native bank generation and runtime FPS validation remain separate tests.
