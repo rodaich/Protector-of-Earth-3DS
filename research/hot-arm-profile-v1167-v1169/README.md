@@ -1,0 +1,3 @@
+# Experimental actual ARM profile feedback
+
+The builder records GCC counters during a verified original replay and tests branch-only and full profile feedback on measured hot generated units. Empty paired-unit placeholders require no counter file. Any missing generated-function profile excludes the affected unit; only the ordinary compiler fallback for missing inline-header helper profiles is allowed by the validation script. Coverage checksum mismatch is fatal. No profile data, original generated code, game data, or private reports are included. Both experimental binaries passed original replay fidelity, but neither demonstrated a robust isolated FPS gain; neither is promoted.
