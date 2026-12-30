@@ -1,0 +1,60 @@
+name: V1221 native script portable UI source smoke
+on:
+  push:
+    branches: [research/native-graphics-v1121]
+    paths: ['.github/workflows/portable-v1221-ui-source-smoke.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows-ui:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download previously verified full portable tools
+        uses: actions/download-artifact@v4
+        with:
+          name: PSPRecompBuilder-V451.2-Full-Portable-Win64
+          run-id: 51870023131
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/native-ui-base
+      - name: Download previously verified source-only portable update
+        uses: actions/download-artifact@v4
+        with:
+          name: PSPRecompBuilder-V1021.1-CIA-Launch-Atualizacao-Portable-Win64
+          run-id: 52524010054
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/native-ui-update
+      - name: Patch and compile actual portable frontend; no ISO or assets
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=Join-Path ([IO.Path]::GetPathRoot($env:RUNNER_TEMP)) 'pspr-native-ui'
+          New-Item -ItemType Directory -Force $root | Out-Null
+          $base=Join-Path $env:RUNNER_TEMP 'native-ui-base/PSPRecompBuilder-V451.2-Full-Portable-Win64.zip'
+          & 'C:/Program Files/7-Zip/7z.exe' x $base "-o$root" -y -bso0 -bsp0
+          if($LASTEXITCODE -ne 0){throw 'Verified portable base extraction failed'}
+          $archive=Join-Path $env:RUNNER_TEMP 'native-ui-update/PSPRecompBuilder-V1021.1-CIA-Launch-Atualizacao-Portable-Win64.zip'
+          & 'C:/Program Files/7-Zip/7z.exe' x $archive "-o$root" -y -bso0 -bsp0
+          if($LASTEXITCODE -ne 0){throw 'Verified source-only update extraction failed'}
+          $src=Join-Path $root 'source'
+          $shell=Join-Path $root 'msys64/usr/bin/bash.exe'
+          if(!(Test-Path -LiteralPath $shell)){throw 'Bundled portable MSYS2 missing'}
+          if((Get-Content (Join-Path $src 'DEFAULT_PROFILE.txt') -Raw).Trim() -ne 'v828'){
+            throw 'Unexpected stable default profile'
+          }
+          & $shell --login -c 'python "$(cygpath -m "$1")" "$(cygpath -m "$2")" && python "$(cygpath -m "$3")" "$(cygpath -m "$2")" --variant 1216 && python -m py_compile "$(cygpath -m "$2")/tools/build_psp_aot.py"' -- (Join-Path $env:GITHUB_WORKSPACE 'research/v1220/patch_builder.py') $src (Join-Path $env:GITHUB_WORKSPACE 'research/v1221/prepare_ui.py')
+          if($LASTEXITCODE -ne 0){throw 'Actual portable bundled Python/CMake source patch failed'}
+          $csc=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+          $exe=Join-Path $root 'PSPRecompBuilder-Experimental-UI.exe'
+          & $csc /nologo /target:winexe /platform:x64 /optimize+ "/out:$exe" /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll (Join-Path $src 'tools/windows-builder/Program.cs')
+          if($LASTEXITCODE -ne 0){throw 'Actual Windows C# frontend compilation failed'}
+          foreach($arg in @('--check-v828-ui','--check-native-script-ui')){
+            $proc=Start-Process -FilePath $exe -ArgumentList $arg -Wait -PassThru
+            if($proc.ExitCode -ne 0){throw "Portable frontend check failed: $arg ($($proc.ExitCode))"}
+          }
+          Write-Host 'WINDOWS_V1221_ACTUAL_PORTABLE_UI_SMOKE_PASS default V828, separate native source profile; no original ISO build or release'
