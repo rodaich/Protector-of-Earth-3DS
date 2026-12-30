@@ -1,0 +1,4 @@
+# Full native source-mesh residency (experimental)
+Modes F/G extend the existing source-backed raw PICA vertex arena to all compatible non-indexed original static meshes. G audits each matched topology and F samples as in previous profiles, while exact source and layout guards remain. The immutable original FI atlas and source-bank records are bound by exact raw equality once; a source pointer returned by the already verified snapshot can select its matching original geometry without repeating the raw comparison. Unknowns retain the original path.
+
+Host test with original owner-local data: all 150 previously validated source meshes fit the existing expanded arena prefix in 378,548 bytes. Their raw bytes are identical and every source atlas pointer/descriptor resolves its exact geometry. Actual ARM11 and clean FPS are pending. No original asset bytes are included.
