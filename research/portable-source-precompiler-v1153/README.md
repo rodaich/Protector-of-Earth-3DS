@@ -1,0 +1,6 @@
+# Portable source-asset precompilation stage
+The existing builder can optionally prepare original-source native texture and geometry banks in parallel with AOT preparation after locally verified extraction. The stage is Python-only, creates private copy-ready banks, validates cached outputs by SHA-256, and never replaces a modified prior output. The optional metadata-only cache-priority profile can be supplied separately; original asset bytes are never packaged here. This directory contains only source helpers.
+
+Integration: copy the scripts to tools/native-source-precompiler/ and apply patch_builder.py to the candidate source tree. --native-source-assets requires loose extracted resources and SD layout; --native-source-profile is optional. Generated banks are included in the SHA-verified SD manifest without automatically activating experimental performance flags.
+
+Verified with the owner's original files: 34 generated banks / 176,231,676 bytes, all three fixed source bank profiles reproduced byte-for-byte. Repeat run verified cache HIT. Existing SD assembler copied 34 banks and the actual candidate 3DSX into a verified update layout; synthetic tests reject tampering and path traversal. Windows GUI/portable CI and actual physical FPS remain separate validation steps.
