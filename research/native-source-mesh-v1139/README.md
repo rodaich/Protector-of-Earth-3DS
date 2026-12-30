@@ -1,0 +1,17 @@
+# Experimental PC-prepared original static geometry (V1133–V1139)
+
+This source-only research directory adds a conservative resource-provenance and source-backed native geometry pipeline to the PSP→3DS port. No original game data, generated game code, raw captures, private manifests, mesh bank binaries or music are distributed. Run only against the owner's local original ISO/archives. The stable Windows builder and CIA launch fix remain unchanged.
+
+## Why this direction
+Instead of relying only on CPU recompilation and translating PSP graphics every frame, pre-prepare exact original vertex ranges and native layout/topology metadata on the PC. The source-backed bank uses the existing renderer and original dynamic uniforms/materials; live VTYPE, primitive, dimensions, and complete raw-byte equality protect every accepted draw. Any unknown or invalid input uses the original renderer.
+
+## Source pipeline
+
+1. `patch_capture.py` and `psp_geometry_origin_v1131.hpp`: bounded, opt-in diagnostic capture of actual native model draw raw bytes, no original asset payload in the repository.
+2. `match_r4m.py`: find exact raw source bytes in owner-local original R4M file-info/memory using the existing archive decoder; no guessed mesh. `descriptor_audit.py` checks original pointer/count relocation metadata.
+3. `discover_compact_descriptors.py`: extract the checked static strip descriptor schema, including verified zero-padding variants and compact pointer-plus-64 records. An actual first-area run validated 150 matching records; candidates in other archives still require live draw guards. The optional private provenance report is not required to discover the schema. Unknown layouts are rejected.
+4. `build_mesh_bank.py`, `build_all_shards.py`, and `build_resident_shards.py`: locally encode original source bytes and exact PSP→PICA layout / normalized triangle order in bounded shards. Never distribute binaries containing original source assets. The complete banks and the smaller large-static-mesh-only banks are separate. Runtime dynamic shard switching remains research, not a stable feature.
+5. `psp_source_mesh_bank_v1132.hpp`, `patch_source_bank.py`, and `patch_static_residency.py`: load within explicit existing memory budgets, verify binding and source identity, and optionally reserve a bounded prefix of the existing GPU arena for large static source meshes, leaving the original batching and all dynamic state unchanged. Audit and fast modes are separate. All fallback paths remain.
+
+## Observed results (Azahar; not physical FPS)
+On the owner's actual original controlled replay (14,400 VBlanks), 150 exact source geometry records covered 88,247 of 128,536 sampled model draws during heavy combat. The original source-backed bank was built on PC. V1133 audited 566,826 matching live draws with no mismatch. Two previously uncached large static meshes were preloaded within the existing arena; the full replay avoided 509,760,120 bytes of repeated raw copy traffic (80,088,000 in the heavy interval), with exact original top and lower-screen images, GE, PCM, cache and HUD accounting. The source schema's four padding variants plus individually verified records produced 17,715 candidate geometry entries across 133 R4M files in 138 bounded local shards, with no unencoded records or shard generation errors. Candidates beyond the actually observed source records are not proof of whole-game runtime correctness. Avoided bytes are not FPS; clean timing and physical console validation are required.
