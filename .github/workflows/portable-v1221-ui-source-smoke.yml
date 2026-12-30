@@ -44,10 +44,16 @@ jobs:
           $src=Join-Path $root 'source'
           $shell=Join-Path $root 'msys64/usr/bin/bash.exe'
           if(!(Test-Path -LiteralPath $shell)){throw 'Bundled portable MSYS2 missing'}
+          # Match the actual portable frontend's UCRT64 environment, not the default MSYS login.
+          $env:MSYSTEM='UCRT64'
+          $env:MSYS2_PATH_TYPE='strict'
+          $env:CHERE_INVOKING='1'
+          $python=Join-Path $root 'msys64/ucrt64/bin/python.exe'
+          if(!(Test-Path -LiteralPath $python)){throw 'Bundled UCRT64 Python missing from portable archive'}
           if((Get-Content (Join-Path $src 'DEFAULT_PROFILE.txt') -Raw).Trim() -ne 'v828'){
             throw 'Unexpected stable default profile'
           }
-          & $shell --login -c 'python "$(cygpath -m "$1")" "$(cygpath -m "$2")" && python "$(cygpath -m "$3")" "$(cygpath -m "$2")" --variant 1216 && python -m py_compile "$(cygpath -m "$2")/tools/build_psp_aot.py"' -- (Join-Path $env:GITHUB_WORKSPACE 'research/v1220/patch_builder.py') $src (Join-Path $env:GITHUB_WORKSPACE 'research/v1221/prepare_ui.py')
+          & $shell --login -c '/ucrt64/bin/python.exe --version && /ucrt64/bin/python.exe "$(cygpath -m "$1")" "$(cygpath -m "$2")" && /ucrt64/bin/python.exe "$(cygpath -m "$3")" "$(cygpath -m "$2")" --variant 1216 && /ucrt64/bin/python.exe -m py_compile "$(cygpath -m "$2")/tools/build_psp_aot.py"' -- (Join-Path $env:GITHUB_WORKSPACE 'research/v1220/patch_builder.py') $src (Join-Path $env:GITHUB_WORKSPACE 'research/v1221/prepare_ui.py')
           if($LASTEXITCODE -ne 0){throw 'Actual portable bundled Python/CMake source patch failed'}
           $csc=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
           $exe=Join-Path $root 'PSPRecompBuilder-Experimental-UI.exe'
